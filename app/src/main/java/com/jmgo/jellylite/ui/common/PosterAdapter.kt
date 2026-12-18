@@ -47,7 +47,9 @@ class PosterAdapter(
                     old.year == cur.year &&
                     old.rating == cur.rating &&
                     old.imageUrl == cur.imageUrl &&
-                    old.resolutionBadge == cur.resolutionBadge
+                    old.resolutionBadge == cur.resolutionBadge &&
+                    old.subtitleOverride == cur.subtitleOverride &&
+                    old.episodeBadge == cur.episodeBadge
                 ) {
                     PAYLOAD_STATUS_ONLY
                 } else {
@@ -101,15 +103,23 @@ class PosterAdapter(
         fun bind(item: PosterItemUi) {
             binding.tvTitle.text = item.title
 
-            val subtitleParts = buildList {
+            val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() } ?: buildList {
                 if (item.year != null) add(item.year.toString())
                 if (item.rating != null) add(String.format(Locale.US, "★ %.1f", item.rating))
-            }
-            if (subtitleParts.isEmpty()) {
+            }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
+            if (subtitleText.isNullOrBlank()) {
                 binding.tvSubtitle.visibility = View.GONE
             } else {
                 binding.tvSubtitle.visibility = View.VISIBLE
-                binding.tvSubtitle.text = subtitleParts.joinToString(" · ")
+                binding.tvSubtitle.text = subtitleText
+            }
+
+            if (item.episodeBadge.isNullOrBlank()) {
+                binding.tvEpisodeBadge.visibility = View.GONE
+            } else {
+                binding.tvEpisodeBadge.visibility = View.VISIBLE
+                binding.tvEpisodeBadge.text = item.episodeBadge
             }
 
             val url = item.imageUrl
@@ -125,8 +135,6 @@ class PosterAdapter(
         }
 
         fun bindStatusAndActions(item: PosterItemUi) {
-            binding.ivUnwatchedCorner.visibility =
-                if (item.showUnwatchedBadge && !item.played) View.VISIBLE else View.GONE
             binding.tvFavorite.visibility = if (item.isFavorite) View.VISIBLE else View.GONE
 
             val pct = item.progressPercent

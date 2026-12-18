@@ -1,18 +1,25 @@
 package com.jmgo.jellylite.ui.music
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import coil3.BitmapImage
 import coil3.load
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.LyricLine
@@ -53,6 +60,9 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         val isTv = DeviceFormFactor.isTv(requireContext())
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        binding.ivCover.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.ivCover.clipToOutline = true
+        applyAmbientBackground(null)
         applyResponsiveLayout()
 
         lyricAdapter = LyricAdapter()
@@ -64,6 +74,10 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         binding.btnNext.setOnClickListener { viewModel.next() }
         binding.btnRepeat.setOnClickListener { viewModel.cycleRepeatMode() }
         binding.btnShuffle.setOnClickListener { viewModel.toggleShuffle() }
+        binding.btnStopMusic.setOnClickListener {
+            viewModel.stop()
+            Navigator.pop(parentFragmentManager)
+        }
 
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -164,6 +178,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
             binding.tvQueueInfo.visibility = View.GONE
             binding.ivCover.setImageDrawable(null)
             renderedCoverUrl = null
+            applyAmbientBackground(null)
         } else {
             binding.tvTrackTitle.text = track.name.orEmpty()
             val artist = track.albumArtist ?: getString(R.string.music_unknown_artist)
@@ -185,8 +200,21 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
                 renderedCoverUrl = state.coverUrl
                 if (state.coverUrl.isNullOrBlank()) {
                     binding.ivCover.setImageDrawable(null)
+                    applyAmbientBackground(null)
                 } else {
-                    binding.ivCover.load(state.coverUrl)
+                    binding.ivCover.load(state.coverUrl) {
+                        listener(
+                            onSuccess = { _, result ->
+                                if (bindingOrNull == null) return@listener
+                                val bmp = (result.image as? BitmapImage)?.bitmap
+                                applyAmbientBackground(bmp?.let { extractAmbientColor(it) })
+                            },
+                            onError = { _, _ ->
+                                if (bindingOrNull == null) return@listener
+                                applyAmbientBackground(null)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -226,15 +254,77 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
 
         if (state.lyrics.isEmpty()) {
             binding.rvLyrics.visibility = View.GONE
-            binding.tvNoLyrics.visibility = View.VISIBLE
+            binding.layoutNoLyrics.visibility = View.VISIBLE
+            binding.tvNoLyricsHint.text = track?.let {
+                val artist = it.albumArtist?.takeIf { a -> a.isNotBlank() }
+                val album = it.album?.takeIf { a -> a.isNotBlank() }
+                listOfNotNull(artist, album).joinToString(" · ")
+                    .ifBlank { getString(R.string.music_player_no_lyrics_hint) }
+            } ?: getString(R.string.music_player_no_lyrics_hint)
         } else {
             binding.rvLyrics.visibility = View.VISIBLE
-            binding.tvNoLyrics.visibility = View.GONE
+            binding.layoutNoLyrics.visibility = View.GONE
             if (state.activeLyricIndex >= 0 && state.activeLyricIndex != lastScrolledIndex) {
                 lastScrolledIndex = state.activeLyricIndex
                 val lm = binding.rvLyrics.layoutManager as? LinearLayoutManager
                 val offset = (binding.rvLyrics.height / 3).coerceAtLeast(48)
                 lm?.scrollToPositionWithOffset(state.activeLyricIndex, offset)
+            }
+        }
+    }
+
+    private fun applyAmbientBackground(accentColor: Int?) {
+        val b = bindingOrNull ?: return
+        val ctx = context ?: return
+        val baseBg = ContextCompat.getColor(ctx, R.color.bg_window)
+        val canvasTop = ContextCompat.getColor(ctx, R.color.bg_canvas_start)
+        val fallbackAccent = ContextCompat.getColor(ctx, R.color.accent_primary)
+        val tint = accentColor ?: fallbackAccent
+        val topRatio = if (accentColor != null) 0.34f else 0.14f
+        val midRatio = topRatio * 0.45f
+        val topColor = ColorUtils.blendARGB(canvasTop, tint, topRatio)
+        val midColor = ColorUtils.blendARGB(baseBg, tint, midRatio)
+        val endColor = ContextCompat.getColor(ctx, R.color.bg_canvas_end)
+        b.layoutMusicPlayerRoot.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(topColor, midColor, endColor)
+        )
+    }
+
+    private fun extractAmbientColor(bitmap: Bitmap): Int? {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val sampleBmp = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        } else {
+            bitmap
+        }
+        return try {
+            val cols = 8
+            val rows = 8
+            var rSum = 0L
+            var gSum = 0L
+            var bSum = 0L
+            var count = 0L
+            val hsv = FloatArray(3)
+            for (y in 0 until rows) {
+                val py = ((y + 0.5f) * sampleBmp.height / rows).toInt().coerceIn(0, sampleBmp.height - 1)
+                for (x in 0 until cols) {
+                    val px = ((x + 0.5f) * sampleBmp.width / cols).toInt().coerceIn(0, sampleBmp.width - 1)
+                    val pixel = sampleBmp.getPixel(px, py)
+                    if (Color.alpha(pixel) < 128) continue
+                    Color.colorToHSV(pixel, hsv)
+                    if (hsv[2] < 0.12f || (hsv[1] < 0.08f && hsv[2] > 0.92f)) continue
+                    val weight = (1 + (hsv[1] * 3f).toInt()).toLong()
+                    rSum += Color.red(pixel) * weight
+                    gSum += Color.green(pixel) * weight
+                    bSum += Color.blue(pixel) * weight
+                    count += weight
+                }
+            }
+            if (count == 0L) null else Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
+        } finally {
+            if (sampleBmp !== bitmap) {
+                sampleBmp.recycle()
             }
         }
     }

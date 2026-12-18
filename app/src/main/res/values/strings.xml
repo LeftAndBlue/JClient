@@ -31,8 +31,8 @@
     <string name="detail_play">播放</string>
     <string name="detail_resume">继续播放</string>
     <string name="detail_play_from_start">从头播放</string>
-    <string name="detail_favorited">已收藏 ♥</string>
-    <string name="detail_played">已看 ✓</string>
+    <string name="detail_favorited">已收藏</string>
+    <string name="detail_played">已看</string>
     <string name="detail_section_seasons">季列表</string>
     <string name="detail_section_episodes">剧集列表</string>
     <string name="detail_section_people">演职人员</string>
@@ -79,6 +79,7 @@
     <string name="settings_title">播放与系统设置</string>
     <string name="setting_audio_passthrough_fmt">杜比音效输出：%1$s</string>
     <string name="setting_dv_engine_fmt">杜比视界内核：%1$s</string>
+    <string name="setting_seek_step_fmt">快进 / 快退步长：%1$d 秒</string>
     <string name="setting_check_update_fmt">检查更新（当前 v%1$s）</string>
     <string name="mode_audio_auto">自动</string>
     <string name="mode_audio_passthrough">强制直通</string>
@@ -110,7 +111,12 @@
     <string name="music_player_repeat_off">不循环</string>
     <string name="music_player_shuffle_on">随机：开</string>
     <string name="music_player_shuffle_off">随机：关</string>
+    <string name="music_player_stop">停止播放</string>
+    <string name="music_player_stop_close">停止并关闭音乐播放</string>
     <string name="music_player_no_lyrics">暂无歌词</string>
+    <string name="music_player_no_lyrics_hint">纯享无损音乐模式</string>
+    <string name="home_music_albums">专辑</string>
+    <string name="home_music_all_tracks">全部歌曲</string>
     <string name="music_player_track_index_fmt">第 %1$d / %2$d 首</string>
     <string name="livetv_guide_title">频道列表</string>
     <string name="livetv_loading_channels">正在加载频道与节目单…</string>
@@ -160,7 +166,14 @@
     <string name="detail_section_similar">相似推荐</string>
     <string name="person_works_count_fmt">共 %1$d 部作品</string>
     <string name="person_empty_works">暂无相关作品</string>
+    <string name="player_hud_prev">上一集</string>
     <string name="player_hud_next">下一集</string>
+    <string name="player_hud_rew_fmt">快退 %1$d 秒</string>
+    <string name="player_hud_fwd_fmt">快进 %1$d 秒</string>
+    <string name="player_hud_quality">画质</string>
+    <string name="player_panel_quality_title">码率 / 画质选择</string>
+    <string name="player_menu_quality">切换码率 / 画质</string>
+    <string name="player_no_prev_episode">暂无上一集</string>
     <string name="player_hud_subtitle">字幕</string>
     <string name="player_hud_av">音画</string>
     <string name="player_hud_speed_fmt">%1$s 倍速</string>

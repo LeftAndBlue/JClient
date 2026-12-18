@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- 浅色主题下状态栏/导航栏使用深色图标 -->
-    <bool name="light_system_bars">true</bool>
-</resources>

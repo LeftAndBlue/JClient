@@ -60,4 +60,20 @@ class PosterResolutionBadgeTest {
         )
         assertNull(PosterItemUi.resolveResolutionBadge(musicAlbum))
     }
+
+    @Test
+    fun formatEpisodeBadgeAndSubtitleSeparateEpisodeCodeFromLongSeriesTitle() {
+        assertEquals("S1E01", PosterItemUi.formatEpisodeBadge(1, 1))
+        assertEquals("S2E12", PosterItemUi.formatEpisodeBadge(2, 12))
+        assertEquals("E05", PosterItemUi.formatEpisodeBadge(null, 5))
+        assertNull(PosterItemUi.formatEpisodeBadge(1, null))
+
+        assertEquals(
+            "S1E01 · 初始的终结与终结的开始",
+            PosterItemUi.formatEpisodeSubtitle(1, 1, "初始的终结与终结的开始")
+        )
+        assertEquals("E03 · 序章", PosterItemUi.formatEpisodeSubtitle(null, 3, "序章"))
+        assertEquals("S1E02", PosterItemUi.formatEpisodeSubtitle(1, 2, "  "))
+        assertNull(PosterItemUi.formatEpisodeSubtitle(null, null, null))
+    }
 }

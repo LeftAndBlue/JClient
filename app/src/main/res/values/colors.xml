@@ -1,31 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 浅色主题颜色令牌（深色见 values-night/colors.xml）。参考 B 站：白底、浅灰控件、低对比分隔线。 -->
+<!-- 固定柔和浅黑半透明暗色主题：雾面深蓝灰画布 + 轻透玻璃层 + 微光细描边，避免纯黑压抑感且零实时模糊开销。 -->
 <resources>
-    <!-- 背景层级 -->
-    <color name="bg_window">#FFFFFFFF</color>
-    <color name="bg_topbar">#FFFFFFFF</color>
-    <color name="bg_sidebar">#FFF6F7F8</color>
-    <color name="bg_surface">#FFF4F5F7</color>
-    <color name="bg_surface_elevated">#FFFFFFFF</color>
-    <color name="bg_surface_variant">#FFF1F2F3</color>
-    <color name="bg_surface_pressed">#FFE3E5E7</color>
-    <color name="divider">#FFE3E5E7</color>
+    <!-- 画布与背景层级（柔和浅黑 / 雾面深灰蓝） -->
+    <color name="bg_window">#FF202631</color>
+    <color name="bg_canvas_start">#FF2A3242</color>
+    <color name="bg_canvas_end">#FF1B202A</color>
+    <color name="bg_topbar">#14FFFFFF</color>
+    <color name="bg_sidebar">#C8232936</color>
+    <color name="bg_surface">#18FFFFFF</color>
+    <color name="bg_surface_elevated">#E6262D3B</color>
+    <color name="bg_surface_variant">#1FFFFFFF</color>
+    <color name="bg_surface_pressed">#34FFFFFF</color>
+    <color name="surface_stroke">#22FFFFFF</color>
+    <color name="surface_stroke_strong">#30FFFFFF</color>
+    <color name="divider">#1FFFFFFF</color>
 
     <!-- 文字与图标 -->
-    <color name="text_primary">#FF18191C</color>
-    <color name="text_secondary">#FF61666D</color>
-    <color name="text_tertiary">#FF9499A0</color>
-    <color name="icon_primary">#FF3A3D42</color>
+    <color name="text_primary">#FFF2F4F8</color>
+    <color name="text_secondary">#FFB4BCC8</color>
+    <color name="text_tertiary">#FF858F9E</color>
+    <color name="icon_primary">#FFEAEEF5</color>
 
-    <!-- 主题色（浅色/深色共用金色） -->
-    <color name="accent_primary">#FFE5A00D</color>
-    <color name="accent_soft">#1FE5A00D</color>
-    <color name="on_accent">#FF1A1C1F</color>
-    <color name="focus_stroke">#FFE5A00D</color>
-    <color name="avatar_bg">#FFE5A00D</color>
+    <!-- 主题强调色（暖琥珀金） -->
+    <color name="accent_primary">#FFF0B026</color>
+    <color name="accent_soft">#33F0B026</color>
+    <color name="accent_stroke">#66F0B026</color>
+    <color name="on_accent">#FF1B1F27</color>
+    <color name="focus_stroke">#FFF0B026</color>
+    <color name="avatar_bg">#FFF0B026</color>
 
-    <!-- 叠加在视频/海报图片上的固定色，不随主题切换 -->
-    <color name="bg_overlay">#E614181D</color>
+    <!-- 歌词面板半透明渐变层次 -->
+    <color name="lyrics_pane_start">#26FFFFFF</color>
+    <color name="lyrics_pane_end">#0DFFFFFF</color>
+    <color name="lyrics_pane_stroke">#26FFFFFF</color>
+
+    <!-- 叠加在视频/海报图片上的半透明浮层与文字 -->
+    <color name="bg_overlay">#CC1D2330</color>
     <color name="media_text_primary">#FFFFFFFF</color>
-    <color name="media_text_secondary">#B3FFFFFF</color>
+    <color name="media_text_secondary">#BFFFFFFF</color>
 </resources>

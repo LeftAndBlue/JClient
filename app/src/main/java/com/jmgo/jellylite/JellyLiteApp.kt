@@ -2,6 +2,7 @@ package com.jmgo.jellylite
 
 import android.app.Application
 import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.jmgo.jellylite.core.image.JellyImageLoader
@@ -13,6 +14,11 @@ import com.jmgo.jellylite.core.image.JellyImageLoader
 class JellyLiteApp : Application(), SingletonImageLoader.Factory {
 
     val container: AppContainer by lazy { AppContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+    }
 
     override fun newImageLoader(context: Context): ImageLoader =
         JellyImageLoader.create(context, container.okHttpClient)

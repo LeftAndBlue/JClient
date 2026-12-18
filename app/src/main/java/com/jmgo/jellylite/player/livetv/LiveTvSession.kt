@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 直播电视会话管理（DESIGN §1.2, §2, §3.2-F, §4.2）。
  *
- * 切台或退出直播播放页时，必先异步调用 `POST /LiveTv/LiveStreams/Close?liveStreamId={lsId}`
+ * 切台或退出直播播放页时，必先异步调用 `POST /LiveStreams/Close?liveStreamId={lsId}`
  * 释放服务端 Tuner 连接数，避免后续黑屏。
  */
 class LiveTvSession(

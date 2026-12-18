@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 页面画布：扁平纯色，跟随主题 -->
+<!-- 页面画布：柔和浅黑雾面斜向微渐变，轻盈透气且零模糊性能开销 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/bg_window" />
+    <gradient
+        android:angle="315"
+        android:centerColor="@color/bg_window"
+        android:endColor="@color/bg_canvas_end"
+        android:startColor="@color/bg_canvas_start"
+        android:type="linear" />
 </shape>

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
 import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.core.settings.SeekStepOption
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,9 @@ class SettingsViewModel(
 
     val dvMode: StateFlow<DolbyVisionEngineMode> = playbackSettings.dolbyVisionEngineMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DolbyVisionEngineMode.AUTO)
+
+    val seekStep: StateFlow<SeekStepOption> = playbackSettings.seekStepOption
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeekStepOption.DEFAULT)
 
     private val _capabilitiesSummary = MutableStateFlow("")
     val capabilitiesSummary: StateFlow<String> = _capabilitiesSummary.asStateFlow()
@@ -68,5 +72,15 @@ class SettingsViewModel(
             DolbyVisionEngineMode.FORCE_MPV -> DolbyVisionEngineMode.AUTO
         }
         setDolbyVisionEngineMode(next)
+    }
+
+    fun setSeekStepOption(option: SeekStepOption) {
+        viewModelScope.launch {
+            playbackSettings.setSeekStepOption(option)
+        }
+    }
+
+    fun cycleSeekStepOption(delta: Int = 1) {
+        setSeekStepOption(seekStep.value.next(delta))
     }
 }

@@ -26,6 +26,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
+import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.databinding.FragmentPlayerBinding
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineTrack
@@ -53,6 +54,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
     private enum class ActivePanel {
         NONE,
+        QUALITY,
         SPEED,
         SUBTITLE,
         AV
@@ -130,6 +132,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             showControlMenuDialog()
             scheduleHideTouchHud()
         }
+        binding.btnPlayerQuality.setOnClickListener { togglePanel(ActivePanel.QUALITY) }
         binding.btnPlayerSpeed.setOnClickListener { togglePanel(ActivePanel.SPEED) }
         binding.btnPlayerSubtitle.setOnClickListener { togglePanel(ActivePanel.SUBTITLE) }
         binding.btnPlayerAv.setOnClickListener { togglePanel(ActivePanel.AV) }
@@ -151,10 +154,15 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             scheduleHideTouchHud()
         }
         binding.btnPlayerRew.setOnClickListener {
-            seekRelativeTouch(-15.0)
+            seekRelativeTouch(-viewModel.seekStepSeconds.value.toDouble())
         }
         binding.btnPlayerFwd.setOnClickListener {
-            seekRelativeTouch(15.0)
+            seekRelativeTouch(viewModel.seekStepSeconds.value.toDouble())
+        }
+        binding.btnPlayerPrev.setOnClickListener {
+            closePanel()
+            viewModel.playPreviousEpisode()
+            scheduleHideTouchHud()
         }
         binding.btnPlayerNext.setOnClickListener {
             closePanel()
@@ -199,8 +207,30 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     }
                 }
                 launch {
+                    viewModel.hasPreviousEpisode.collect { hasPrev ->
+                        binding.btnPlayerPrev.alpha = if (hasPrev) 1.0f else 0.45f
+                    }
+                }
+                launch {
                     viewModel.hasNextEpisode.collect { hasNext ->
                         binding.btnPlayerNext.alpha = if (hasNext) 1.0f else 0.45f
+                    }
+                }
+                launch {
+                    viewModel.seekStepSeconds.collect { sec ->
+                        binding.btnPlayerRew.contentDescription =
+                            getString(R.string.player_hud_rew_fmt, sec)
+                        binding.btnPlayerFwd.contentDescription =
+                            getString(R.string.player_hud_fwd_fmt, sec)
+                    }
+                }
+                launch {
+                    viewModel.selectedBitrate.collect { bitrate ->
+                        binding.btnPlayerQuality.text = bitrate.shortLabel
+                        updatePillHighlights()
+                        if (activePanel == ActivePanel.QUALITY) {
+                            renderActivePanel()
+                        }
                     }
                 }
                 launch {
@@ -350,7 +380,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             if (viewModel.episodes().isNotEmpty()) View.VISIBLE else View.GONE
         binding.seekBar.visibility = View.VISIBLE
         binding.tvSeekTime.visibility = View.VISIBLE
+        binding.btnPlayerPrev.alpha = if (viewModel.hasPreviousEpisode.value) 1.0f else 0.45f
         binding.btnPlayerNext.alpha = if (viewModel.hasNextEpisode.value) 1.0f else 0.45f
+        binding.btnPlayerQuality.text = viewModel.selectedBitrate.value.shortLabel
         binding.btnPlayerSpeed.text = getString(
             R.string.player_hud_speed_fmt,
             PlayerViewModel.formatSpeedLabel(viewModel.selectedSpeed.value)
@@ -421,6 +453,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private fun updatePillHighlights() {
         if (view == null) return
         val speed = viewModel.selectedSpeed.value
+        val bitrate = viewModel.selectedBitrate.value
+        binding.btnPlayerQuality.isSelected =
+            activePanel == ActivePanel.QUALITY || !bitrate.isDirectPlay
         binding.btnPlayerSpeed.isSelected =
             activePanel == ActivePanel.SPEED || kotlin.math.abs(speed - 1.0) > 1e-6
         binding.btnPlayerSubtitle.isSelected = activePanel == ActivePanel.SUBTITLE
@@ -433,6 +468,26 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         container.removeAllViews()
         when (activePanel) {
             ActivePanel.NONE -> Unit
+            ActivePanel.QUALITY -> {
+                binding.tvPanelTitle.setText(R.string.player_panel_quality_title)
+                binding.layoutPanelAspect.visibility = View.GONE
+                val currentBitrate = viewModel.selectedBitrate.value
+                val srcBitrate = viewModel.currentSourceBitrateBps()
+                for (option in viewModel.availableBitrates()) {
+                    val label = if (option == VideoBitrateOption.ORIGINAL) {
+                        VideoBitrateOption.formatOriginalLabel(srcBitrate)
+                    } else {
+                        option.displayLabel
+                    }
+                    container.addView(
+                        buildOptionRow(label = label, selected = option == currentBitrate) {
+                            viewModel.setBitrate(option)
+                            closePanel()
+                            scheduleHideTouchHud()
+                        }
+                    )
+                }
+            }
             ActivePanel.SPEED -> {
                 binding.tvPanelTitle.setText(R.string.player_panel_speed_title)
                 binding.layoutPanelAspect.visibility = View.GONE
@@ -660,11 +715,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             pendingSeekMs = (state.positionSec * 1000.0).toLong().coerceAtLeast(0L)
         }
 
-        val stepMs = when {
-            repeatCount > 15 -> 60_000L
-            repeatCount > 5 -> 30_000L
-            else -> 10_000L
-        }
+        val stepMs = PlayerViewModel.computeKeySeekStepMs(
+            baseStepSec = viewModel.seekStepSeconds.value,
+            repeatCount = repeatCount
+        )
         val next = pendingSeekMs + direction * stepMs
         pendingSeekMs = if (durationMs > 0L) next.coerceIn(0L, durationMs) else next.coerceAtLeast(0L)
 
@@ -741,6 +795,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
     private fun showControlMenuDialog() {
         val labels = mutableListOf(
+            getString(R.string.player_menu_quality),
             getString(R.string.player_menu_av),
             getString(R.string.player_menu_subtitle),
             getString(R.string.player_menu_speed)
@@ -753,10 +808,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             .setTitle(R.string.player_menu_title)
             .setItems(labels.toTypedArray()) { _, which ->
                 when (which) {
-                    0 -> openPanel(ActivePanel.AV)
-                    1 -> openPanel(ActivePanel.SUBTITLE)
-                    2 -> openPanel(ActivePanel.SPEED)
-                    3 -> showChaptersDialog()
+                    0 -> openPanel(ActivePanel.QUALITY)
+                    1 -> openPanel(ActivePanel.AV)
+                    2 -> openPanel(ActivePanel.SUBTITLE)
+                    3 -> openPanel(ActivePanel.SPEED)
+                    4 -> showChaptersDialog()
                 }
             }
             .show()

@@ -1,6 +1,7 @@
 package com.jmgo.jellylite.ui.common
 
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import java.util.Locale
 
 /**
  * 2:3 海报墙卡片展示模型（DESIGN §2 海报墙）。
@@ -15,9 +16,36 @@ data class PosterItemUi(
     val played: Boolean = false,
     val progressPercent: Double? = null,
     val showUnwatchedBadge: Boolean = true,
-    val resolutionBadge: String? = null
+    val resolutionBadge: String? = null,
+    val subtitleOverride: String? = null,
+    val episodeBadge: String? = null
 ) {
     companion object {
+        fun formatEpisodeBadge(seasonNumber: Int?, episodeNumber: Int?): String? {
+            val ep = episodeNumber?.takeIf { it >= 0 } ?: return null
+            val season = seasonNumber?.takeIf { it >= 0 }
+            return if (season != null) {
+                String.format(Locale.US, "S%dE%02d", season, ep)
+            } else {
+                String.format(Locale.US, "E%02d", ep)
+            }
+        }
+
+        fun formatEpisodeSubtitle(
+            seasonNumber: Int?,
+            episodeNumber: Int?,
+            episodeName: String?
+        ): String? {
+            val code = formatEpisodeBadge(seasonNumber, episodeNumber)
+            val epTitle = episodeName?.trim()?.takeIf { it.isNotBlank() }
+            return when {
+                code != null && epTitle != null -> "$code · $epTitle"
+                code != null -> code
+                epTitle != null -> epTitle
+                else -> null
+            }
+        }
+
         fun resolveResolutionBadge(item: BaseItemDto): String? {
             val streams = item.mediaSources?.firstOrNull()?.mediaStreams
                 ?: item.mediaStreams.orEmpty()

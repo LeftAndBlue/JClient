@@ -28,8 +28,12 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.Holder>() {
         if (newIndex == activeIndex) return
         val old = activeIndex
         activeIndex = newIndex
-        if (old in lines.indices) notifyItemChanged(old)
-        if (newIndex in lines.indices) notifyItemChanged(newIndex)
+        val dirty = mutableSetOf<Int>()
+        for (d in -1..1) {
+            if (old + d in lines.indices) dirty += old + d
+            if (newIndex + d in lines.indices) dirty += newIndex + d
+        }
+        dirty.forEach { notifyItemChanged(it) }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -42,24 +46,36 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.Holder>() {
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        holder.bind(lines[position], position == activeIndex)
+        val distance = if (activeIndex >= 0) kotlin.math.abs(position - activeIndex) else Int.MAX_VALUE
+        holder.bind(lines[position], distance)
     }
 
     override fun getItemCount(): Int = lines.size
 
     class Holder(private val binding: ItemLyricBinding) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(line: LyricLine, isActive: Boolean) {
+        fun bind(line: LyricLine, distanceFromActive: Int) {
             binding.tvLyricLine.text = line.text.orEmpty()
             val ctx = binding.root.context
-            if (isActive) {
-                binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.accent_primary))
-                binding.tvLyricLine.setTypeface(null, Typeface.BOLD)
-                binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            } else {
-                binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
-                binding.tvLyricLine.setTypeface(null, Typeface.NORMAL)
-                binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            when (distanceFromActive) {
+                0 -> {
+                    binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.accent_primary))
+                    binding.tvLyricLine.setTypeface(null, Typeface.BOLD)
+                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                    binding.tvLyricLine.alpha = 1.0f
+                }
+                1 -> {
+                    binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+                    binding.tvLyricLine.setTypeface(null, Typeface.NORMAL)
+                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    binding.tvLyricLine.alpha = 0.68f
+                }
+                else -> {
+                    binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+                    binding.tvLyricLine.setTypeface(null, Typeface.NORMAL)
+                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    binding.tvLyricLine.alpha = 0.45f
+                }
             }
         }
     }

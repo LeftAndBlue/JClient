@@ -61,6 +61,11 @@ class EngineSelector(
         )
     }
 
+    fun selectForTranscode(): EngineChoice = EngineChoice(
+        engine = mpvEngine,
+        reason = "码率转码 HLS 流走 libmpv 播放"
+    )
+
     companion object {
         private const val TAG = "EngineSelector"
         const val WARNING_P5_UNSUPPORTED = "设备不支持杜比视界，画面可能偏色"

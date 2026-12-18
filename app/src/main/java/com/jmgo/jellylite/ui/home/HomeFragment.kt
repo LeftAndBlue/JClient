@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -19,7 +20,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
 import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentHomeBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
@@ -29,11 +32,12 @@ import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
-import com.jmgo.jellylite.ui.library.LibraryFragment
-import com.jmgo.jellylite.ui.livetv.LiveTvFragment
 import com.jmgo.jellylite.ui.login.LoginFragment
 import com.jmgo.jellylite.ui.music.MusicFragment
 import com.jmgo.jellylite.ui.music.MusicPlayerFragment
+import com.jmgo.jellylite.ui.music.MusicUiState
+import com.jmgo.jellylite.ui.music.MusicViewModel
+import com.jmgo.jellylite.ui.music.TrackAdapter
 import com.jmgo.jellylite.ui.player.PlayerFragment
 import com.jmgo.jellylite.ui.posterwall.PosterWallAdapter
 import com.jmgo.jellylite.ui.posterwall.PosterWallFilter
@@ -59,18 +63,25 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         ViewModelFactories.posterWall(appContainer())
     }
 
+    private val musicViewModel: MusicViewModel by viewModels {
+        ViewModelFactories.music(appContainer())
+    }
+
     private var resumeCards: List<HomeCardUi> = emptyList()
     private var nextUpCards: List<HomeCardUi> = emptyList()
     private var recentCards: List<HomeCardUi> = emptyList()
     private var topRatedCards: List<HomeCardUi> = emptyList()
+    private var musicRawTracks: List<BaseItemDto> = emptyList()
+    private var renderedAvatarUrl: String? = null
 
     private lateinit var resumeAdapter: PosterAdapter
     private lateinit var nextUpAdapter: PosterAdapter
     private lateinit var recentAdapter: PosterAdapter
     private lateinit var topRatedAdapter: PosterAdapter
-    private lateinit var libraryChipAdapter: LibraryChipAdapter
     private lateinit var categoryAdapter: PosterWallAdapter
     private lateinit var categoryLayoutManager: GridLayoutManager
+    private lateinit var musicTrackAdapter: TrackAdapter
+    private lateinit var musicTrackLayoutManager: LinearLayoutManager
     private var pendingFocusRestore: Boolean = false
 
     private val tabViews: List<TextView>
@@ -100,19 +111,21 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             val card = topRatedCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
             openPlayableOrDetail(card)
         }
-        libraryChipAdapter = LibraryChipAdapter { card -> openLibrary(card) }
         categoryAdapter = PosterWallAdapter(
             onLongClick = { entry -> showCategoryContextDialog(entry) },
             onClick = { entry -> openCategoryItem(entry) }
         )
+        musicTrackAdapter = TrackAdapter { index, _ ->
+            if (musicRawTracks.isNotEmpty()) {
+                musicViewModel.playTracks(musicRawTracks, index)
+                Navigator.push(parentFragmentManager, MusicPlayerFragment())
+            }
+        }
 
         setupHorizontalRow(binding.rvResume, resumeAdapter)
         setupHorizontalRow(binding.rvNextUp, nextUpAdapter)
         setupHorizontalRow(binding.rvRecentlyAdded, recentAdapter)
         setupHorizontalRow(binding.rvTopRated, topRatedAdapter)
-        binding.rvTopLibraries.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
-        binding.rvTopLibraries.adapter = libraryChipAdapter
 
         categoryLayoutManager = GridLayoutManager(requireContext(), categorySpan())
         binding.rvCategory.layoutManager = categoryLayoutManager
@@ -127,9 +140,24 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             }
         })
 
+        musicTrackLayoutManager = LinearLayoutManager(requireContext())
+        binding.rvMusicTracks.layoutManager = musicTrackLayoutManager
+        binding.rvMusicTracks.adapter = musicTrackAdapter
+        binding.rvMusicTracks.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val lastVisible = musicTrackLayoutManager.findLastVisibleItemPosition()
+                val total = musicTrackAdapter.itemCount
+                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
+                    musicViewModel.loadNextPage()
+                }
+            }
+        })
+
         tabViews.forEachIndexed { index, tab ->
             tab.setOnClickListener { selectTab(index) }
         }
+        binding.btnHomeMusicAlbums.setOnClickListener { selectMusicSubTab(showAllTracks = false) }
+        binding.btnHomeMusicTracks.setOnClickListener { selectMusicSubTab(showAllTracks = true) }
 
         binding.navSearch.setOnClickListener {
             GlobalSearchDialogFragment.show(parentFragmentManager)
@@ -143,7 +171,9 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.navSettings.setOnClickListener {
             Navigator.push(parentFragmentManager, SettingsFragment())
         }
-        binding.tvUserAvatar.setOnClickListener { anchor -> showAccountMenu(anchor) }
+        binding.btnUserAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.btnUserAvatar.clipToOutline = true
+        binding.btnUserAvatar.setOnClickListener { anchor -> showAccountMenu(anchor) }
 
         selectTab(viewModel.selectedTab, initial = true)
 
@@ -152,6 +182,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.uiState.collect { state -> render(state) } }
                 launch { categoryViewModel.uiState.collect { state -> renderCategory(state) } }
+                launch { musicViewModel.uiState.collect { state -> renderMusicTracks(state) } }
                 launch {
                     categoryViewModel.toastEvents.collect { msg ->
                         Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
@@ -191,14 +222,62 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
 
         val isRecommended = safeIndex == 0
+        val isMusicTab = safeIndex == MUSIC_TAB_INDEX
         binding.scrollRecommended.visibility = if (isRecommended) View.VISIBLE else View.GONE
         binding.layoutCategory.visibility = if (isRecommended) View.GONE else View.VISIBLE
+        binding.layoutMusicSubtabs.visibility = if (isMusicTab) View.VISIBLE else View.GONE
         if (!isRecommended) {
-            val filter = TAB_FILTERS[safeIndex - 1]
+            if (isMusicTab) {
+                selectMusicSubTab(showAllTracks = viewModel.musicShowAllTracks, initial = initial)
+            } else {
+                binding.rvCategory.visibility = View.VISIBLE
+                binding.rvMusicTracks.visibility = View.GONE
+                val filter = TAB_FILTERS[safeIndex - 1]
+                if (!initial || categoryViewModel.uiState.value.filter != filter ||
+                    categoryViewModel.uiState.value.items.isEmpty()
+                ) {
+                    categoryViewModel.selectFilter(filter)
+                } else {
+                    renderCategory(categoryViewModel.uiState.value)
+                }
+            }
+        }
+    }
+
+    private fun selectMusicSubTab(showAllTracks: Boolean, initial: Boolean = false) {
+        viewModel.musicShowAllTracks = showAllTracks
+        val selectedColor = ContextCompat.getColor(requireContext(), R.color.accent_primary)
+        val normalColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+
+        binding.btnHomeMusicAlbums.isSelected = !showAllTracks
+        binding.btnHomeMusicTracks.isSelected = showAllTracks
+        binding.btnHomeMusicAlbums.setTextColor(if (!showAllTracks) selectedColor else normalColor)
+        binding.btnHomeMusicTracks.setTextColor(if (showAllTracks) selectedColor else normalColor)
+        binding.btnHomeMusicAlbums.setTypeface(null, if (!showAllTracks) Typeface.BOLD else Typeface.NORMAL)
+        binding.btnHomeMusicTracks.setTypeface(null, if (showAllTracks) Typeface.BOLD else Typeface.NORMAL)
+
+        binding.rvCategory.visibility = if (showAllTracks) View.GONE else View.VISIBLE
+        binding.rvMusicTracks.visibility = if (showAllTracks) View.VISIBLE else View.GONE
+
+        if (showAllTracks) {
+            val cur = musicViewModel.uiState.value
+            if (!initial || cur.rawTracks.isEmpty()) {
+                if (cur.rawTracks.isEmpty()) {
+                    musicViewModel.loadAllTracks("")
+                } else {
+                    renderMusicTracks(cur)
+                }
+            } else {
+                renderMusicTracks(cur)
+            }
+        } else {
+            val filter = PosterWallFilter.MUSIC
             if (!initial || categoryViewModel.uiState.value.filter != filter ||
                 categoryViewModel.uiState.value.items.isEmpty()
             ) {
                 categoryViewModel.selectFilter(filter)
+            } else {
+                renderCategory(categoryViewModel.uiState.value)
             }
         }
     }
@@ -235,9 +314,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
         val initial = state.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "J"
         binding.tvUserAvatar.text = initial
+        renderUserAvatar(state.avatarUrl)
 
-        libraryChipAdapter.submitList(state.views)
-        binding.rvTopLibraries.visibility = if (state.views.isNotEmpty()) View.VISIBLE else View.GONE
         resumeAdapter.submitList(state.resume.map { it.poster })
         nextUpAdapter.submitList(state.nextUp.map { it.poster })
         recentAdapter.submitList(state.recentlyAdded.map { it.poster })
@@ -259,7 +337,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.tvTopRatedTitle.visibility = if (hasTop) View.VISIBLE else View.GONE
         binding.rvTopRated.visibility = if (hasTop) View.VISIBLE else View.GONE
 
-        val hasAnyShelf = hasResume || hasNextUp || hasRecent || hasTop || state.views.isNotEmpty()
+        val hasAnyShelf = hasResume || hasNextUp || hasRecent || hasTop
         when {
             state.error != null -> {
                 binding.tvStatus.visibility = View.VISIBLE
@@ -282,8 +360,37 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
+    private fun renderUserAvatar(avatarUrl: String?) {
+        if (avatarUrl == renderedAvatarUrl) return
+        renderedAvatarUrl = avatarUrl
+        if (avatarUrl.isNullOrBlank()) {
+            binding.ivUserAvatar.setImageDrawable(null)
+            binding.ivUserAvatar.visibility = View.GONE
+            binding.tvUserAvatar.visibility = View.VISIBLE
+            return
+        }
+        binding.ivUserAvatar.visibility = View.VISIBLE
+        binding.ivUserAvatar.load(avatarUrl) {
+            listener(
+                onSuccess = { _, _ ->
+                    val b = bindingOrNull ?: return@listener
+                    b.ivUserAvatar.visibility = View.VISIBLE
+                    b.tvUserAvatar.visibility = View.GONE
+                },
+                onError = { _, _ ->
+                    val b = bindingOrNull ?: return@listener
+                    b.ivUserAvatar.visibility = View.GONE
+                    b.tvUserAvatar.visibility = View.VISIBLE
+                }
+            )
+        }
+    }
+
     private fun renderCategory(state: PosterWallUiState) {
         categoryAdapter.submitList(state.items)
+        if (viewModel.selectedTab == MUSIC_TAB_INDEX && viewModel.musicShowAllTracks) {
+            return
+        }
         when {
             state.loading && state.items.isEmpty() -> {
                 binding.tvCategoryStatus.visibility = View.VISIBLE
@@ -296,6 +403,29 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             !state.loading && state.items.isEmpty() -> {
                 binding.tvCategoryStatus.visibility = View.VISIBLE
                 binding.tvCategoryStatus.setText(R.string.poster_wall_empty)
+            }
+            else -> binding.tvCategoryStatus.visibility = View.GONE
+        }
+    }
+
+    private fun renderMusicTracks(state: MusicUiState) {
+        musicRawTracks = state.rawTracks
+        musicTrackAdapter.submitList(state.tracks)
+        if (viewModel.selectedTab != MUSIC_TAB_INDEX || !viewModel.musicShowAllTracks) {
+            return
+        }
+        when {
+            state.loading && state.tracks.isEmpty() -> {
+                binding.tvCategoryStatus.visibility = View.VISIBLE
+                binding.tvCategoryStatus.setText(R.string.music_loading)
+            }
+            state.error != null && state.tracks.isEmpty() -> {
+                binding.tvCategoryStatus.visibility = View.VISIBLE
+                binding.tvCategoryStatus.text = state.error
+            }
+            !state.loading && state.tracks.isEmpty() -> {
+                binding.tvCategoryStatus.visibility = View.VISIBLE
+                binding.tvCategoryStatus.setText(R.string.music_empty_tracks)
             }
             else -> binding.tvCategoryStatus.visibility = View.GONE
         }
@@ -350,38 +480,6 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             .show()
     }
 
-    private fun openLibrary(card: HomeCardUi) {
-        val ct = card.item.collectionType?.lowercase()
-        when (ct) {
-            null, "movies", "tvshows", "mixed" -> {
-                Navigator.push(
-                    parentFragmentManager,
-                    LibraryFragment.newInstance(
-                        libraryId = card.item.id,
-                        title = card.item.name.orEmpty(),
-                        collectionType = card.item.collectionType
-                    )
-                )
-            }
-            "music" -> {
-                Navigator.push(
-                    parentFragmentManager,
-                    MusicFragment.newInstance(
-                        libraryId = card.item.id,
-                        title = card.item.name.orEmpty()
-                    )
-                )
-            }
-            "livetv" -> {
-                Navigator.push(parentFragmentManager, LiveTvFragment())
-            }
-            else -> {
-                Toast.makeText(requireContext(), R.string.home_feature_coming_soon, Toast.LENGTH_SHORT)
-                    .show()
-            }
-        }
-    }
-
     override fun onKey(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
         // 遥控器菜单键：快速回到当前分类 Tab
@@ -400,8 +498,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
                 saveRowFocus(focused, b.rvNextUp, FOCUS_NEXT_UP) ||
                 saveRowFocus(focused, b.rvRecentlyAdded, FOCUS_RECENT) ||
                 saveRowFocus(focused, b.rvTopRated, FOCUS_TOP) ||
-                saveRowFocus(focused, b.rvTopLibraries, FOCUS_LIBRARIES) ||
-                saveRowFocus(focused, b.rvCategory, FOCUS_CATEGORY)
+                saveRowFocus(focused, b.rvCategory, FOCUS_CATEGORY) ||
+                saveRowFocus(focused, b.rvMusicTracks, FOCUS_MUSIC_TRACKS)
             if (!saved) {
                 viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_TOPBAR)
                 viewModel.focusMemory.save(SCOPE_TOPBAR_ID, focused.id)
@@ -429,8 +527,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
                 FOCUS_NEXT_UP -> restoreRowFocus(b.rvNextUp, FOCUS_NEXT_UP)
                 FOCUS_RECENT -> restoreRowFocus(b.rvRecentlyAdded, FOCUS_RECENT)
                 FOCUS_TOP -> restoreRowFocus(b.rvTopRated, FOCUS_TOP)
-                FOCUS_LIBRARIES -> restoreRowFocus(b.rvTopLibraries, FOCUS_LIBRARIES)
                 FOCUS_CATEGORY -> restoreRowFocus(b.rvCategory, FOCUS_CATEGORY)
+                FOCUS_MUSIC_TRACKS -> restoreRowFocus(b.rvMusicTracks, FOCUS_MUSIC_TRACKS)
                 FOCUS_TOPBAR -> {
                     val id = viewModel.focusMemory.restore(SCOPE_TOPBAR_ID) ?: View.NO_ID
                     root.findViewById<View>(id)?.takeIf { it.visibility == View.VISIBLE }?.requestFocus()
@@ -471,7 +569,13 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
+    override fun onDestroyView() {
+        renderedAvatarUrl = null
+        super.onDestroyView()
+    }
+
     companion object {
+        private const val MUSIC_TAB_INDEX = 3
         private val TAB_FILTERS = listOf(
             PosterWallFilter.MOVIES,
             PosterWallFilter.SERIES,
@@ -487,7 +591,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         private const val FOCUS_NEXT_UP = 3
         private const val FOCUS_RECENT = 4
         private const val FOCUS_TOP = 5
-        private const val FOCUS_LIBRARIES = 6
         private const val FOCUS_CATEGORY = 7
+        private const val FOCUS_MUSIC_TRACKS = 8
     }
 }

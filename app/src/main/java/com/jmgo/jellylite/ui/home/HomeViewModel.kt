@@ -36,7 +36,8 @@ data class HomeDataBundle(
     val topRated: List<HomeCardUi>,
     val views: List<HomeCardUi>,
     val serverName: String,
-    val userName: String
+    val userName: String,
+    val avatarUrl: String? = null
 )
 
 data class HomeUiState(
@@ -48,6 +49,7 @@ data class HomeUiState(
     val views: List<HomeCardUi> = emptyList(),
     val serverName: String = "",
     val userName: String = "",
+    val avatarUrl: String? = null,
     val error: String? = null
 )
 
@@ -68,6 +70,7 @@ class HomeViewModel(
 
     val focusMemory = FocusMemory()
     var selectedTab: Int = 0
+    var musicShowAllTracks: Boolean = false
 
     private val _uiState = MutableStateFlow(HomeUiState(loading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -142,6 +145,15 @@ class HomeViewModel(
         serverName: String,
         userName: String
     ): HomeDataBundle = coroutineScope {
+        val userDeferred = async {
+            try {
+                apiClient.getUser(userId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+        }
         val viewsDeferred = async { apiClient.getUserViews(userId) }
         val resumeDeferred = async { apiClient.getResumeItems(userId, limit = 14) }
         val nextUpDeferred = async { apiClient.getNextUp(userId, limit = 14) }
@@ -180,6 +192,12 @@ class HomeViewModel(
             }
         }
 
+        val user = userDeferred.await()
+        val avatarUrl = user?.primaryImageTag?.takeIf { it.isNotBlank() }?.let { tag ->
+            ImageUrlBuilder.userAvatar(serverUrl = serverUrl, userId = userId, tag = tag)
+        }
+        val resolvedUserName = user?.name?.takeIf { it.isNotBlank() } ?: userName
+
         val views = viewsDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
         val resume = resumeDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
         val nextUp = nextUpDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
@@ -193,7 +211,8 @@ class HomeViewModel(
             topRated = topRated,
             views = views,
             serverName = serverName,
-            userName = userName
+            userName = resolvedUserName,
+            avatarUrl = avatarUrl
         )
     }
 
@@ -207,6 +226,7 @@ class HomeViewModel(
             views = bundle.views,
             serverName = bundle.serverName,
             userName = bundle.userName,
+            avatarUrl = bundle.avatarUrl,
             error = null
         )
     }
@@ -222,11 +242,17 @@ class HomeViewModel(
         val imageUrl = imgTag?.let { tag ->
             ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = imgItemId, tag = tag)
         }
-        val title = if (isEpisode && !seriesName.isNullOrBlank()) {
-            val epNum = indexNumber?.let { "E$it " }.orEmpty()
-            "$seriesName $epNum${name.orEmpty()}".trim()
+        val hasSeriesTitle = isEpisode && !seriesName.isNullOrBlank()
+        val title = if (hasSeriesTitle) seriesName else name.orEmpty()
+        val episodeBadge = if (isEpisode) {
+            PosterItemUi.formatEpisodeBadge(parentIndexNumber, indexNumber)
         } else {
-            name.orEmpty()
+            null
+        }
+        val subtitleOverride = if (hasSeriesTitle) {
+            PosterItemUi.formatEpisodeSubtitle(parentIndexNumber, indexNumber, name)
+        } else {
+            null
         }
 
         return HomeCardUi(
@@ -239,8 +265,10 @@ class HomeViewModel(
                 isFavorite = userData?.isFavorite == true,
                 played = userData?.played == true,
                 progressPercent = userData?.playedPercentage,
-                showUnwatchedBadge = !type.equals("CollectionFolder", ignoreCase = true),
-                resolutionBadge = PosterItemUi.resolveResolutionBadge(this)
+                showUnwatchedBadge = false,
+                resolutionBadge = PosterItemUi.resolveResolutionBadge(this),
+                subtitleOverride = subtitleOverride,
+                episodeBadge = episodeBadge
             ),
             item = this
         )

@@ -26,7 +26,8 @@ data class QuickConnectAuthRequest(
 @Serializable
 data class UserDto(
     @SerialName("Id") val id: String,
-    @SerialName("Name") val name: String? = null
+    @SerialName("Name") val name: String? = null,
+    @SerialName("PrimaryImageTag") val primaryImageTag: String? = null
 )
 
 @Serializable

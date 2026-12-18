@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.core.network
 
+import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,6 +47,23 @@ class JellyfinUrlsTest {
 
         val tile = JellyfinUrls.trickplayTile("http://192.168.1.5:8096/jf", "item9", 320, 2, "ms1")
         assertEquals("http://192.168.1.5:8096/jf/Videos/item9/Trickplay/320/2.jpg?mediaSourceId=ms1", tile)
+
+        val hls = JellyfinUrls.videoTranscodeHls(
+            serverUrl = "http://192.168.1.5:8096/jf/",
+            itemId = "item9",
+            mediaSourceId = "ms1",
+            maxBitrateBps = 4_000_000,
+            playSessionId = "ps1",
+            deviceId = "dev1",
+            audioStreamIndex = 1
+        )
+        assertTrue(hls.startsWith("http://192.168.1.5:8096/jf/Videos/item9/master.m3u8?"))
+        assertTrue(hls.contains("mediaSourceId=ms1"))
+        assertTrue(hls.contains("videoBitrate=3808000"))
+        assertTrue(hls.contains("audioBitrate=192000"))
+        assertTrue(hls.contains("playSessionId=ps1"))
+        assertTrue(hls.contains("deviceId=dev1"))
+        assertTrue(hls.contains("audioStreamIndex=1"))
     }
 
     @Test
@@ -87,7 +105,7 @@ class JellyfinUrlsTest {
         assertTrue(programs.contains("ChannelIds=c1%2Cc2"))
         assertTrue(programs.contains("MinStartDate=2026-12-18T00%3A00%3A00Z"))
         assertEquals(
-            "http://nas.local:8096/jf/LiveTv/LiveStreams/Close?liveStreamId=ls77",
+            "http://nas.local:8096/jf/LiveStreams/Close?liveStreamId=ls77",
             JellyfinUrls.closeLiveStream(base, "ls77")
         )
     }
@@ -143,5 +161,11 @@ class JellyfinUrlsTest {
             ItemQuery(personIds = listOf("person-1"), includeItemTypes = listOf("Movie", "Series"))
         )
         assertTrue(personItems.contains("PersonIds=person-1"))
+
+        assertEquals("http://nas.local:8096/jf/Users/u1", JellyfinUrls.user(base, "u1"))
+        assertEquals(
+            "http://nas.local:8096/jf/Users/u1/Images/Primary?fillWidth=120&quality=80&format=WebP&tag=t1",
+            ImageUrlBuilder.userAvatar("http://nas.local:8096/jf/", "u1", "t1")
+        )
     }
 }

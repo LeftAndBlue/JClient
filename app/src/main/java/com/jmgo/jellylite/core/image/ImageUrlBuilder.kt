@@ -40,6 +40,26 @@ object ImageUrlBuilder {
         quality = quality
     )
 
+    fun userAvatar(
+        serverUrl: String,
+        userId: String,
+        tag: String? = null,
+        fillWidth: Int = 120,
+        quality: Int = 80
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        return buildString {
+            append(base)
+            append("/Users/").append(userId)
+            append("/Images/Primary?fillWidth=").append(fillWidth)
+            append("&quality=").append(quality)
+            append("&format=WebP")
+            if (!tag.isNullOrBlank()) {
+                append("&tag=").append(tag)
+            }
+        }
+    }
+
     fun backdrop(
         serverUrl: String,
         itemId: String,

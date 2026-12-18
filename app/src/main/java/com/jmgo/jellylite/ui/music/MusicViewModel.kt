@@ -142,7 +142,7 @@ class MusicViewModel(
                 _uiState.value = MusicUiState(
                     mode = MusicBrowseMode.ALL_TRACKS,
                     loading = false,
-                    tracks = mapTracks(items),
+                    tracks = mapTracks(items, useListIndex = true),
                     rawTracks = items,
                     hasMore = items.isNotEmpty() && items.size < total
                 )
@@ -200,7 +200,7 @@ class MusicViewModel(
                     val mergedRaw = cur.rawTracks + newItems
                     val total = result.totalRecordCount ?: mergedRaw.size
                     _uiState.value = cur.copy(
-                        tracks = mapTracks(mergedRaw),
+                        tracks = mapTracks(mergedRaw, useListIndex = true),
                         rawTracks = mergedRaw,
                         hasMore = newItems.isNotEmpty() && mergedRaw.size < total
                     )
@@ -238,7 +238,7 @@ class MusicViewModel(
                     mode = MusicBrowseMode.ALBUM_TRACKS,
                     albumTitle = albumName,
                     loading = false,
-                    tracks = mapTracks(items),
+                    tracks = mapTracks(items, useListIndex = true),
                     rawTracks = items,
                     hasMore = false
                 )
@@ -279,17 +279,27 @@ class MusicViewModel(
         }
     }
 
-    private fun mapTracks(items: List<BaseItemDto>): List<TrackItemUi> {
+    private fun mapTracks(
+        items: List<BaseItemDto>,
+        useListIndex: Boolean = false
+    ): List<TrackItemUi> {
         return items.mapIndexed { idx, item ->
-            val trackNo = item.indexNumber ?: (idx + 1)
-            val artist = item.albumArtist ?: item.album ?: ""
+            val trackNo = if (useListIndex) (idx + 1) else (item.indexNumber ?: (idx + 1))
+            val artist = item.albumArtist?.takeIf { it.isNotBlank() }
+            val album = item.album?.takeIf { it.isNotBlank() }
+            val subtitle = when {
+                artist != null && album != null -> "$artist · $album"
+                artist != null -> artist
+                album != null -> album
+                else -> ""
+            }
             val durationSec = ((item.runTimeTicks ?: 0L) / 10_000_000L).coerceAtLeast(0L)
             val mins = durationSec / 60L
             val secs = durationSec % 60L
             TrackItemUi(
                 indexLabel = String.format(Locale.US, "%02d", trackNo),
                 title = item.name.orEmpty(),
-                subtitle = artist,
+                subtitle = subtitle,
                 durationText = if (durationSec > 0L) {
                     String.format(Locale.US, "%02d:%02d", mins, secs)
                 } else {

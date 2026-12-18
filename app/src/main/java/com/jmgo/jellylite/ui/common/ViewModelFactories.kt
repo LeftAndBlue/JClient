@@ -88,7 +88,8 @@ object ViewModelFactories {
                 controller = container.videoPlaybackController,
                 apiClient = container.apiClient,
                 authStore = container.authStore,
-                trickplayRepository = container.trickplayRepository
+                trickplayRepository = container.trickplayRepository,
+                playbackSettings = container.playbackSettings
             )
         }
     }

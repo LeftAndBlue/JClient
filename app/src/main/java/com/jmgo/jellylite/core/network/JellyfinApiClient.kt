@@ -14,6 +14,7 @@ import com.jmgo.jellylite.core.network.dto.PublicSystemInfo
 import com.jmgo.jellylite.core.network.dto.QueryFiltersLegacy
 import com.jmgo.jellylite.core.network.dto.QuickConnectAuthRequest
 import com.jmgo.jellylite.core.network.dto.QuickConnectResult
+import com.jmgo.jellylite.core.network.dto.UserDto
 import com.jmgo.jellylite.core.network.dto.UserItemDataDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -157,6 +158,9 @@ class JellyfinApiClient(
     ): AuthenticationResult =
         postJson(JellyfinUrls.qcAuth(serverUrl), json.encodeToString(request), preAuth = true)
 
+    suspend fun getUser(userId: String): UserDto =
+        getJson(JellyfinUrls.user(baseUrl(), userId))
+
     suspend fun getUserViews(userId: String): BaseItemDtoQueryResult =
         getJson(JellyfinUrls.views(baseUrl(), userId))
 
@@ -222,6 +226,24 @@ class JellyfinApiClient(
 
     fun videoStreamUrl(serverUrl: String, itemId: String, mediaSourceId: String?): String =
         JellyfinUrls.videoStream(serverUrl, itemId, mediaSourceId)
+
+    fun videoTranscodeHlsUrl(
+        serverUrl: String,
+        itemId: String,
+        mediaSourceId: String?,
+        maxBitrateBps: Int,
+        playSessionId: String,
+        deviceId: String,
+        audioStreamIndex: Int? = null
+    ): String = JellyfinUrls.videoTranscodeHls(
+        serverUrl = serverUrl,
+        itemId = itemId,
+        mediaSourceId = mediaSourceId,
+        maxBitrateBps = maxBitrateBps,
+        playSessionId = playSessionId,
+        deviceId = deviceId,
+        audioStreamIndex = audioStreamIndex
+    )
 
     fun subtitleUrl(
         serverUrl: String,

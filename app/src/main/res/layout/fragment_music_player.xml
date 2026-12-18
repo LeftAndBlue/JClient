@@ -35,8 +35,9 @@
             android:layout_width="240dp"
             android:layout_height="240dp"
             android:layout_marginTop="4dp"
-            android:background="@color/bg_surface"
+            android:background="@drawable/bg_cover_rounded"
             android:contentDescription="@null"
+            android:elevation="6dp"
             android:scaleType="centerCrop" />
 
         <TextView
@@ -168,8 +169,11 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
+                android:drawablePadding="6dp"
+                android:drawableStart="@drawable/ic_repeat"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp"
                 android:paddingVertical="6dp"
                 android:text="@string/music_player_repeat_all"
                 android:textColor="@color/text_primary"
@@ -179,44 +183,99 @@
                 android:id="@+id/btn_shuffle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
+                android:drawablePadding="6dp"
+                android:drawableStart="@drawable/ic_shuffle"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp"
                 android:paddingVertical="6dp"
                 android:text="@string/music_player_shuffle_off"
                 android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btn_stop_music"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_outlined"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:drawableStart="@drawable/ic_stop"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:text="@string/music_player_stop"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
 
     </LinearLayout>
 
-    <!-- 右侧（或手机竖屏下方）：结构化歌词区 -->
+    <!-- 右侧（或手机竖屏下方）：半透明磨砂渐变歌词区 -->
     <FrameLayout
         android:id="@+id/layout_lyrics_pane"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:background="@drawable/bg_card"
-        android:padding="16dp">
+        android:background="@drawable/bg_lyrics_pane"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_lyrics"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingVertical="24dp" />
+            android:fadingEdgeLength="44dp"
+            android:paddingVertical="48dp"
+            android:requiresFadingEdge="vertical" />
 
-        <TextView
-            android:id="@+id/tv_no_lyrics"
+        <LinearLayout
+            android:id="@+id/layout_no_lyrics"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:text="@string/music_player_no_lyrics"
-            android:textColor="@color/text_secondary"
-            android:textSize="16sp"
-            android:visibility="gone" />
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_lyrics_emblem"
+                android:gravity="center"
+                android:text="♪"
+                android:textColor="@color/accent_primary"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_no_lyrics"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/music_player_no_lyrics"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_no_lyrics_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/music_player_no_lyrics_hint"
+                android:textColor="@color/text_tertiary"
+                android:textSize="13sp" />
+
+        </LinearLayout>
     </FrameLayout>
 
 </LinearLayout>

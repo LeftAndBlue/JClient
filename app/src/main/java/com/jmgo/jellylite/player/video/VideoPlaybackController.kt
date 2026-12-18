@@ -7,6 +7,8 @@ import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.JellyfinUrls
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.audio.AudioOutputPolicy
 import com.jmgo.jellylite.player.engine.AspectRatioMode
@@ -23,7 +25,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * 影剧播放控制器（DESIGN §1.2, §2, §4.3, §4.4）：
@@ -37,6 +41,7 @@ class VideoPlaybackController(
     private val reporter: PlaybackReporter,
     private val coordinator: PlaybackCoordinator,
     private val audioOutputPolicy: AudioOutputPolicy,
+    private val playbackSettings: PlaybackSettings,
     private val swrCache: SwrCache<String, Any>,
     private val scope: CoroutineScope
 ) {
@@ -54,6 +59,12 @@ class VideoPlaybackController(
 
     var currentMediaSourceId: String? = null
         private set
+
+    var currentSourceBitrateBps: Int? = null
+        private set
+
+    private val _selectedBitrate = MutableStateFlow(VideoBitrateOption.ORIGINAL)
+    val selectedBitrate: StateFlow<VideoBitrateOption> = _selectedBitrate.asStateFlow()
 
     private val _episodes = MutableStateFlow<List<BaseItemDto>>(emptyList())
     val episodesFlow: StateFlow<List<BaseItemDto>> = _episodes.asStateFlow()
@@ -89,12 +100,13 @@ class VideoPlaybackController(
     suspend fun play(
         item: BaseItemDto,
         mediaSourceId: String? = null,
-        resumeTicks: Long? = null
+        resumeTicks: Long? = null,
+        bitrateOverride: VideoBitrateOption? = null
     ): EngineChoice {
         val session = authStore.currentSession() ?: authStore.load()
             ?: throw IllegalStateException("未登录，无法起播视频")
 
-        // 若正在播放上一集（如播放页弹窗选集直跳），先为上一集补报 Stopped 并刷新缓存
+        // 若正在播放上一集（如播放页弹窗选集直跳或切换码率），先补报 Stopped 并刷新缓存
         if (_currentItem.value != null) {
             val prevPosTicks =
                 ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
@@ -112,9 +124,26 @@ class VideoPlaybackController(
             ?: sources.firstOrNull())
             ?: throw IllegalStateException("条目缺少 MediaSource")
 
+        val requestedBitrate = bitrateOverride ?: playbackSettings.videoBitrateOption.first()
+        val srcBitrate = selectedSource.bitrate
+        val effectiveBitrate = if (
+            requestedBitrate.maxBitrateBps != null &&
+            srcBitrate != null &&
+            srcBitrate > 0 &&
+            requestedBitrate.maxBitrateBps >= srcBitrate
+        ) {
+            VideoBitrateOption.ORIGINAL
+        } else {
+            requestedBitrate
+        }
+
         coordinator.prepareForVideo()
 
-        val choice = engineSelector.select(detail, selectedSource)
+        val choice = if (effectiveBitrate.isDirectPlay) {
+            engineSelector.select(detail, selectedSource)
+        } else {
+            engineSelector.selectForTranscode()
+        }
         val previous = _activeEngine.value
         if (previous != null && previous !== choice.engine) {
             previous.stop()
@@ -138,6 +167,8 @@ class VideoPlaybackController(
         _activeEngine.value = engine
         _currentItem.value = detail
         currentMediaSourceId = selectedSource.id
+        currentSourceBitrateBps = srcBitrate
+        _selectedBitrate.value = effectiveBitrate
 
         currentSurface?.let { surface ->
             engine.attachSurface(surface)
@@ -165,7 +196,21 @@ class VideoPlaybackController(
                 )
             }
 
-        val streamUrl = apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
+        val playSessionId = UUID.randomUUID().toString()
+        val streamUrl = if (effectiveBitrate.isDirectPlay) {
+            apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
+        } else {
+            apiClient.videoTranscodeHlsUrl(
+                serverUrl = session.serverUrl,
+                itemId = detail.id,
+                mediaSourceId = selectedSource.id,
+                maxBitrateBps = effectiveBitrate.maxBitrateBps!!,
+                playSessionId = playSessionId,
+                deviceId = session.deviceId,
+                audioStreamIndex = selectedSource.defaultAudioStreamIndex
+            )
+        }
+        val playMethod = if (effectiveBitrate.isDirectPlay) "DirectPlay" else "Transcode"
         val startTicks = (resumeTicks ?: detail.userData?.playbackPositionTicks ?: 0L).coerceAtLeast(0L)
         val startSec = startTicks / TICKS_PER_SECOND
         val headers = if (JellyfinUrls.isSameOrigin(streamUrl, session.serverUrl)) {
@@ -187,6 +232,8 @@ class VideoPlaybackController(
         reporter.onStart(
             itemId = detail.id,
             mediaSourceId = selectedSource.id,
+            playSessionId = playSessionId,
+            playMethod = playMethod,
             positionTicks = startTicks,
             positionProvider = {
                 val st = engine.state.value
@@ -226,6 +273,16 @@ class VideoPlaybackController(
         return choice
     }
 
+    suspend fun playPrevious(): Boolean {
+        val current = _currentItem.value ?: return false
+        val currentIdx = episodes.indexOfFirst { it.id == current.id }
+        if (currentIdx <= 0) return false
+
+        val prevEp = episodes[currentIdx - 1]
+        play(prevEp, resumeTicks = 0L)
+        return true
+    }
+
     suspend fun playNext(): Boolean {
         val current = _currentItem.value ?: return false
         val currentIdx = episodes.indexOfFirst { it.id == current.id }
@@ -234,6 +291,24 @@ class VideoPlaybackController(
         val nextEp = episodes[currentIdx + 1]
         play(nextEp, resumeTicks = 0L)
         return true
+    }
+
+    suspend fun switchBitrate(option: VideoBitrateOption): EngineChoice? {
+        playbackSettings.setVideoBitrateOption(option)
+        val current = _currentItem.value
+        if (current == null) {
+            _selectedBitrate.value = option
+            return null
+        }
+        val curPosTicks =
+            ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+                .coerceAtLeast(0L)
+        return play(
+            item = current,
+            mediaSourceId = currentMediaSourceId,
+            resumeTicks = curPosTicks,
+            bitrateOverride = option
+        )
     }
 
     fun togglePause() {
@@ -293,6 +368,7 @@ class VideoPlaybackController(
         _activeEngine.value = null
         _currentItem.value = null
         currentMediaSourceId = null
+        currentSourceBitrateBps = null
         _episodes.value = emptyList()
     }
 

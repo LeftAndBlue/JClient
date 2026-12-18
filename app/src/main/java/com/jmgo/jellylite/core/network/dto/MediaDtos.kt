@@ -105,6 +105,7 @@ data class MediaSourceInfo(
     @SerialName("Path") val path: String? = null,
     @SerialName("Protocol") val protocol: String? = null,
     @SerialName("Container") val container: String? = null,
+    @SerialName("Bitrate") val bitrate: Int? = null,
     @SerialName("SupportsDirectPlay") val supportsDirectPlay: Boolean? = null,
     @SerialName("LiveStreamId") val liveStreamId: String? = null,
     @SerialName("MediaStreams") val mediaStreams: List<MediaStream>? = null,

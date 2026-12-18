@@ -52,18 +52,16 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_library_search"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_btn_outlined"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_icon_btn"
             android:clickable="true"
+            android:contentDescription="@string/nav_search"
             android:focusable="true"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="6dp"
-            android:text="@string/nav_search"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
+            android:padding="7dp"
+            android:src="@drawable/ic_search" />
 
     </LinearLayout>
 

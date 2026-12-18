@@ -2,14 +2,14 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_window">
+    android:background="@drawable/bg_canvas_gradient">
 
     <!-- 仅进详情页加载一次的静态背景图，焦点移动不切换 -->
     <ImageView
         android:id="@+id/iv_backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.25"
+        android:alpha="0.32"
         android:contentDescription="@null"
         android:scaleType="centerCrop"
         android:visibility="gone" />
@@ -117,67 +117,75 @@
                             android:orientation="horizontal">
 
                             <Button
-
-                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_play"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/bg_btn_primary_pill"
+                                android:drawablePadding="6dp"
+                                android:drawableStart="@drawable/ic_play_dark"
                                 android:elevation="5dp"
                                 android:focusable="true"
+                                android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="22dp"
+                                android:paddingHorizontal="20dp"
                                 android:paddingVertical="10dp"
+                                android:stateListAnimator="@null"
                                 android:text="@string/detail_play"
                                 android:textColor="@color/on_accent"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <Button
-
-                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_play_restart"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:background="@drawable/bg_btn_outlined"
+                                android:drawablePadding="6dp"
+                                android:drawableStart="@drawable/ic_replay"
                                 android:focusable="true"
+                                android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="18dp"
+                                android:paddingHorizontal="16dp"
                                 android:paddingVertical="10dp"
+                                android:stateListAnimator="@null"
                                 android:text="@string/detail_play_from_start"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
                                 android:visibility="gone" />
 
                             <Button
-
-                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_favorite"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:background="@drawable/bg_btn_outlined"
+                                android:drawablePadding="6dp"
+                                android:drawableStart="@drawable/ic_heart_outline"
                                 android:focusable="true"
+                                android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="14dp"
                                 android:paddingVertical="10dp"
+                                android:stateListAnimator="@null"
                                 android:text="@string/action_favorite"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp" />
 
                             <Button
-
-                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_played"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:background="@drawable/bg_btn_outlined"
+                                android:drawablePadding="6dp"
+                                android:drawableStart="@drawable/ic_check_circle"
                                 android:focusable="true"
+                                android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="14dp"
                                 android:paddingVertical="10dp"
+                                android:stateListAnimator="@null"
                                 android:text="@string/action_mark_played"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp" />

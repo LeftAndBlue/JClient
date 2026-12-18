@@ -32,6 +32,16 @@ class PlaybackSettings(private val context: Context) {
             }.getOrDefault(DolbyVisionEngineMode.AUTO)
         }
 
+    val seekStepOption: Flow<SeekStepOption>
+        get() = context.settingsDataStore.data.map { prefs ->
+            SeekStepOption.fromNameOrDefault(prefs[KEY_SEEK_STEP])
+        }
+
+    val videoBitrateOption: Flow<VideoBitrateOption>
+        get() = context.settingsDataStore.data.map { prefs ->
+            VideoBitrateOption.fromNameOrDefault(prefs[KEY_VIDEO_BITRATE])
+        }
+
     suspend fun setAudioPassthroughMode(mode: AudioPassthroughMode) {
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_AUDIO_PASSTHROUGH] = mode.name
@@ -44,8 +54,22 @@ class PlaybackSettings(private val context: Context) {
         }
     }
 
+    suspend fun setSeekStepOption(option: SeekStepOption) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_SEEK_STEP] = option.name
+        }
+    }
+
+    suspend fun setVideoBitrateOption(option: VideoBitrateOption) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_VIDEO_BITRATE] = option.name
+        }
+    }
+
     companion object {
         private val KEY_AUDIO_PASSTHROUGH = stringPreferencesKey("audio_passthrough_mode")
         private val KEY_DV_ENGINE_MODE = stringPreferencesKey("dolby_vision_engine_mode")
+        private val KEY_SEEK_STEP = stringPreferencesKey("seek_step_option")
+        private val KEY_VIDEO_BITRATE = stringPreferencesKey("video_bitrate_option")
     }
 }

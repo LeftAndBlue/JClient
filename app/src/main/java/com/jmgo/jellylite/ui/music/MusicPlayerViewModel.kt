@@ -170,6 +170,10 @@ class MusicPlayerViewModel(
         _uiState.value = _uiState.value.copy(shuffle = next)
     }
 
+    fun stop() {
+        musicPlayer.stop()
+    }
+
     companion object {
         private const val TICKS_PER_SECOND = 10_000_000.0
 

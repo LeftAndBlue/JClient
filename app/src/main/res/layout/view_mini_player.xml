@@ -2,10 +2,10 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/bg_surface_elevated"
+    android:background="@drawable/bg_mini_player"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="20dp"
+    android:paddingHorizontal="14dp"
     android:paddingVertical="6dp">
 
     <LinearLayout
@@ -18,17 +18,15 @@
         android:focusable="true"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
+        android:paddingHorizontal="10dp"
         android:paddingVertical="6dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:layout_marginEnd="10dp"
-            android:text="♪"
-            android:textColor="@color/accent_primary"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+            android:contentDescription="@null"
+            android:src="@drawable/ic_music_note" />
 
         <TextView
             android:id="@+id/tv_mini_title"
@@ -46,38 +44,48 @@
             android:id="@+id/tv_mini_state"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:text="@string/mini_player_playing"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
 
-    <TextView
+    <ImageView
         android:id="@+id/btn_mini_play_pause"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:background="@drawable/bg_focusable"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/bg_icon_btn"
         android:clickable="true"
+        android:contentDescription="@string/music_player_pause"
         android:focusable="true"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="6dp"
-        android:text="@string/music_player_pause"
-        android:textColor="@color/text_primary"
-        android:textSize="13sp" />
+        android:padding="7dp"
+        android:src="@drawable/ic_pause"
+        android:tint="@color/icon_primary" />
 
-    <TextView
+    <ImageView
         android:id="@+id/btn_mini_next"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/bg_focusable"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/bg_icon_btn"
         android:clickable="true"
+        android:contentDescription="@string/music_player_next"
         android:focusable="true"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="6dp"
-        android:text="@string/music_player_next"
-        android:textColor="@color/text_primary"
-        android:textSize="13sp" />
+        android:padding="7dp"
+        android:src="@drawable/ic_skip_next" />
+
+    <ImageView
+        android:id="@+id/btn_mini_close"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/bg_icon_btn"
+        android:clickable="true"
+        android:contentDescription="@string/music_player_stop_close"
+        android:focusable="true"
+        android:padding="8dp"
+        android:src="@drawable/ic_player_close"
+        android:tint="@color/icon_primary" />
 
 </LinearLayout>

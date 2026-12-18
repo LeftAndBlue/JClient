@@ -136,6 +136,7 @@ class AppContainer(context: Context) {
             reporter = playbackReporter,
             coordinator = playbackCoordinator,
             audioOutputPolicy = audioOutputPolicy,
+            playbackSettings = playbackSettings,
             swrCache = swrCache,
             scope = appScope
         )

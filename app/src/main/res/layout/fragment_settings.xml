@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_window">
+    android:background="@drawable/bg_canvas_gradient">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -46,7 +46,10 @@
             android:layout_marginTop="20dp"
             android:background="@drawable/bg_btn_outlined"
             android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_audio"
             android:focusable="true"
+            android:gravity="center_vertical"
             android:padding="16dp"
             android:textColor="@color/text_primary"
             android:textSize="16sp" />
@@ -58,7 +61,25 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_btn_outlined"
             android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_hdr"
             android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_seek_step"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_fast_forward"
+            android:focusable="true"
+            android:gravity="center_vertical"
             android:padding="16dp"
             android:textColor="@color/text_primary"
             android:textSize="16sp" />
@@ -70,7 +91,10 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_btn_outlined"
             android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_update"
             android:focusable="true"
+            android:gravity="center_vertical"
             android:padding="16dp"
             android:textColor="@color/text_primary"
             android:textSize="16sp" />

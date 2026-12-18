@@ -22,15 +22,34 @@ class PlayerControlsHelperTest {
     }
 
     @Test
-    fun hasNextEpisodeDetectsValidSubsequentEpisode() {
+    fun hasPreviousAndNextEpisodeDetectAdjacentEpisodes() {
         val ep1 = BaseItemDto(id = "ep-1", name = "第1集")
         val ep2 = BaseItemDto(id = "ep-2", name = "第2集")
-        val episodes = listOf(ep1, ep2)
+        val ep3 = BaseItemDto(id = "ep-3", name = "第3集")
+        val episodes = listOf(ep1, ep2, ep3)
+
+        assertFalse(PlayerViewModel.hasPreviousEpisode(ep1, episodes))
+        assertTrue(PlayerViewModel.hasPreviousEpisode(ep2, episodes))
+        assertTrue(PlayerViewModel.hasPreviousEpisode(ep3, episodes))
+        assertFalse(PlayerViewModel.hasPreviousEpisode(null, episodes))
+        assertFalse(PlayerViewModel.hasPreviousEpisode(ep2, emptyList()))
 
         assertTrue(PlayerViewModel.hasNextEpisode(ep1, episodes))
-        assertFalse(PlayerViewModel.hasNextEpisode(ep2, episodes))
+        assertTrue(PlayerViewModel.hasNextEpisode(ep2, episodes))
+        assertFalse(PlayerViewModel.hasNextEpisode(ep3, episodes))
         assertFalse(PlayerViewModel.hasNextEpisode(null, episodes))
         assertFalse(PlayerViewModel.hasNextEpisode(ep1, emptyList()))
+    }
+
+    @Test
+    fun computeKeySeekStepMsScalesWithConfiguredBaseStep() {
+        assertEquals(5_000L, PlayerViewModel.computeKeySeekStepMs(5, 0))
+        assertEquals(30_000L, PlayerViewModel.computeKeySeekStepMs(5, 6))
+        assertEquals(60_000L, PlayerViewModel.computeKeySeekStepMs(5, 16))
+
+        assertEquals(30_000L, PlayerViewModel.computeKeySeekStepMs(30, 0))
+        assertEquals(60_000L, PlayerViewModel.computeKeySeekStepMs(30, 6))
+        assertEquals(120_000L, PlayerViewModel.computeKeySeekStepMs(30, 16))
     }
 
     @Test

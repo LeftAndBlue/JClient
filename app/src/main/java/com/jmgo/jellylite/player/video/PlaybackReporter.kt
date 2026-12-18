@@ -22,12 +22,14 @@ class PlaybackReporter(
     private var activeItemId: String? = null
     private var activeMediaSourceId: String? = null
     private var activeSessionId: String? = null
+    private var activePlayMethod: String = "DirectPlay"
     private var periodicJob: Job? = null
 
     fun onStart(
         itemId: String,
         mediaSourceId: String?,
         playSessionId: String? = null,
+        playMethod: String = "DirectPlay",
         positionTicks: Long = 0L,
         positionProvider: () -> Pair<Long, Boolean> = { 0L to false }
     ) {
@@ -36,6 +38,7 @@ class PlaybackReporter(
         activeItemId = itemId
         activeMediaSourceId = mediaSourceId
         activeSessionId = sessionId
+        activePlayMethod = playMethod
 
         scope.launch {
             runCatching {
@@ -46,7 +49,8 @@ class PlaybackReporter(
                         playSessionId = sessionId,
                         positionTicks = positionTicks,
                         isPaused = false,
-                        canSeek = true
+                        canSeek = true,
+                        playMethod = playMethod
                     )
                 )
             }.onFailure { Log.w(TAG, "reportPlaybackStart 失败: ${it.message}") }
@@ -74,9 +78,11 @@ class PlaybackReporter(
         val itemId = activeItemId ?: return
         val msId = activeMediaSourceId
         val sessionId = activeSessionId
+        val playMethod = activePlayMethod
         activeItemId = null
         activeMediaSourceId = null
         activeSessionId = null
+        activePlayMethod = "DirectPlay"
 
         scope.launch {
             runCatching {
@@ -85,7 +91,8 @@ class PlaybackReporter(
                         itemId = itemId,
                         mediaSourceId = msId,
                         playSessionId = sessionId,
-                        positionTicks = positionTicks.coerceAtLeast(0L)
+                        positionTicks = positionTicks.coerceAtLeast(0L),
+                        playMethod = playMethod
                     )
                 )
             }.onFailure { Log.w(TAG, "reportPlaybackStopped 失败: ${it.message}") }
@@ -102,7 +109,8 @@ class PlaybackReporter(
                     playSessionId = activeSessionId,
                     positionTicks = positionTicks.coerceAtLeast(0L),
                     isPaused = isPaused,
-                    canSeek = true
+                    canSeek = true,
+                    playMethod = activePlayMethod
                 )
             )
         }.onFailure { Log.w(TAG, "reportPlaybackProgress 失败: ${it.message}") }

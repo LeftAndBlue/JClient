@@ -9,6 +9,9 @@ import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.ChapterInfoDto
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
+import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.core.settings.SeekStepOption
+import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineState
@@ -55,7 +58,8 @@ class PlayerViewModel(
     private val controller: VideoPlaybackController,
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
-    private val trickplayRepository: TrickplayRepository
+    private val trickplayRepository: TrickplayRepository,
+    private val playbackSettings: PlaybackSettings
 ) : ViewModel() {
 
     val activeEngine: StateFlow<PlaybackEngine?> = controller.activeEngine
@@ -63,6 +67,17 @@ class PlayerViewModel(
     val currentItem: StateFlow<BaseItemDto?> = controller.currentItem
 
     val episodesFlow: StateFlow<List<BaseItemDto>> = controller.episodesFlow
+
+    val selectedBitrate: StateFlow<VideoBitrateOption> = controller.selectedBitrate
+
+    val seekStepSeconds: StateFlow<Int> = playbackSettings.seekStepOption
+        .map { it.seconds }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SeekStepOption.DEFAULT.seconds)
+
+    val hasPreviousEpisode: StateFlow<Boolean> =
+        combine(currentItem, episodesFlow) { item, eps ->
+            hasPreviousEpisode(item, eps)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val hasNextEpisode: StateFlow<Boolean> =
         combine(currentItem, episodesFlow) { item, eps ->
@@ -324,6 +339,56 @@ class PlayerViewModel(
 
     fun episodes(): List<BaseItemDto> = controller.episodes
 
+    fun currentSourceBitrateBps(): Int? = controller.currentSourceBitrateBps
+
+    fun availableBitrates(): List<VideoBitrateOption> =
+        VideoBitrateOption.availableOptions(controller.currentSourceBitrateBps)
+
+    fun setBitrate(option: VideoBitrateOption) {
+        if (option == selectedBitrate.value) return
+        val preserveSpeed = _selectedSpeed.value
+        val preserveAspect = _aspectRatioMode.value
+        _isLoading.value = true
+        viewModelScope.launch {
+            runCatching {
+                val choice = controller.switchBitrate(option)
+                if (kotlin.math.abs(preserveSpeed - 1.0) > 1e-6) {
+                    _selectedSpeed.value = preserveSpeed
+                    controller.setSpeed(preserveSpeed)
+                }
+                if (preserveAspect != AspectRatioMode.FIT) {
+                    _aspectRatioMode.value = preserveAspect
+                    controller.setAspectRatioMode(preserveAspect)
+                }
+                choice?.warning?.let { warn ->
+                    _uiEvents.tryEmit(PlayerUiEvent.ShowToast(warn))
+                }
+            }.onFailure { t ->
+                _isLoading.value = false
+                _uiEvents.tryEmit(PlayerUiEvent.ShowToast(t.message ?: "切换码率失败"))
+            }
+        }
+    }
+
+    fun playPreviousEpisode() {
+        if (!hasPreviousEpisode.value) {
+            _uiEvents.tryEmit(PlayerUiEvent.ShowToast("暂无上一集"))
+            return
+        }
+        _isLoading.value = true
+        viewModelScope.launch {
+            val jumped = runCatching { controller.playPrevious() }.getOrElse { t ->
+                _isLoading.value = false
+                _uiEvents.tryEmit(PlayerUiEvent.ShowToast(t.message ?: "切换上一集失败"))
+                return@launch
+            }
+            if (!jumped) {
+                _isLoading.value = false
+                _uiEvents.tryEmit(PlayerUiEvent.ShowToast("暂无上一集"))
+            }
+        }
+    }
+
     fun playNextEpisode() {
         if (!hasNextEpisode.value) {
             _uiEvents.tryEmit(PlayerUiEvent.ShowToast("暂无下一集"))
@@ -395,10 +460,25 @@ class PlayerViewModel(
         private const val OUTRO_NEXT_THRESHOLD_TICKS = 150_000_000L
         private val SKIPPABLE_TYPES = setOf("intro", "outro", "recap", "preview", "commercial")
 
+        fun hasPreviousEpisode(current: BaseItemDto?, episodes: List<BaseItemDto>): Boolean {
+            val curId = current?.id ?: return false
+            val curIdx = episodes.indexOfFirst { it.id == curId }
+            return curIdx > 0
+        }
+
         fun hasNextEpisode(current: BaseItemDto?, episodes: List<BaseItemDto>): Boolean {
             val curId = current?.id ?: return false
             val curIdx = episodes.indexOfFirst { it.id == curId }
             return curIdx >= 0 && curIdx + 1 < episodes.size
+        }
+
+        fun computeKeySeekStepMs(baseStepSec: Int, repeatCount: Int): Long {
+            val baseMs = baseStepSec.coerceAtLeast(1) * 1000L
+            return when {
+                repeatCount > 15 -> maxOf(baseMs * 4L, 60_000L)
+                repeatCount > 5 -> maxOf(baseMs * 2L, 30_000L)
+                else -> baseMs
+            }
         }
 
         fun buildFallbackTracks(item: BaseItemDto?, streamType: String): List<EngineTrack> {

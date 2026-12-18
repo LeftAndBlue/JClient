@@ -73,6 +73,24 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             }
             false
         }
+        binding.itemSeekStep.setOnClickListener {
+            viewModel.cycleSeekStepOption(1)
+        }
+        binding.itemSeekStep.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        viewModel.cycleSeekStepOption(-1)
+                        return@setOnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        viewModel.cycleSeekStepOption(1)
+                        return@setOnKeyListener true
+                    }
+                }
+            }
+            false
+        }
         binding.itemCheckUpdate.text =
             getString(R.string.setting_check_update_fmt, BuildConfig.VERSION_NAME)
         binding.itemCheckUpdate.setOnClickListener {
@@ -103,6 +121,12 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                     }
                 }
                 launch {
+                    viewModel.seekStep.collect { step ->
+                        binding.itemSeekStep.text =
+                            getString(R.string.setting_seek_step_fmt, step.seconds)
+                    }
+                }
+                launch {
                     viewModel.capabilitiesSummary.collect { summary ->
                         binding.tvCapabilities.text = summary
                     }
@@ -111,12 +135,26 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         }
 
         if (isTv) {
-            binding.itemAudioPassthrough.requestFocus()
+            val savedFocusId = savedInstanceState?.getInt(STATE_FOCUSED_VIEW_ID, View.NO_ID) ?: View.NO_ID
+            val target = if (savedFocusId != View.NO_ID) view.findViewById<View>(savedFocusId) else null
+            (target ?: binding.itemAudioPassthrough).requestFocus()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val focusedId = view?.findFocus()?.id ?: View.NO_ID
+        if (focusedId != View.NO_ID) {
+            outState.putInt(STATE_FOCUSED_VIEW_ID, focusedId)
         }
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.refreshCapabilities()
+    }
+
+    companion object {
+        private const val STATE_FOCUSED_VIEW_ID = "focused_view_id"
     }
 }

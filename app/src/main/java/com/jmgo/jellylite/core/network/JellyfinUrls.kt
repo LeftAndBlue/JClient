@@ -99,6 +99,9 @@ object JellyfinUrls {
     fun qcAuth(serverUrl: String): String =
         baseBuilder(serverUrl, "Users/AuthenticateWithQuickConnect").build().toString()
 
+    fun user(serverUrl: String, userId: String): String =
+        baseBuilder(serverUrl, "Users/$userId").build().toString()
+
     fun views(serverUrl: String, userId: String): String =
         baseBuilder(serverUrl, "Users/$userId/Views").build().toString()
 
@@ -243,6 +246,41 @@ object JellyfinUrls {
         return builder.build().toString()
     }
 
+    /**
+     * 服务端 HLS 按目标码率转码播放 URL（VOD 播放列表，libmpv 原生支持进度跳转与时长显示）。
+     */
+    fun videoTranscodeHls(
+        serverUrl: String,
+        itemId: String,
+        mediaSourceId: String?,
+        maxBitrateBps: Int,
+        playSessionId: String,
+        deviceId: String,
+        audioStreamIndex: Int? = null
+    ): String {
+        val audioBitrate = if (maxBitrateBps <= 2_000_000) 128_000 else 192_000
+        val videoBitrate = (maxBitrateBps - audioBitrate).coerceAtLeast(300_000)
+        val builder = baseBuilder(serverUrl, "Videos/$itemId/master.m3u8")
+            .addQueryParameter("videoCodec", "h264")
+            .addQueryParameter("audioCodec", "aac")
+            .addQueryParameter("videoBitrate", videoBitrate.toString())
+            .addQueryParameter("audioBitrate", audioBitrate.toString())
+            .addQueryParameter("maxAudioChannels", "2")
+            .addQueryParameter("transcodingMaxAudioChannels", "2")
+            .addQueryParameter("segmentContainer", "ts")
+            .addQueryParameter("minSegments", "1")
+            .addQueryParameter("breakOnNonKeyFrames", "true")
+            .addQueryParameter("playSessionId", playSessionId)
+            .addQueryParameter("deviceId", deviceId)
+        mediaSourceId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("mediaSourceId", it)
+        }
+        audioStreamIndex?.let {
+            builder.addQueryParameter("audioStreamIndex", it.toString())
+        }
+        return builder.build().toString()
+    }
+
     fun subtitle(
         serverUrl: String,
         itemId: String,
@@ -347,7 +385,7 @@ object JellyfinUrls {
     }
 
     fun closeLiveStream(serverUrl: String, liveStreamId: String): String =
-        baseBuilder(serverUrl, "LiveTv/LiveStreams/Close")
+        baseBuilder(serverUrl, "LiveStreams/Close")
             .addQueryParameter("liveStreamId", liveStreamId)
             .build()
             .toString()

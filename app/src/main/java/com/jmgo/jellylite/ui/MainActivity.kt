@@ -95,6 +95,9 @@ class MainActivity : AppCompatActivity() {
         binding.miniPlayer.btnMiniNext.setOnClickListener {
             container.appScope.launch { container.musicPlayer.next() }
         }
+        binding.miniPlayer.btnMiniClose.setOnClickListener {
+            container.musicPlayer.stop()
+        }
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(fragmentLifecycleCallbacks, false)
         supportFragmentManager.addOnBackStackChangedListener(backStackListener)
@@ -186,7 +189,10 @@ class MainActivity : AppCompatActivity() {
         binding.miniPlayer.tvMiniState.setText(
             if (state.paused) R.string.mini_player_paused else R.string.mini_player_playing
         )
-        binding.miniPlayer.btnMiniPlayPause.setText(
+        binding.miniPlayer.btnMiniPlayPause.setImageResource(
+            if (state.paused) R.drawable.ic_play else R.drawable.ic_pause
+        )
+        binding.miniPlayer.btnMiniPlayPause.contentDescription = getString(
             if (state.paused) R.string.music_player_play else R.string.music_player_pause
         )
     }

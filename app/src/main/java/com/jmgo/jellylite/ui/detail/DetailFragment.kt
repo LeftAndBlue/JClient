@@ -202,8 +202,20 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         binding.btnFavorite.setText(
             if (isFav) R.string.detail_favorited else R.string.action_favorite
         )
+        binding.btnFavorite.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (isFav) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline,
+            0,
+            0,
+            0
+        )
         binding.btnPlayed.setText(
             if (isPlayed) R.string.detail_played else R.string.action_mark_played
+        )
+        binding.btnPlayed.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (isPlayed) R.drawable.ic_check_circle_filled else R.drawable.ic_check_circle,
+            0,
+            0,
+            0
         )
 
         if (!backdropLoaded && !state.backdropUrl.isNullOrBlank()) {

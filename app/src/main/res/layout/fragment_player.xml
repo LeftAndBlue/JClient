@@ -40,13 +40,14 @@
     <LinearLayout
         android:id="@+id/layout_touch_top"
         android:layout_width="match_parent"
-        android:layout_height="68dp"
+        android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:background="@drawable/bg_player_top_gradient"
-        android:gravity="top|center_vertical"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="14dp"
-        android:paddingTop="10dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="18dp"
         android:visibility="gone">
 
         <ImageView
@@ -68,6 +69,8 @@
             android:layout_marginHorizontal="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#FFFFFFFF"
             android:textSize="16sp"
@@ -302,6 +305,18 @@
                 android:src="@drawable/ic_forward_15" />
 
             <ImageView
+                android:id="@+id/btn_player_prev"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_player_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/player_hud_prev"
+                android:focusable="true"
+                android:padding="7dp"
+                android:src="@drawable/ic_player_prev" />
+
+            <ImageView
                 android:id="@+id/btn_player_next"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
@@ -338,12 +353,32 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/btn_player_speed"
+                        android:id="@+id/btn_player_quality"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_player_pill"
                         android:clickable="true"
+                        android:drawablePadding="5dp"
+                        android:drawableStart="@drawable/ic_player_quality"
                         android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/player_hud_quality"
+                        android:textColor="@color/media_text_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btn_player_speed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_player_pill"
+                        android:clickable="true"
+                        android:drawablePadding="5dp"
+                        android:drawableStart="@drawable/ic_player_speed"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_speed"
@@ -391,7 +426,10 @@
                         android:layout_marginStart="6dp"
                         android:background="@drawable/bg_player_pill"
                         android:clickable="true"
+                        android:drawablePadding="5dp"
+                        android:drawableStart="@drawable/ic_player_episodes"
                         android:focusable="true"
+                        android:gravity="center_vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_episodes"
@@ -406,7 +444,10 @@
                         android:layout_marginStart="6dp"
                         android:background="@drawable/bg_player_pill"
                         android:clickable="true"
+                        android:drawablePadding="5dp"
+                        android:drawableStart="@drawable/ic_player_chapters"
                         android:focusable="true"
+                        android:gravity="center_vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_chapters"
