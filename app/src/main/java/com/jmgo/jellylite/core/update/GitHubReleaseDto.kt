@@ -4,18 +4,18 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Gitee OpenAPI v5 Releases 返回体（DESIGN §7）。
+ * GitHub REST API Releases 返回体。
  */
 @Serializable
-data class GiteeReleaseDto(
+data class GitHubReleaseDto(
     @SerialName("tag_name") val tagName: String? = null,
     @SerialName("name") val name: String? = null,
     @SerialName("body") val body: String? = null,
-    @SerialName("assets") val assets: List<GiteeAssetDto>? = null
+    @SerialName("assets") val assets: List<GitHubAssetDto>? = null
 )
 
 @Serializable
-data class GiteeAssetDto(
+data class GitHubAssetDto(
     @SerialName("name") val name: String? = null,
     @SerialName("browser_download_url") val browserDownloadUrl: String? = null
 )

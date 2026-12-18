@@ -43,8 +43,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
-        buildConfigField("String", "UPDATE_OWNER", "\"zhi-ming-chenZzz\"")
-        buildConfigField("String", "UPDATE_REPO", "\"jclient\"")
+        buildConfigField("String", "UPDATE_OWNER", "\"LeftAndBlue\"")
+        buildConfigField("String", "UPDATE_REPO", "\"JClient\"")
     }
 
     buildFeatures {

@@ -43,38 +43,51 @@ class UpdateManifestParseTest {
     }
 
     @Test
-    fun parsesGiteeLatestReleaseWithExtraFieldsAndSourceZip() {
+    fun parsesGitHubLatestReleaseWithExtraFields() {
         val raw = """
             {
               "id": 998877,
+              "html_url": "https://github.com/LeftAndBlue/JClient/releases/tag/v1.0.1",
               "tag_name": "v1.0.1",
-              "target_commitish": "master",
+              "target_commitish": "main",
+              "draft": false,
               "prerelease": false,
               "name": "JellyLite TV v1.0.1",
               "body": "发布说明内容",
               "assets": [
                 {
-                  "browser_download_url": "https://gitee.com/zhi-ming-chenZzz/jclient/releases/download/v1.0.1/update.json",
-                  "name": "update.json"
+                  "id": 1001,
+                  "name": "update.json",
+                  "content_type": "application/json",
+                  "size": 512,
+                  "browser_download_url": "https://github.com/LeftAndBlue/JClient/releases/download/v1.0.1/update.json"
                 },
                 {
-                  "browser_download_url": "https://gitee.com/zhi-ming-chenZzz/jclient/releases/download/v1.0.1/JellyLiteTV-v1.0.1-armeabi-v7a.apk",
-                  "name": "JellyLiteTV-v1.0.1-armeabi-v7a.apk"
-                },
-                {
-                  "browser_download_url": "https://gitee.com/zhi-ming-chenZzz/jclient/repository/archive/v1.0.1.zip"
+                  "id": 1002,
+                  "name": "JellyLiteTV-v1.0.1-armeabi-v7a.apk",
+                  "content_type": "application/vnd.android.package-archive",
+                  "size": 14167637,
+                  "browser_download_url": "https://github.com/LeftAndBlue/JClient/releases/download/v1.0.1/JellyLiteTV-v1.0.1-armeabi-v7a.apk"
                 }
               ]
             }
         """.trimIndent()
 
-        val release = JsonProvider.json.decodeFromString<GiteeReleaseDto>(raw)
+        val release = JsonProvider.json.decodeFromString<GitHubReleaseDto>(raw)
         assertEquals("v1.0.1", release.tagName)
         assertEquals("JellyLite TV v1.0.1", release.name)
-        assertEquals(3, release.assets?.size)
+        assertEquals(2, release.assets?.size)
         assertEquals(
-            "https://gitee.com/zhi-ming-chenZzz/jclient/releases/download/v1.0.1/update.json",
+            "https://github.com/LeftAndBlue/JClient/releases/download/v1.0.1/update.json",
             release.assets?.firstOrNull { it.name == "update.json" }?.browserDownloadUrl
+        )
+    }
+
+    @Test
+    fun buildsGitHubLatestReleaseUrl() {
+        assertEquals(
+            "https://api.github.com/repos/LeftAndBlue/JClient/releases/latest",
+            UpdateConfig.apiLatestUrl
         )
     }
 }

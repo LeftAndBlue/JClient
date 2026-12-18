@@ -28,7 +28,7 @@
   - 左侧频道导视抽屉（含当前/下档 6 小时 EPG 节目单）与全屏上下键切台 + 3 秒右上角 OSD 提示。
   - 切台与退出页面时通过全局协程异步调用 `CloseLiveStream` 释放服务端 Tuner 连接，避免黑屏占线。
 - **设备诊断与内置更新**：
-  - 设置页展示解码与音频透传设备诊断摘要，并集成基于 Gitee Releases + `update.json` 的静默/手动检查更新、SHA-256 校验与流式下载安装流程。
+  - 设置页展示解码与音频透传设备诊断摘要，并集成基于 GitHub Releases + `update.json` 的静默/手动检查更新、SHA-256 校验与流式下载安装流程。
 
 ---
 
@@ -40,9 +40,11 @@
 │   ├── core/                    # 认证加密、网络客户端、SWR/筛选缓存、图片加载、设置、内置更新
 │   ├── player/                  # 双内核抽象、libmpv/Exo 实现、杜比能力检测、Trickplay、音乐队列、LiveTV 会话
 │   └── ui/                      # 登录、首页、海报墙、详情、搜索、全屏播放、音乐/歌词、LiveTV、设置、更新弹窗
-├── app/src/test/                # JVM 单元测试（14 个测试类，40 项用例）
-├── .workflow/release.yml        # Gitee Go 自动构建与发版流水线配置
-├── ci/gitee-release.sh          # CI 打包、生成 update.json 与上传 Gitee Release 附件脚本
+├── app/src/test/                # JVM 单元测试（20 个测试类，62 项用例）
+├── .github/workflows/
+│   ├── ci.yml                   # GitHub Actions CI（push/PR main 单测与 Debug 构建）
+│   └── release.yml              # GitHub Actions 自动签名构建与 Release 发布流水线
+├── ci/package-release.sh        # 收集分 ABI Release APK 并生成 update.json
 ├── scripts/
 │   ├── env.ps1                  # Windows 本地 JDK / Android SDK / Gradle 环境变量初始化脚本
 │   └── adb-install.ps1          # 局域网 ADB 安装脚本
@@ -74,7 +76,7 @@
 
 1. 环境变量：`JCLIENT_KEYSTORE_FILE`、`JCLIENT_KEYSTORE_PASSWORD`、`JCLIENT_KEY_ALIAS`、`JCLIENT_KEY_PASSWORD`
 2. 仓库根目录未入库的本地配置文件 `keystore.properties`（包含 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`）
-3. 以上均未配置时，本地构建将回退至未正式签名/Debug 签名（CI 脚本 `ci/gitee-release.sh` 会强制校验证书环境变量非空）
+3. 以上均未配置时，本地构建将回退至未正式签名/Debug 签名（GitHub Release 流水线会强制校验 4 项签名 Secret 非空及正式证书，绝不用 Debug 签名发布）
 
 ### 局域网 ADB 安装到投影仪 / Android TV
 
@@ -88,11 +90,12 @@
 
 ---
 
-## 自动发布（Gitee Go）
+## 自动发布（GitHub Actions）
 
-推送符合 `v*` 格式的 Git Tag 将自动触发 `.workflow/release.yml` 与 `ci/gitee-release.sh` 完成校对版本号、Release 构建、生成双 ABI APK 与 `update.json` 并发布至 Gitee Releases。启用前需在 Gitee Go 保密参数中配置以下 5 项环境变量（具体操作步骤见 [11-in-app-update-ci.md](docs/devlog/11-in-app-update-ci.md)）：
+推送符合 `v*` 格式的 Git Tag（或在 GitHub Actions 手动运行 `Release` 工作流）将自动触发 [.github/workflows/release.yml](.github/workflows/release.yml) 与 [ci/package-release.sh](ci/package-release.sh)，完成单测、正式签名 Release 构建、签名校验、生成双 ABI APK 与 `update.json` 并发布至 GitHub Releases（使用工作流内置 `GITHUB_TOKEN`）。
 
-- `RELEASE_TOKEN`
+启用前需在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 中配置以下 4 项（无需额外配置发布 Token）：
+
 - `JCLIENT_KEYSTORE_B64`
 - `JCLIENT_KEYSTORE_PASSWORD`
 - `JCLIENT_KEY_ALIAS`

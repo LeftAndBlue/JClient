@@ -11,7 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * 基于 Gitee 发行版与 update.json 清单的版本检查器（DESIGN §7）。
+ * 基于 GitHub 发行版与 update.json 清单的版本检查器。
  */
 class UpdateChecker(
     private val prefs: UpdatePreferences,
@@ -24,12 +24,16 @@ class UpdateChecker(
             val releaseReq = Request.Builder()
                 .url(UpdateConfig.apiLatestUrl)
                 .header("User-Agent", UpdateConfig.userAgent)
-                .header("Accept", "application/json")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
                 .build()
 
             val releaseBody = client.newCall(releaseReq).execute().use { resp ->
                 if (resp.code == 404) {
                     return@withContext UpdateCheckResult.Failed("仓库未公开或尚无发行版")
+                }
+                if (resp.code == 403) {
+                    return@withContext UpdateCheckResult.Failed("检查失败：请求受限 (HTTP 403)，请稍后重试")
                 }
                 if (!resp.isSuccessful) {
                     return@withContext UpdateCheckResult.Failed("检查失败：HTTP ${resp.code}")
@@ -37,7 +41,7 @@ class UpdateChecker(
                 resp.body.string()
             }
 
-            val release = json.decodeFromString<GiteeReleaseDto>(releaseBody)
+            val release = json.decodeFromString<GitHubReleaseDto>(releaseBody)
             val assets = release.assets.orEmpty()
             val manifestUrl = assets
                 .firstOrNull { it.name == UpdateConfig.MANIFEST_ASSET }

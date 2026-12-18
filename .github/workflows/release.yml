@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify signing secrets
+        env:
+          JCLIENT_KEYSTORE_B64: ${{ secrets.JCLIENT_KEYSTORE_B64 }}
+          JCLIENT_KEYSTORE_PASSWORD: ${{ secrets.JCLIENT_KEYSTORE_PASSWORD }}
+          JCLIENT_KEY_ALIAS: ${{ secrets.JCLIENT_KEY_ALIAS }}
+          JCLIENT_KEY_PASSWORD: ${{ secrets.JCLIENT_KEY_PASSWORD }}
+        run: |
+          for var_name in JCLIENT_KEYSTORE_B64 JCLIENT_KEYSTORE_PASSWORD JCLIENT_KEY_ALIAS JCLIENT_KEY_PASSWORD; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "::error::缺少必需的 GitHub Actions Secret: ${var_name}。请在 Repository Settings -> Secrets and variables -> Actions 中配置全部 4 项正式签名参数。"
+              exit 1
+            fi
+          done
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK 37 & Build-Tools 37.0.0
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          SDKMANAGER=""
+          for candidate in \
+            "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" \
+            "${SDK_ROOT}/cmdline-tools/bin/sdkmanager" \
+            "${SDK_ROOT}/tools/bin/sdkmanager"; do
+            if [ -x "${candidate}" ]; then
+              SDKMANAGER="${candidate}"
+              break
+            fi
+          done
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "::error::未找到 sdkmanager（SDK_ROOT=${SDK_ROOT}）"
+            exit 1
+          fi
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          if [ ! -d "${SDK_ROOT}/platforms/android-37.0" ] || [ ! -d "${SDK_ROOT}/build-tools/37.0.0" ]; then
+            yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "platforms;android-37.0" "build-tools;37.0.0"
+          fi
+
+      - name: Decode release keystore
+        env:
+          JCLIENT_KEYSTORE_B64: ${{ secrets.JCLIENT_KEYSTORE_B64 }}
+        run: |
+          KEYSTORE_PATH="${{ runner.temp }}/jclient-release.jks"
+          printf '%s' "${JCLIENT_KEYSTORE_B64}" | tr -d '\r\n ' | base64 -d > "${KEYSTORE_PATH}"
+          if [ ! -s "${KEYSTORE_PATH}" ]; then
+            echo "::error::解码后的签名密钥库为空"
+            exit 1
+          fi
+          echo "JCLIENT_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
+
+      - name: Run unit tests & build signed release APKs
+        env:
+          JCLIENT_KEYSTORE_PASSWORD: ${{ secrets.JCLIENT_KEYSTORE_PASSWORD }}
+          JCLIENT_KEY_ALIAS: ${{ secrets.JCLIENT_KEY_ALIAS }}
+          JCLIENT_KEY_PASSWORD: ${{ secrets.JCLIENT_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew ci/package-release.sh
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Package release assets & update.json
+        id: pkg
+        env:
+          ALLOW_UNTAGGED: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          TARGET_TAG: ${{ github.event_name == 'workflow_dispatch' && '' || github.ref_name }}
+        run: ./ci/package-release.sh
+
+      - name: Verify release APK signatures
+        run: |
+          APKSIGNER="${ANDROID_HOME}/build-tools/37.0.0/apksigner"
+          for apk in dist/JellyLiteTV-*.apk; do
+            echo "验证签名: ${apk}"
+            CERT_INFO="$("${APKSIGNER}" verify --print-certs "${apk}")"
+            echo "${CERT_INFO}"
+            if echo "${CERT_INFO}" | grep -qi "CN=Android Debug"; then
+              echo "::error::${apk} 检测到 Debug 签名，拒绝发布！"
+              exit 1
+            fi
+          done
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.pkg.outputs.tag }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "发行版 ${TAG} 已存在，更新说明并覆盖上传附件..."
+            gh release edit "${TAG}" \
+              --title "JellyLite TV ${TAG}" \
+              --notes-file RELEASE_NOTES.md
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            echo "创建新发行版 ${TAG}..."
+            gh release create "${TAG}" dist/* \
+              --target "${GITHUB_SHA}" \
+              --title "JellyLite TV ${TAG}" \
+              --notes-file RELEASE_NOTES.md
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/jclient-release.jks"
