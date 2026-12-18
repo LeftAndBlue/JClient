@@ -22,9 +22,25 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingBottom="48dp">
+
+            <ImageView
+                android:id="@+id/btn_back"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/action_back"
+                android:elevation="3dp"
+                android:focusable="true"
+                android:padding="6dp"
+                android:src="@drawable/ic_back"
+                android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/layout_detail_header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
@@ -38,6 +54,7 @@
                     android:scaleType="centerCrop" />
 
                 <LinearLayout
+                    android:id="@+id/layout_detail_info"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="24dp"
@@ -49,7 +66,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textColor="@color/text_primary"
-                        android:textSize="26sp" />
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_meta"
@@ -59,12 +77,18 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
-                    <LinearLayout
-                        android:id="@+id/ll_badges"
-                        android:layout_width="wrap_content"
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:orientation="horizontal" />
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/ll_badges"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
 
                     <TextView
                         android:id="@+id/tv_tagline"
@@ -82,65 +106,80 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
-                        android:orientation="horizontal">
+                        android:scrollbars="none">
 
-                        <Button
-                            android:id="@+id/btn_play"
+                        <LinearLayout
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_focusable"
-                            android:focusable="true"
-                            android:paddingHorizontal="24dp"
-                            android:paddingVertical="10dp"
-                            android:text="@string/detail_play"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp" />
+                            android:orientation="horizontal">
 
-                        <Button
-                            android:id="@+id/btn_play_restart"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:background="@drawable/bg_focusable"
-                            android:focusable="true"
-                            android:paddingHorizontal="20dp"
-                            android:paddingVertical="10dp"
-                            android:text="@string/detail_play_from_start"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:visibility="gone" />
+                            <Button
+                                android:id="@+id/btn_play"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_btn_primary_pill"
+                                android:elevation="5dp"
+                                android:focusable="true"
+                                android:minHeight="0dp"
+                                android:paddingHorizontal="22dp"
+                                android:paddingVertical="10dp"
+                                android:text="@string/detail_play"
+                                android:textColor="#FF14181D"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
 
-                        <Button
-                            android:id="@+id/btn_favorite"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:background="@drawable/bg_focusable"
-                            android:focusable="true"
-                            android:paddingHorizontal="18dp"
-                            android:paddingVertical="10dp"
-                            android:text="@string/action_favorite"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp" />
+                            <Button
+                                android:id="@+id/btn_play_restart"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:background="@drawable/bg_btn_outlined"
+                                android:elevation="3dp"
+                                android:focusable="true"
+                                android:minHeight="0dp"
+                                android:paddingHorizontal="18dp"
+                                android:paddingVertical="10dp"
+                                android:text="@string/detail_play_from_start"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                android:visibility="gone" />
 
-                        <Button
-                            android:id="@+id/btn_played"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:background="@drawable/bg_focusable"
-                            android:focusable="true"
-                            android:paddingHorizontal="18dp"
-                            android:paddingVertical="10dp"
-                            android:text="@string/action_mark_played"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp" />
+                            <Button
+                                android:id="@+id/btn_favorite"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:background="@drawable/bg_btn_outlined"
+                                android:elevation="3dp"
+                                android:focusable="true"
+                                android:minHeight="0dp"
+                                android:paddingHorizontal="16dp"
+                                android:paddingVertical="10dp"
+                                android:text="@string/action_favorite"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp" />
 
-                    </LinearLayout>
+                            <Button
+                                android:id="@+id/btn_played"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:background="@drawable/bg_btn_outlined"
+                                android:elevation="3dp"
+                                android:focusable="true"
+                                android:minHeight="0dp"
+                                android:paddingHorizontal="16dp"
+                                android:paddingVertical="10dp"
+                                android:text="@string/action_mark_played"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp" />
+
+                        </LinearLayout>
+                    </HorizontalScrollView>
 
                 </LinearLayout>
 
@@ -195,6 +234,25 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_similar_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/detail_section_similar"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_similar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:clipToPadding="false"
                 android:visibility="gone" />
 
         </LinearLayout>

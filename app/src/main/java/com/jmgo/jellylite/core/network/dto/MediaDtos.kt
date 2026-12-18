@@ -50,7 +50,19 @@ data class BaseItemDto(
     @SerialName("StartDate") val startDate: String? = null,
     @SerialName("EndDate") val endDate: String? = null,
     @SerialName("AlbumArtist") val albumArtist: String? = null,
-    @SerialName("Album") val album: String? = null
+    @SerialName("Album") val album: String? = null,
+    @SerialName("AlbumId") val albumId: String? = null,
+    @SerialName("AlbumPrimaryImageTag") val albumPrimaryImageTag: String? = null,
+    @SerialName("Chapters") val chapters: List<ChapterInfoDto>? = null,
+    @SerialName("Width") val width: Int? = null,
+    @SerialName("Height") val height: Int? = null
+)
+
+@Serializable
+data class ChapterInfoDto(
+    @SerialName("StartPositionTicks") val startPositionTicks: Long? = null,
+    @SerialName("Name") val name: String? = null,
+    @SerialName("ImageTag") val imageTag: String? = null
 )
 
 @Serializable

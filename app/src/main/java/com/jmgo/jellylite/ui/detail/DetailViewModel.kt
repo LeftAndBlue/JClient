@@ -8,7 +8,9 @@ import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.UserItemDataDto
+import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,6 +29,7 @@ data class DetailUiState(
     val episodes: List<EpisodeUi> = emptyList(),
     val rawEpisodes: List<BaseItemDto> = emptyList(),
     val people: List<PersonUi> = emptyList(),
+    val similarItems: List<PosterItemUi> = emptyList(),
     val error: String? = null
 )
 
@@ -48,10 +51,11 @@ class DetailViewModel(
     private var serverUrl: String = ""
     private var userId: String = ""
     private var seriesId: String = ""
+    private var selectSeasonJob: Job? = null
 
     fun loadDetail(itemId: String) {
         viewModelScope.launch {
-            _uiState.value = DetailUiState(loading = true)
+            _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
                 val session = authStore.currentSession() ?: authStore.load()
                     ?: throw IllegalStateException("会话已失效")
@@ -59,7 +63,7 @@ class DetailViewModel(
                 userId = session.userId
 
                 val detail = apiClient.getItemDetail(session.userId, itemId)
-                val posterUrl = detail.imageTags?.get("Primary")?.let { tag ->
+                val posterUrl = detail.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }?.let { tag ->
                     ImageUrlBuilder.primary(session.serverUrl, detail.id, tag)
                 }
                 val backdropUrl = detail.backdropImageTags?.firstOrNull()?.let { tag ->
@@ -68,10 +72,6 @@ class DetailViewModel(
                     val parentId = detail.parentBackdropItemId ?: detail.seriesId
                     parentId?.let { ImageUrlBuilder.backdrop(session.serverUrl, it, tag) }
                 }
-
-                val badges = detail.mediaSources?.firstOrNull()?.let {
-                    MediaBadgeResolver.resolve(it)
-                } ?: emptyList()
 
                 val people = mapPeople(detail, session.serverUrl)
 
@@ -97,6 +97,38 @@ class DetailViewModel(
                     }
                 }
 
+                // Series 容器自身通常无 MediaSources，回退取当前季首集 MediaSource 解析 4K/DV/Atmos 角标
+                val primarySource = detail.mediaSources?.firstOrNull()
+                    ?: rawEps.firstOrNull()?.mediaSources?.firstOrNull()
+                val badges = primarySource?.let { MediaBadgeResolver.resolve(it) } ?: emptyList()
+
+                val similarItems = try {
+                    apiClient.getSimilarItems(itemId, session.userId, limit = 12)
+                        .items.orEmpty()
+                        .map { sim ->
+                            val simTag = sim.imageTags?.get("Primary")
+                            PosterItemUi(
+                                id = sim.id,
+                                title = sim.name.orEmpty(),
+                                year = sim.productionYear,
+                                rating = sim.communityRating,
+                                imageUrl = if (simTag != null || !sim.imageTags.isNullOrEmpty()) {
+                                    ImageUrlBuilder.primary(session.serverUrl, sim.id, simTag)
+                                } else {
+                                    null
+                                },
+                                isFavorite = sim.userData?.isFavorite == true,
+                                played = sim.userData?.played == true,
+                                progressPercent = sim.userData?.playedPercentage,
+                                resolutionBadge = PosterItemUi.resolveResolutionBadge(sim)
+                            )
+                        }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+
                 _uiState.value = DetailUiState(
                     loading = false,
                     item = detail,
@@ -107,22 +139,26 @@ class DetailViewModel(
                     episodes = episodesUi,
                     rawEpisodes = rawEps,
                     people = people,
+                    similarItems = similarItems,
                     error = null
                 )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _uiState.value = DetailUiState(
+                val msg = t.message ?: "加载详情失败"
+                _uiState.value = _uiState.value.copy(
                     loading = false,
-                    error = t.message ?: "加载详情失败"
+                    error = msg
                 )
+                _toastEvents.tryEmit(msg)
             }
         }
     }
 
     fun selectSeason(seasonId: String) {
         if (seriesId.isBlank() || userId.isBlank()) return
-        viewModelScope.launch {
+        selectSeasonJob?.cancel()
+        selectSeasonJob = viewModelScope.launch {
             try {
                 val rawEps = apiClient.getEpisodes(seriesId, userId, seasonId).items.orEmpty()
                 val updatedSeasons = _uiState.value.seasons.map { s ->
@@ -133,8 +169,10 @@ class DetailViewModel(
                     rawEpisodes = rawEps,
                     episodes = rawEps.map { it.toEpisodeUi(serverUrl) }
                 )
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Throwable) {
-                // 切季网络失败保留当前季列表
+                _toastEvents.tryEmit("切换分季失败，请检查网络")
             }
         }
     }

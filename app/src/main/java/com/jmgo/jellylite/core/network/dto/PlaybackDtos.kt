@@ -39,3 +39,18 @@ data class LyricLine(
     @SerialName("Text") val text: String? = null,
     @SerialName("Start") val start: Long? = null
 )
+
+@Serializable
+data class MediaSegmentQueryResult(
+    @SerialName("Items") val items: List<MediaSegmentDto>? = null,
+    @SerialName("TotalRecordCount") val totalRecordCount: Int? = null
+)
+
+@Serializable
+data class MediaSegmentDto(
+    @SerialName("Id") val id: String? = null,
+    @SerialName("ItemId") val itemId: String? = null,
+    @SerialName("Type") val type: String? = null,
+    @SerialName("StartTicks") val startTicks: Long? = null,
+    @SerialName("EndTicks") val endTicks: Long? = null
+)

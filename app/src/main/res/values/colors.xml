@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_window">#FF0D1017</color>
-    <color name="bg_surface">#FF161B26</color>
-    <color name="bg_overlay">#D9121620</color>
-    <color name="accent_primary">#FF4DA3FF</color>
-    <color name="text_primary">#FFF2F5FA</color>
-    <color name="text_secondary">#FF9AA5B8</color>
-    <color name="focus_stroke">#FFFFFFFF</color>
+    <color name="bg_window">#FF14181D</color>
+    <color name="bg_topbar">#FF14181D</color>
+    <color name="bg_sidebar">#FF181C20</color>
+    <color name="bg_surface">#FF1F242B</color>
+    <color name="bg_surface_elevated">#FF282F38</color>
+    <color name="bg_overlay">#E614181D</color>
+    <color name="accent_primary">#FFE5A00D</color>
+    <color name="text_primary">#FFF2F5F8</color>
+    <color name="text_secondary">#FF9AA3AD</color>
+    <color name="focus_stroke">#FFE5A00D</color>
+    <color name="avatar_bg">#FFE05A47</color>
 </resources>

@@ -1,0 +1,104 @@
+package com.jmgo.jellylite.ui.player
+
+import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.core.network.dto.MediaSourceInfo
+import com.jmgo.jellylite.core.network.dto.MediaStream
+import com.jmgo.jellylite.player.engine.AspectRatioMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlayerControlsHelperTest {
+
+    @Test
+    fun formatSpeedLabelFormatsIntegersAndDecimalsCleanly() {
+        assertEquals("1x", PlayerViewModel.formatSpeedLabel(1.0))
+        assertEquals("2x", PlayerViewModel.formatSpeedLabel(2.0))
+        assertEquals("0.5x", PlayerViewModel.formatSpeedLabel(0.5))
+        assertEquals("0.75x", PlayerViewModel.formatSpeedLabel(0.75))
+        assertEquals("1.25x", PlayerViewModel.formatSpeedLabel(1.25))
+        assertEquals("1.5x", PlayerViewModel.formatSpeedLabel(1.5))
+    }
+
+    @Test
+    fun hasNextEpisodeDetectsValidSubsequentEpisode() {
+        val ep1 = BaseItemDto(id = "ep-1", name = "第1集")
+        val ep2 = BaseItemDto(id = "ep-2", name = "第2集")
+        val episodes = listOf(ep1, ep2)
+
+        assertTrue(PlayerViewModel.hasNextEpisode(ep1, episodes))
+        assertFalse(PlayerViewModel.hasNextEpisode(ep2, episodes))
+        assertFalse(PlayerViewModel.hasNextEpisode(null, episodes))
+        assertFalse(PlayerViewModel.hasNextEpisode(ep1, emptyList()))
+    }
+
+    @Test
+    fun buildFallbackTracksExtractsAudioAndSubtitlesWithDefaultSelection() {
+        val item = BaseItemDto(
+            id = "mov-1",
+            mediaSources = listOf(
+                MediaSourceInfo(
+                    id = "ms-1",
+                    defaultAudioStreamIndex = 1,
+                    defaultSubtitleStreamIndex = 4,
+                    mediaStreams = listOf(
+                        MediaStream(index = 0, type = "Video", codec = "hevc"),
+                        MediaStream(
+                            index = 1,
+                            type = "Audio",
+                            displayTitle = "原声 TrueHD 7.1 (Atmos)",
+                            language = "chi",
+                            isDefault = true
+                        ),
+                        MediaStream(
+                            index = 2,
+                            type = "Audio",
+                            displayTitle = "国语配音 AAC 5.1",
+                            language = "chi",
+                            isDefault = false
+                        ),
+                        MediaStream(
+                            index = 3,
+                            type = "Subtitle",
+                            displayTitle = "简体中文 (SRT)",
+                            language = "chi",
+                            isDefault = false,
+                            isExternal = false
+                        ),
+                        MediaStream(
+                            index = 4,
+                            type = "Subtitle",
+                            displayTitle = "双语中英 (ASS)",
+                            language = "chi",
+                            isDefault = false,
+                            isExternal = true
+                        )
+                    )
+                )
+            )
+        )
+
+        val audios = PlayerViewModel.buildFallbackTracks(item, "Audio")
+        assertEquals(2, audios.size)
+        assertEquals(1, audios[0].id)
+        assertTrue(audios[0].selected)
+        assertFalse(audios[1].selected)
+
+        val subs = PlayerViewModel.buildFallbackTracks(item, "Subtitle")
+        assertEquals(2, subs.size)
+        assertEquals(3, subs[0].id)
+        assertFalse(subs[0].selected)
+        assertEquals(4, subs[1].id)
+        assertTrue(subs[1].selected)
+        assertTrue(subs[1].external)
+    }
+
+    @Test
+    fun aspectRatioModesContainAllThreePresets() {
+        assertEquals(
+            listOf(AspectRatioMode.FIT, AspectRatioMode.RATIO_16_9, AspectRatioMode.FILL),
+            AspectRatioMode.entries
+        )
+    }
+}

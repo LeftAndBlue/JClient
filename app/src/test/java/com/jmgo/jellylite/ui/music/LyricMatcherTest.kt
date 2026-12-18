@@ -54,4 +54,16 @@ class LyricMatcherTest {
         assertEquals(0, MusicPlayerViewModel.findActiveLyricIndex(mixed, 15_000_000L))
         assertEquals(2, MusicPlayerViewModel.findActiveLyricIndex(mixed, 35_000_000L))
     }
+
+    @Test
+    fun binarySearchHandlesDuplicateTimestampsByPickingLatestLine() {
+        val dup = listOf(
+            LyricLine(text = "Line A", start = 10_000_000L),
+            LyricLine(text = "Translation A", start = 10_000_000L),
+            LyricLine(text = "Line B", start = 30_000_000L)
+        )
+        assertEquals(1, MusicPlayerViewModel.findActiveLyricIndex(dup, 10_000_000L))
+        assertEquals(1, MusicPlayerViewModel.findActiveLyricIndex(dup, 20_000_000L))
+        assertEquals(2, MusicPlayerViewModel.findActiveLyricIndex(dup, 30_000_000L))
+    }
 }

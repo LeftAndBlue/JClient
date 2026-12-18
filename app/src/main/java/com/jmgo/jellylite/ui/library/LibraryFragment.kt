@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.ui.library
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -7,15 +8,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.FragmentLibraryBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.KeyThrottle
 import com.jmgo.jellylite.ui.common.Navigator
@@ -24,6 +28,7 @@ import com.jmgo.jellylite.ui.common.PosterItemUi
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
+import com.jmgo.jellylite.ui.search.GlobalSearchDialogFragment
 import kotlinx.coroutines.launch
 
 /**
@@ -36,7 +41,12 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
     }
 
     private lateinit var adapter: PosterAdapter
+    private lateinit var gridLayoutManager: GridLayoutManager
+    private lateinit var recentAdapter: PosterAdapter
+    private lateinit var topRatedAdapter: PosterAdapter
     private val keyThrottle = KeyThrottle(intervalMs = 60L)
+    private var showingRecommended = false
+    private var pendingGridFocusRestore = false
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -59,18 +69,49 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
             }
         )
-        val layoutManager = GridLayoutManager(requireContext(), GRID_SPAN)
-        binding.rvPosters.layoutManager = layoutManager
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+
+        val span = DeviceFormFactor.posterGridSpan(requireContext())
+        gridLayoutManager = GridLayoutManager(requireContext(), span)
+        binding.rvPosters.layoutManager = gridLayoutManager
         binding.rvPosters.adapter = adapter
         binding.rvPosters.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val lastVisible = layoutManager.findLastVisibleItemPosition()
+                val lastVisible = gridLayoutManager.findLastVisibleItemPosition()
                 val total = adapter.itemCount
                 if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
                     viewModel.loadNextPage()
                 }
             }
         })
+
+        recentAdapter = PosterAdapter(
+            onLongClick = { poster -> showPosterContextDialog(poster) },
+            onClick = { poster ->
+                Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
+            }
+        )
+        topRatedAdapter = PosterAdapter(
+            onLongClick = { poster -> showPosterContextDialog(poster) },
+            onClick = { poster ->
+                Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
+            }
+        )
+        binding.rvLibRecent.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvLibRecent.adapter = recentAdapter
+        binding.rvLibTopRated.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvLibTopRated.adapter = topRatedAdapter
+
+        binding.btnTabRecommended.setOnClickListener { setRecommendedTab(true) }
+        binding.btnTabLibrary.setOnClickListener { setRecommendedTab(false) }
+        binding.btnLibrarySearch.setOnClickListener {
+            GlobalSearchDialogFragment.show(parentFragmentManager)
+        }
+        setRecommendedTab(false)
 
         binding.btnFilterGenre.setOnClickListener { showGenreDialog() }
         binding.btnFilterYear.setOnClickListener { showYearDialog() }
@@ -88,13 +129,36 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
                         adapter.submitList(state.items)
                         binding.tvCount.text =
                             if (state.totalCount > 0) "${state.items.size} / ${state.totalCount}" else ""
-                        state.error?.let { err ->
-                            Toast.makeText(requireContext(), err, Toast.LENGTH_SHORT).show()
+                        if (pendingGridFocusRestore &&
+                            !showingRecommended &&
+                            !state.loading &&
+                            state.items.isNotEmpty() &&
+                            DeviceFormFactor.isTv(requireContext())
+                        ) {
+                            pendingGridFocusRestore = false
+                            val pos = viewModel.focusMemory.restore(SCOPE_GRID) ?: 0
+                            restoreGridFocus(pos)
                         }
                     }
                 }
                 launch {
                     viewModel.filterState.collect { fs -> renderFilterBar(fs) }
+                }
+                launch {
+                    viewModel.recommendedRecent.collect { list ->
+                        recentAdapter.submitList(list)
+                        val vis = if (list.isNotEmpty()) View.VISIBLE else View.GONE
+                        binding.tvLibRecentTitle.visibility = vis
+                        binding.rvLibRecent.visibility = vis
+                    }
+                }
+                launch {
+                    viewModel.recommendedTopRated.collect { list ->
+                        topRatedAdapter.submitList(list)
+                        val vis = if (list.isNotEmpty()) View.VISIBLE else View.GONE
+                        binding.tvLibTopTitle.visibility = vis
+                        binding.rvLibTopRated.visibility = vis
+                    }
                 }
                 launch {
                     viewModel.toastEvents.collect { msg ->
@@ -132,14 +196,33 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
             val inFilterBar = focused != null && isViewInsideFilterBar(focused)
             if (inFilterBar) {
                 val pos = viewModel.focusMemory.restore(SCOPE_GRID) ?: 0
-                binding.rvPosters.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                    ?: binding.rvPosters.requestFocus()
+                restoreGridFocus(pos)
             } else {
+                // 跳往筛选栏前先记录当前网格焦点索引，确保再按 MENU 键能回到同一张海报
+                if (focused != null) {
+                    val holder = binding.rvPosters.findContainingViewHolder(focused)
+                    val pos = holder?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
+                    if (pos != RecyclerView.NO_POSITION) {
+                        viewModel.focusMemory.save(SCOPE_GRID, pos)
+                    }
+                }
                 binding.btnFilterGenre.requestFocus()
             }
             return true
         }
         return false
+    }
+
+    private fun setRecommendedTab(recommended: Boolean) {
+        showingRecommended = recommended
+        binding.btnTabRecommended.isSelected = recommended
+        binding.btnTabLibrary.isSelected = !recommended
+        val accent = ContextCompat.getColor(requireContext(), R.color.accent_primary)
+        val secondary = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        binding.btnTabRecommended.setTextColor(if (recommended) accent else secondary)
+        binding.btnTabLibrary.setTextColor(if (!recommended) accent else secondary)
+        binding.layoutRecommended.visibility = if (recommended) View.VISIBLE else View.GONE
+        binding.layoutLibraryGrid.visibility = if (recommended) View.GONE else View.VISIBLE
     }
 
     private fun isViewInsideFilterBar(target: View): Boolean {
@@ -263,11 +346,36 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         super.onPause()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        gridLayoutManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!DeviceFormFactor.isTv(requireContext())) return
         val pos = viewModel.focusMemory.restore(SCOPE_GRID) ?: 0
-        binding.rvPosters.post {
-            binding.rvPosters.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+        if (adapter.itemCount <= 0) {
+            pendingGridFocusRestore = true
+            return
+        }
+        restoreGridFocus(pos)
+    }
+
+    private fun restoreGridFocus(targetPos: Int) {
+        val b = bindingOrNull ?: return
+        val count = adapter.itemCount
+        if (count <= 0) {
+            pendingGridFocusRestore = true
+            return
+        }
+        val safePos = targetPos.coerceIn(0, count - 1)
+        b.rvPosters.scrollToPosition(safePos)
+        b.rvPosters.post {
+            val vb = bindingOrNull ?: return@post
+            if (!isAdded || view == null) return@post
+            vb.rvPosters.findViewHolderForAdapterPosition(safePos)?.itemView?.requestFocus()
+                ?: vb.rvPosters.requestFocus()
         }
     }
 
@@ -275,7 +383,6 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         private const val ARG_LIBRARY_ID = "arg_library_id"
         private const val ARG_TITLE = "arg_title"
         private const val ARG_COLLECTION_TYPE = "arg_collection_type"
-        private const val GRID_SPAN = 5
         private const val PREFETCH_THRESHOLD = 10
         private const val SCOPE_GRID = "library_grid"
 

@@ -6,6 +6,7 @@ import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.FilterDictionaryCache
 import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
+import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.BaseItemDtoQueryResult
@@ -15,6 +16,8 @@ import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -56,18 +59,94 @@ class LibraryViewModel(
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
+    private val _recommendedRecent = MutableStateFlow<List<PosterItemUi>>(emptyList())
+    val recommendedRecent: StateFlow<List<PosterItemUi>> = _recommendedRecent.asStateFlow()
+
+    private val _recommendedTopRated = MutableStateFlow<List<PosterItemUi>>(emptyList())
+    val recommendedTopRated: StateFlow<List<PosterItemUi>> = _recommendedTopRated.asStateFlow()
+
     private var currentLibraryId: String = ""
     private var currentCollectionType: String? = null
     private var fetchJob: Job? = null
     private var isFetching = false
 
     fun initAndLoad(libraryId: String, collectionType: String?) {
-        if (currentLibraryId == libraryId && _uiState.value.items.isNotEmpty()) return
+        val types = resolveItemTypes(collectionType)
+        val cacheKey = "lib:$libraryId:${types.joinToString(",")}"
+        if (currentLibraryId == libraryId && _uiState.value.items.isNotEmpty()) {
+            // 若在详情页或播放页变更了收藏/已看/进度导致 SWR 缓存被清空，返回时静默刷新首屏与推荐栏
+            if (swrCache.get(cacheKey) == null) {
+                loadRecommendedShelves(libraryId, collectionType)
+                if (_uiState.value.items.size <= PAGE_SIZE) {
+                    fetchJob?.cancel()
+                    isFetching = false
+                    loadPage(libraryId, startIndex = 0)
+                }
+            }
+            return
+        }
         currentLibraryId = libraryId
         currentCollectionType = collectionType
         _uiState.value = LibraryUiState(loading = true)
         loadFilterDictionary(libraryId)
+        loadRecommendedShelves(libraryId, collectionType)
         loadPage(libraryId, startIndex = 0)
+    }
+
+    private fun resolveItemTypes(collectionType: String?): List<String> =
+        when (collectionType?.lowercase()) {
+            "movies" -> listOf("Movie")
+            "tvshows" -> listOf("Series")
+            else -> listOf("Movie", "Series")
+        }
+
+    private fun loadRecommendedShelves(libraryId: String, collectionType: String?) {
+        viewModelScope.launch {
+            val session = authStore.currentSession() ?: authStore.load() ?: return@launch
+            val types = when (collectionType?.lowercase()) {
+                "movies" -> listOf("Movie")
+                "tvshows" -> listOf("Series")
+                else -> listOf("Movie", "Series")
+            }
+            try {
+                coroutineScope {
+                    val recentDeferred = async {
+                        runCatching {
+                            apiClient.getItems(
+                                userId = session.userId,
+                                query = ItemQuery(
+                                    parentId = libraryId,
+                                    includeItemTypes = types,
+                                    sortBy = "DateCreated",
+                                    sortOrder = "Descending",
+                                    limit = 14
+                                )
+                            ).items.orEmpty()
+                        }.getOrDefault(emptyList())
+                    }
+                    val topDeferred = async {
+                        runCatching {
+                            apiClient.getItems(
+                                userId = session.userId,
+                                query = ItemQuery(
+                                    parentId = libraryId,
+                                    includeItemTypes = types,
+                                    sortBy = "CommunityRating",
+                                    sortOrder = "Descending",
+                                    limit = 14
+                                )
+                            ).items.orEmpty()
+                        }.getOrDefault(emptyList())
+                    }
+                    _recommendedRecent.value = recentDeferred.await().map { it.toPosterUi(session.serverUrl) }
+                    _recommendedTopRated.value = topDeferred.await().map { it.toPosterUi(session.serverUrl) }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // 推荐横排加载失败不阻塞主海报墙网格
+            }
+        }
     }
 
     fun updateFilter(transform: (LibraryFilterState) -> LibraryFilterState) {
@@ -97,14 +176,11 @@ class LibraryViewModel(
                 val session = authStore.currentSession() ?: authStore.load()
                 if (session == null) {
                     _uiState.value = _uiState.value.copy(loading = false, error = "会话已失效")
+                    _toastEvents.tryEmit("会话已失效")
                     return@launch
                 }
 
-                val types = when (currentCollectionType?.lowercase()) {
-                    "movies" -> listOf("Movie")
-                    "tvshows" -> listOf("Series")
-                    else -> listOf("Movie", "Series")
-                }
+                val types = resolveItemTypes(currentCollectionType)
 
                 val activeFilter = _filterState.value
                 val query = activeFilter.toItemQuery(
@@ -123,7 +199,7 @@ class LibraryViewModel(
                         onRefreshed = { fresh ->
                             if (_filterState.value.isDefault()) {
                                 (fresh as? BaseItemDtoQueryResult)?.let {
-                                    applyPageResult(session.serverUrl, startIndex = 0, result = it)
+                                    applySwrPageZeroRefresh(session.serverUrl, it)
                                 }
                             }
                         }
@@ -136,10 +212,12 @@ class LibraryViewModel(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
+                val msg = t.message ?: "加载媒体库失败"
                 _uiState.value = _uiState.value.copy(
                     loading = false,
-                    error = t.message ?: "加载媒体库失败"
+                    error = msg
                 )
+                _toastEvents.tryEmit(msg)
             } finally {
                 isFetching = false
             }
@@ -167,67 +245,86 @@ class LibraryViewModel(
     }
 
     fun toggleFavorite(itemId: String) {
-        val currentList = _uiState.value.items
-        val target = currentList.firstOrNull { it.id == itemId } ?: return
+        val target = findPosterById(itemId) ?: return
         val nextFav = !target.isFavorite
 
-        _uiState.value = _uiState.value.copy(
-            items = currentList.map { if (it.id == itemId) it.copy(isFavorite = nextFav) else it }
-        )
+        updatePosterStatusEverywhere(itemId) { it.copy(isFavorite = nextFav) }
 
         viewModelScope.launch {
             try {
                 val updated = if (nextFav) apiClient.markFavorite(itemId) else apiClient.unmarkFavorite(itemId)
                 swrCache.clear()
                 val confirmedFav = updated.isFavorite ?: nextFav
-                _uiState.value = _uiState.value.copy(
-                    items = _uiState.value.items.map {
-                        if (it.id == itemId) it.copy(isFavorite = confirmedFav) else it
-                    }
-                )
+                updatePosterStatusEverywhere(itemId) { it.copy(isFavorite = confirmedFav) }
                 _toastEvents.tryEmit(if (confirmedFav) "已加入收藏" else "已取消收藏")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _uiState.value = _uiState.value.copy(
-                    items = _uiState.value.items.map {
-                        if (it.id == itemId) it.copy(isFavorite = target.isFavorite) else it
-                    }
-                )
+                updatePosterStatusEverywhere(itemId) { it.copy(isFavorite = target.isFavorite) }
                 _toastEvents.tryEmit(t.message ?: "收藏操作失败")
             }
         }
     }
 
     fun togglePlayed(itemId: String) {
-        val currentList = _uiState.value.items
-        val target = currentList.firstOrNull { it.id == itemId } ?: return
+        val target = findPosterById(itemId) ?: return
         val nextPlayed = !target.played
 
-        _uiState.value = _uiState.value.copy(
-            items = currentList.map { if (it.id == itemId) it.copy(played = nextPlayed) else it }
-        )
+        updatePosterStatusEverywhere(itemId) { it.copy(played = nextPlayed) }
 
         viewModelScope.launch {
             try {
                 val updated = if (nextPlayed) apiClient.markPlayed(itemId) else apiClient.unmarkPlayed(itemId)
                 swrCache.clear()
                 val confirmedPlayed = updated.played ?: nextPlayed
-                _uiState.value = _uiState.value.copy(
-                    items = _uiState.value.items.map {
-                        if (it.id == itemId) it.copy(played = confirmedPlayed) else it
-                    }
-                )
+                updatePosterStatusEverywhere(itemId) { it.copy(played = confirmedPlayed) }
                 _toastEvents.tryEmit(if (confirmedPlayed) "已标记为已看" else "已标记为未看")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _uiState.value = _uiState.value.copy(
-                    items = _uiState.value.items.map {
-                        if (it.id == itemId) it.copy(played = target.played) else it
-                    }
-                )
+                updatePosterStatusEverywhere(itemId) { it.copy(played = target.played) }
                 _toastEvents.tryEmit(t.message ?: "标记已看失败")
+            }
+        }
+    }
+
+    private fun findPosterById(itemId: String): PosterItemUi? =
+        _uiState.value.items.firstOrNull { it.id == itemId }
+            ?: _recommendedRecent.value.firstOrNull { it.id == itemId }
+            ?: _recommendedTopRated.value.firstOrNull { it.id == itemId }
+
+    private fun updatePosterStatusEverywhere(
+        itemId: String,
+        transform: (PosterItemUi) -> PosterItemUi
+    ) {
+        _uiState.value = _uiState.value.copy(
+            items = _uiState.value.items.map { if (it.id == itemId) transform(it) else it }
+        )
+        _recommendedRecent.value = _recommendedRecent.value.map {
+            if (it.id == itemId) transform(it) else it
+        }
+        _recommendedTopRated.value = _recommendedTopRated.value.map {
+            if (it.id == itemId) transform(it) else it
+        }
+    }
+
+    /**
+     * SWR 后台刷新第 0 页完成时：若用户尚未翻到第 2 页则整体更新；若已翻出多页，仅按 ID 就地更新状态避免吞掉后续分页。
+     */
+    private fun applySwrPageZeroRefresh(
+        serverUrl: String,
+        result: BaseItemDtoQueryResult
+    ) {
+        val curItems = _uiState.value.items
+        if (curItems.size <= PAGE_SIZE) {
+            applyPageResult(serverUrl, startIndex = 0, result = result)
+        } else {
+            val freshById = result.items.orEmpty()
+                .associate { it.id to it.toPosterUi(serverUrl) }
+            if (freshById.isNotEmpty()) {
+                _uiState.value = _uiState.value.copy(
+                    items = curItems.map { freshById[it.id] ?: it }
+                )
             }
         }
     }
@@ -251,11 +348,9 @@ class LibraryViewModel(
     }
 
     private fun BaseItemDto.toPosterUi(serverUrl: String): PosterItemUi {
-        val tag = imageTags?.get("Primary")
-        val url = if (tag != null || !imageTags.isNullOrEmpty()) {
-            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = tag)
-        } else {
-            null
+        val tag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+        val url = tag?.let {
+            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = it)
         }
         return PosterItemUi(
             id = id,
@@ -264,7 +359,9 @@ class LibraryViewModel(
             rating = communityRating,
             imageUrl = url,
             isFavorite = userData?.isFavorite == true,
-            played = userData?.played == true
+            played = userData?.played == true,
+            progressPercent = userData?.playedPercentage,
+            resolutionBadge = PosterItemUi.resolveResolutionBadge(this)
         )
     }
 

@@ -13,7 +13,9 @@ import com.jmgo.jellylite.ui.livetv.LiveTvViewModel
 import com.jmgo.jellylite.ui.login.LoginViewModel
 import com.jmgo.jellylite.ui.music.MusicPlayerViewModel
 import com.jmgo.jellylite.ui.music.MusicViewModel
+import com.jmgo.jellylite.ui.person.PersonViewModel
 import com.jmgo.jellylite.ui.player.PlayerViewModel
+import com.jmgo.jellylite.ui.posterwall.PosterWallViewModel
 import com.jmgo.jellylite.ui.search.SearchViewModel
 import com.jmgo.jellylite.ui.settings.SettingsViewModel
 
@@ -41,6 +43,9 @@ object ViewModelFactories {
                 authStore = container.authStore,
                 authRepository = container.authRepository,
                 swrCache = container.swrCache,
+                filterDictionaryCache = container.filterDictionaryCache,
+                trickplayRepository = container.trickplayRepository,
+                playbackCoordinator = container.playbackCoordinator,
                 appScope = container.appScope
             )
         }
@@ -126,6 +131,25 @@ object ViewModelFactories {
                 authStore = container.authStore,
                 liveTvSession = container.liveTvSession,
                 appScope = container.appScope
+            )
+        }
+    }
+
+    fun person(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            PersonViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore
+            )
+        }
+    }
+
+    fun posterWall(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            PosterWallViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                swrCache = container.swrCache
             )
         }
     }

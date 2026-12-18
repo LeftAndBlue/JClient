@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.ui.livetv
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,9 +16,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentLivetvBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
+import com.jmgo.jellylite.ui.common.KeyThrottle
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -41,6 +45,8 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
     }
 
     private var guideInitialFocusDone = false
+    private val zapThrottle = KeyThrottle(intervalMs = 280L)
+    private var backgroundPausedChannel: BaseItemDto? = null
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
@@ -65,7 +71,37 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.layoutOsdTouchControls.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.tvOsdHint.visibility = if (isTv) View.VISIBLE else View.GONE
+        applyResponsiveLayout()
+
         binding.surface.holder.addCallback(surfaceCallback)
+        binding.surface.setOnClickListener {
+            if (binding.layoutGuide.visibility == View.VISIBLE) {
+                if (viewModel.uiState.value.currentChannel != null &&
+                    viewModel.uiState.value.channels.isNotEmpty()
+                ) {
+                    closeGuide()
+                }
+            } else if (binding.layoutOsd.visibility == View.VISIBLE) {
+                binding.layoutOsd.visibility = View.GONE
+                osdHandler.removeCallbacks(hideOsdRunnable)
+            } else {
+                showOsdAutoHide()
+            }
+        }
+
+        binding.btnLivetvBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        binding.btnLivetvGuide.setOnClickListener { openGuide() }
+        binding.btnLivetvPrev.setOnClickListener {
+            viewModel.zap(-1)
+            showOsdAutoHide()
+        }
+        binding.btnLivetvNext.setOnClickListener {
+            viewModel.zap(1)
+            showOsdAutoHide()
+        }
 
         channelAdapter = ChannelAdapter { item ->
             viewModel.selectChannel(item.channel)
@@ -136,12 +172,30 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
         }
 
         if (!guideInitialFocusDone &&
+            DeviceFormFactor.isTv(requireContext()) &&
             binding.layoutGuide.visibility == View.VISIBLE &&
             state.channels.isNotEmpty()
         ) {
             guideInitialFocusDone = true
             focusCurrentChannel()
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveLayout()
+    }
+
+    private fun applyResponsiveLayout() {
+        val lp = binding.layoutGuide.layoutParams
+        val dm = resources.displayMetrics
+        val density = dm.density
+        lp.width = if (DeviceFormFactor.isTv(requireContext())) {
+            (420 * density).toInt()
+        } else {
+            minOf((340 * density).toInt(), (dm.widthPixels * 0.75).toInt())
+        }
+        binding.layoutGuide.layoutParams = lp
     }
 
     private fun openGuide() {
@@ -163,13 +217,18 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
     }
 
     private fun focusCurrentChannel() {
+        val b = bindingOrNull ?: return
         val state = viewModel.uiState.value
         val activeId = state.currentChannel?.channel?.id
         val index = state.channels.indexOfFirst { it.channel.id == activeId }.coerceAtLeast(0)
-        binding.rvChannels.post {
-            binding.rvChannels.scrollToPosition(index)
-            binding.rvChannels.post {
-                binding.rvChannels.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()
+        b.rvChannels.post {
+            val b1 = bindingOrNull ?: return@post
+            if (!isAdded || view == null) return@post
+            b1.rvChannels.scrollToPosition(index)
+            b1.rvChannels.post {
+                val b2 = bindingOrNull ?: return@post
+                if (!isAdded || view == null) return@post
+                b2.rvChannels.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()
             }
         }
     }
@@ -177,7 +236,18 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
     override fun onKey(event: KeyEvent): Boolean {
         val guideVisible = binding.layoutGuide.visibility == View.VISIBLE
         if (!guideVisible) {
+            val isZapKey = event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN
+            if (event.action == KeyEvent.ACTION_UP && isZapKey) {
+                zapThrottle.reset()
+                return true
+            }
             if (event.action == KeyEvent.ACTION_DOWN) {
+                if (isZapKey && event.repeatCount > 0 && !zapThrottle.shouldAccept(event.keyCode)) {
+                    return true
+                }
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP,
                     KeyEvent.KEYCODE_CHANNEL_UP -> {
@@ -218,7 +288,27 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
         return false
     }
 
+    override fun onStart() {
+        super.onStart()
+        val resumeCh = backgroundPausedChannel
+        backgroundPausedChannel = null
+        if (resumeCh != null && viewModel.uiState.value.currentChannel == null) {
+            viewModel.selectChannel(resumeCh)
+        }
+    }
+
+    override fun onStop() {
+        if (!requireActivity().isChangingConfigurations) {
+            // 按 Home 键退到后台时立即释放服务端 LiveStreamId，避免后台长期霸占 Tuner
+            backgroundPausedChannel = viewModel.uiState.value.currentChannel?.channel
+            viewModel.closeSession()
+        }
+        super.onStop()
+    }
+
     override fun onDestroyView() {
+        backgroundPausedChannel = null
+        guideInitialFocusDone = false
         osdHandler.removeCallbacksAndMessages(null)
         binding.surface.holder.removeCallback(surfaceCallback)
         viewModel.detachSurface()

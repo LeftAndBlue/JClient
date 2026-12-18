@@ -1,6 +1,5 @@
 package com.jmgo.jellylite.core.update
 
-import android.content.Context
 import android.os.Build
 import com.jmgo.jellylite.BuildConfig
 import com.jmgo.jellylite.core.network.JsonProvider
@@ -15,7 +14,6 @@ import okhttp3.Request
  * 基于 Gitee 发行版与 update.json 清单的版本检查器（DESIGN §7）。
  */
 class UpdateChecker(
-    private val context: Context,
     private val prefs: UpdatePreferences,
     private val json: Json = JsonProvider.json,
     private val client: OkHttpClient = UpdateHttp.client

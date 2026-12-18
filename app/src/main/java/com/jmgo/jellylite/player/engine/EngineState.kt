@@ -1,6 +1,15 @@
 package com.jmgo.jellylite.player.engine
 
 /**
+ * 画面比例模式。
+ */
+enum class AspectRatioMode {
+    FIT,
+    RATIO_16_9,
+    FILL
+}
+
+/**
  * 音轨 / 字幕轨道元数据（DESIGN §2 Video 模块 & §4.3）。
  */
 data class EngineTrack(
@@ -8,7 +17,8 @@ data class EngineTrack(
     val type: String,
     val title: String? = null,
     val lang: String? = null,
-    val external: Boolean = false
+    val external: Boolean = false,
+    val selected: Boolean = false
 )
 
 /**
@@ -21,5 +31,8 @@ data class EngineState(
     val idle: Boolean = true,
     val mode: PlaybackMode = PlaybackMode.VIDEO,
     val audioTracks: List<EngineTrack> = emptyList(),
-    val subtitleTracks: List<EngineTrack> = emptyList()
+    val subtitleTracks: List<EngineTrack> = emptyList(),
+    val speed: Double = 1.0,
+    val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
+    val videoAspectRatio: Float = 0f
 )

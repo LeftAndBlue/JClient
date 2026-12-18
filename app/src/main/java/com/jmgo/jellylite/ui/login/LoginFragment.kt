@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.ui.login
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -11,6 +12,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.FragmentLoginBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -35,6 +37,7 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        applyResponsiveLayout()
 
         viewModel.prefillServerUrl.value?.let { url ->
             if (binding.etServerUrl.text.isNullOrBlank()) {
@@ -64,7 +67,25 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
             }
         }
 
-        binding.etServerUrl.requestFocus()
+        if (DeviceFormFactor.isTv(requireContext())) {
+            binding.etServerUrl.requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveLayout()
+    }
+
+    private fun applyResponsiveLayout() {
+        val lp = binding.cardLogin.layoutParams
+        val density = resources.displayMetrics.density
+        lp.width = if (DeviceFormFactor.isCompactWidth(requireContext())) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            (480 * density).toInt()
+        }
+        binding.cardLogin.layoutParams = lp
     }
 
     private fun renderState(state: LoginUiState) {

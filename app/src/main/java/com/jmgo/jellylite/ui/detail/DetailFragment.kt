@@ -1,6 +1,8 @@
 package com.jmgo.jellylite.ui.detail
 
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,9 +21,12 @@ import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentDetailBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.Navigator
+import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
+import com.jmgo.jellylite.ui.person.PersonFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -38,7 +43,10 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private lateinit var seasonAdapter: SeasonAdapter
     private lateinit var episodeAdapter: EpisodeAdapter
     private lateinit var peopleAdapter: PeopleAdapter
+    private lateinit var similarAdapter: PosterAdapter
     private var backdropLoaded = false
+    private var renderedPosterUrl: String? = null
+    private var renderedBadges: List<MediaBadge>? = null
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -61,7 +69,20 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
                 )
             )
         }
-        peopleAdapter = PeopleAdapter()
+        peopleAdapter = PeopleAdapter { person ->
+            Navigator.push(
+                parentFragmentManager,
+                PersonFragment.newInstance(
+                    personId = person.id,
+                    name = person.name,
+                    role = person.role,
+                    avatarUrl = person.imageUrl
+                )
+            )
+        }
+        similarAdapter = PosterAdapter { poster ->
+            Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
+        }
 
         binding.rvSeasons.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
@@ -74,6 +95,15 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         binding.rvPeople.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvPeople.adapter = peopleAdapter
+
+        binding.rvSimilar.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvSimilar.adapter = similarAdapter
+
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        applyResponsiveLayout()
 
         binding.btnPlay.setOnClickListener { launchPlay(restart = false) }
         binding.btnPlayRestart.setOnClickListener { launchPlay(restart = true) }
@@ -103,7 +133,39 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         if (itemId.isNotBlank()) {
             viewModel.loadDetail(itemId)
         }
-        binding.btnPlay.requestFocus()
+        if (isTv) {
+            binding.btnPlay.requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveLayout()
+    }
+
+    private fun applyResponsiveLayout() {
+        val compact = DeviceFormFactor.isCompactWidth(requireContext())
+        val density = resources.displayMetrics.density
+        binding.layoutDetailHeader.orientation =
+            if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+
+        val posterLp = binding.ivPoster.layoutParams as LinearLayout.LayoutParams
+        posterLp.gravity = if (compact) Gravity.CENTER_HORIZONTAL else Gravity.START
+        binding.ivPoster.layoutParams = posterLp
+
+        val infoLp = binding.layoutDetailInfo.layoutParams as LinearLayout.LayoutParams
+        if (compact) {
+            infoLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            infoLp.weight = 0f
+            infoLp.marginStart = 0
+            infoLp.topMargin = (16 * density).toInt()
+        } else {
+            infoLp.width = 0
+            infoLp.weight = 1f
+            infoLp.marginStart = (24 * density).toInt()
+            infoLp.topMargin = 0
+        }
+        binding.layoutDetailInfo.layoutParams = infoLp
     }
 
     private fun launchPlay(restart: Boolean) {
@@ -119,9 +181,6 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     }
 
     private fun render(state: DetailUiState) {
-        state.error?.let { err ->
-            Toast.makeText(requireContext(), err, Toast.LENGTH_SHORT).show()
-        }
         val item = state.item ?: return
 
         binding.tvTitle.text = item.name.orEmpty()
@@ -150,11 +209,19 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             binding.ivBackdrop.visibility = View.VISIBLE
             binding.ivBackdrop.load(state.backdropUrl) { crossfade(false) }
         }
-        if (!state.posterUrl.isNullOrBlank()) {
-            binding.ivPoster.load(state.posterUrl) { crossfade(false) }
+        if (state.posterUrl != renderedPosterUrl) {
+            renderedPosterUrl = state.posterUrl
+            if (state.posterUrl.isNullOrBlank()) {
+                binding.ivPoster.setImageDrawable(null)
+            } else {
+                binding.ivPoster.load(state.posterUrl) { crossfade(false) }
+            }
         }
 
-        renderBadges(state.badges)
+        if (state.badges != renderedBadges) {
+            renderedBadges = state.badges
+            renderBadges(state.badges)
+        }
 
         seasonAdapter.submitList(state.seasons)
         val hasSeasons = state.seasons.isNotEmpty()
@@ -170,6 +237,11 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         val hasPeople = state.people.isNotEmpty()
         binding.tvPeopleTitle.visibility = if (hasPeople) View.VISIBLE else View.GONE
         binding.rvPeople.visibility = if (hasPeople) View.VISIBLE else View.GONE
+
+        similarAdapter.submitList(state.similarItems)
+        val hasSimilar = state.similarItems.isNotEmpty()
+        binding.tvSimilarTitle.visibility = if (hasSimilar) View.VISIBLE else View.GONE
+        binding.rvSimilar.visibility = if (hasSimilar) View.VISIBLE else View.GONE
     }
 
     private fun renderBadges(badges: List<MediaBadge>) {
@@ -226,6 +298,14 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             parts += item.genres.take(3).joinToString("/")
         }
         return parts.joinToString(" · ")
+    }
+
+    override fun onDestroyView() {
+        // 视图销毁时重置图片与角标渲染标记，确保从播放页返回重建视图时背景大图与封面正常恢复
+        backdropLoaded = false
+        renderedPosterUrl = null
+        renderedBadges = null
+        super.onDestroyView()
     }
 
     companion object {

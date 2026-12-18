@@ -6,15 +6,15 @@ import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.TrickplayInfoDto
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import kotlin.math.abs
 
 /**
- * Trickplay 拼图下载、8 张 LRU 缓存与前后 ±1 拼图预取仓库（DESIGN §2 & §3.2-H）。
+ * Trickplay 拼图下载、6 张 RGB_565 LRU 缓存、在途请求合并与前后 ±1 拼图预取仓库（DESIGN §2 & §3.2-H）。
  */
 class TrickplayRepository(
     private val apiClient: JellyfinApiClient,
@@ -27,7 +27,7 @@ class TrickplayRepository(
             return size > MAX_CACHED_TILES
         }
     }
-    private val inFlight = HashSet<String>()
+    private val inFlight = HashMap<String, Deferred<Bitmap?>>()
 
     fun selectInfo(item: BaseItemDto, mediaSourceId: String? = null): TrickplayInfoDto? {
         val bySource = item.trickplay ?: return null
@@ -53,34 +53,9 @@ class TrickplayRepository(
         mediaSourceId: String? = null
     ): Bitmap? {
         val key = tileKey(itemId, mediaSourceId, width, tileIndex)
-        synchronized(this) {
-            cache[key]?.let { return it }
-        }
-
-        val url = apiClient.trickplayTileUrl(
-            serverUrl = serverUrl,
-            itemId = itemId,
-            width = width,
-            tileIndex = tileIndex,
-            mediaSourceId = mediaSourceId
-        )
-
-        val decoded = withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder().url(url).get().build()
-                okHttpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    resp.body.byteStream().use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                }
-            }.getOrNull()
-        } ?: return null
-
-        synchronized(this) {
-            cache[key] = decoded
-        }
-        return decoded
+        val deferred = getOrLaunchTileFetch(key, serverUrl, itemId, width, tileIndex, mediaSourceId)
+            ?: return synchronized(this) { cache[key] }
+        return deferred.await()
     }
 
     fun prefetchAround(
@@ -104,27 +79,64 @@ class TrickplayRepository(
 
         for (idx in start..end) {
             val key = tileKey(itemId, mediaSourceId, width, idx)
-            val shouldFetch = synchronized(this) {
-                !cache.containsKey(key) && inFlight.add(key)
-            }
-            if (shouldFetch) {
-                scope.launch {
-                    try {
-                        loadTile(serverUrl, itemId, width, idx, mediaSourceId)
-                    } finally {
-                        synchronized(this@TrickplayRepository) {
-                            inFlight.remove(key)
+            getOrLaunchTileFetch(key, serverUrl, itemId, width, idx, mediaSourceId)
+        }
+    }
+
+    private fun getOrLaunchTileFetch(
+        key: String,
+        serverUrl: String,
+        itemId: String,
+        width: Int,
+        tileIndex: Int,
+        mediaSourceId: String?
+    ): Deferred<Bitmap?>? = synchronized(this) {
+        if (cache.containsKey(key)) return null
+        inFlight[key]?.let { return it }
+
+        val url = apiClient.trickplayTileUrl(
+            serverUrl = serverUrl,
+            itemId = itemId,
+            width = width,
+            tileIndex = tileIndex,
+            mediaSourceId = mediaSourceId
+        )
+        val job = scope.async(Dispatchers.IO) {
+            try {
+                val decoded = runCatching {
+                    val req = Request.Builder().url(url).get().build()
+                    okHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        // Trickplay JPEG 无透明通道，使用 RGB_565 将单张 3200x1800 拼图内存占用从 23MB 腰斩至 11.5MB
+                        val opts = BitmapFactory.Options().apply {
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        }
+                        resp.body.byteStream().use { stream ->
+                            BitmapFactory.decodeStream(stream, null, opts)
                         }
                     }
+                }.getOrNull()
+                if (decoded != null) {
+                    synchronized(this@TrickplayRepository) {
+                        cache[key] = decoded
+                    }
+                }
+                decoded
+            } finally {
+                synchronized(this@TrickplayRepository) {
+                    inFlight.remove(key)
                 }
             }
         }
+        inFlight[key] = job
+        job
     }
 
     @Synchronized
     fun clear() {
-        cache.clear()
+        inFlight.values.forEach { it.cancel() }
         inFlight.clear()
+        cache.clear()
     }
 
     private fun tileKey(
@@ -135,7 +147,7 @@ class TrickplayRepository(
     ): String = "$itemId:${mediaSourceId.orEmpty()}:$width:$tileIndex"
 
     companion object {
-        private const val MAX_CACHED_TILES = 8
+        private const val MAX_CACHED_TILES = 6
         private const val PREFERRED_WIDTH = 320
     }
 }

@@ -3,10 +3,13 @@ package com.jmgo.jellylite.player.video
 import android.content.Context
 import android.view.Surface
 import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.network.JellyfinApiClient
+import com.jmgo.jellylite.core.network.JellyfinUrls
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.audio.AudioOutputPolicy
+import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineChoice
 import com.jmgo.jellylite.player.engine.ExternalSubtitle
 import com.jmgo.jellylite.player.engine.PlaybackEngine
@@ -14,7 +17,9 @@ import com.jmgo.jellylite.player.engine.PlaybackMode
 import com.jmgo.jellylite.player.engine.PlaybackRequest
 import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.mpv.MpvEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,12 +37,14 @@ class VideoPlaybackController(
     private val reporter: PlaybackReporter,
     private val coordinator: PlaybackCoordinator,
     private val audioOutputPolicy: AudioOutputPolicy,
+    private val swrCache: SwrCache<String, Any>,
     private val scope: CoroutineScope
 ) {
 
     private var currentSurface: Surface? = null
     private var surfaceWidth: Int = 0
     private var surfaceHeight: Int = 0
+    private var episodesJob: Job? = null
 
     private val _activeEngine = MutableStateFlow<PlaybackEngine?>(null)
     val activeEngine: StateFlow<PlaybackEngine?> = _activeEngine.asStateFlow()
@@ -45,8 +52,14 @@ class VideoPlaybackController(
     private val _currentItem = MutableStateFlow<BaseItemDto?>(null)
     val currentItem: StateFlow<BaseItemDto?> = _currentItem.asStateFlow()
 
-    var episodes: List<BaseItemDto> = emptyList()
+    var currentMediaSourceId: String? = null
         private set
+
+    private val _episodes = MutableStateFlow<List<BaseItemDto>>(emptyList())
+    val episodesFlow: StateFlow<List<BaseItemDto>> = _episodes.asStateFlow()
+
+    val episodes: List<BaseItemDto>
+        get() = _episodes.value
 
     fun attachSurface(surface: Surface, width: Int, height: Int) {
         currentSurface = surface
@@ -80,6 +93,14 @@ class VideoPlaybackController(
     ): EngineChoice {
         val session = authStore.currentSession() ?: authStore.load()
             ?: throw IllegalStateException("未登录，无法起播视频")
+
+        // 若正在播放上一集（如播放页弹窗选集直跳），先为上一集补报 Stopped 并刷新缓存
+        if (_currentItem.value != null) {
+            val prevPosTicks =
+                ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+            reporter.onStopped(prevPosTicks)
+            swrCache.clear()
+        }
 
         val detail = if (item.mediaSources.isNullOrEmpty()) {
             apiClient.getItemDetail(session.userId, item.id)
@@ -116,6 +137,7 @@ class VideoPlaybackController(
 
         _activeEngine.value = engine
         _currentItem.value = detail
+        currentMediaSourceId = selectedSource.id
 
         currentSurface?.let { surface ->
             engine.attachSurface(surface)
@@ -130,8 +152,7 @@ class VideoPlaybackController(
                 val idx = stream.index ?: return@mapNotNull null
                 val delivery = stream.deliveryUrl?.takeIf { it.isNotBlank() }
                 val subUrl = if (delivery != null) {
-                    val base = session.serverUrl.trimEnd('/')
-                    if (delivery.startsWith("http", true)) delivery else "$base$delivery"
+                    JellyfinUrls.resolveServerRelativeUrl(session.serverUrl, delivery)
                 } else {
                     val ext = mapSubtitleExt(stream.codec)
                     apiClient.subtitleUrl(session.serverUrl, detail.id, selectedSource.id, idx, ext)
@@ -147,12 +168,17 @@ class VideoPlaybackController(
         val streamUrl = apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
         val startTicks = (resumeTicks ?: detail.userData?.playbackPositionTicks ?: 0L).coerceAtLeast(0L)
         val startSec = startTicks / TICKS_PER_SECOND
+        val headers = if (JellyfinUrls.isSameOrigin(streamUrl, session.serverUrl)) {
+            mapOf("X-Emby-Token" to session.accessToken)
+        } else {
+            emptyMap()
+        }
 
         engine.load(
             PlaybackRequest(
                 url = streamUrl,
                 startSec = if (startSec > 0.0) startSec else null,
-                headers = mapOf("X-Emby-Token" to session.accessToken),
+                headers = headers,
                 externalSubtitles = externalSubs,
                 mode = PlaybackMode.VIDEO
             )
@@ -168,21 +194,33 @@ class VideoPlaybackController(
             }
         )
 
+        episodesJob?.cancel()
         if (detail.type.equals("Episode", ignoreCase = true) && !detail.seriesId.isNullOrBlank()) {
-            scope.launch {
+            // 若切换至不同剧集，先清空旧季剧集列表，同季连播则保留避免闪烁
+            if (episodes.firstOrNull()?.seriesId != detail.seriesId ||
+                episodes.firstOrNull()?.seasonId != detail.seasonId
+            ) {
+                _episodes.value = emptyList()
+            }
+            val targetItemId = detail.id
+            episodesJob = scope.launch {
                 try {
                     val result = apiClient.getEpisodes(
                         seriesId = detail.seriesId,
                         userId = session.userId,
                         seasonId = detail.seasonId
                     )
-                    episodes = result.items.orEmpty()
+                    if (_currentItem.value?.id == targetItemId) {
+                        _episodes.value = result.items.orEmpty()
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (_: Throwable) {
                     // 连播剧集列表预拉失败不阻断当前播放
                 }
             }
         } else {
-            episodes = emptyList()
+            _episodes.value = emptyList()
         }
 
         return choice
@@ -193,12 +231,34 @@ class VideoPlaybackController(
         val currentIdx = episodes.indexOfFirst { it.id == current.id }
         if (currentIdx < 0 || currentIdx + 1 >= episodes.size) return false
 
-        val posTicks = ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
-        reporter.onStopped(posTicks)
-
         val nextEp = episodes[currentIdx + 1]
         play(nextEp, resumeTicks = 0L)
         return true
+    }
+
+    fun togglePause() {
+        val engine = _activeEngine.value ?: return
+        val nextPaused = !engine.state.value.paused
+        engine.setPaused(nextPaused)
+        val ticks = (engine.state.value.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
+        reporter.onProgress(ticks, isPaused = nextPaused)
+    }
+
+    fun pause() {
+        val engine = _activeEngine.value ?: return
+        if (!engine.state.value.paused) {
+            engine.setPaused(true)
+            val ticks = (engine.state.value.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
+            reporter.onProgress(ticks, isPaused = true)
+        }
+    }
+
+    fun seekTo(positionSec: Double) {
+        val engine = _activeEngine.value ?: return
+        val safeSec = positionSec.coerceAtLeast(0.0)
+        engine.seekAbsolute(safeSec)
+        val ticks = (safeSec * TICKS_PER_SECOND).toLong()
+        reporter.onProgress(ticks, isPaused = engine.state.value.paused)
     }
 
     fun switchAudio(trackId: Int) {
@@ -213,15 +273,27 @@ class VideoPlaybackController(
         _activeEngine.value?.setSpeed(speed)
     }
 
+    fun setAspectRatioMode(mode: AspectRatioMode) {
+        _activeEngine.value?.setAspectRatioMode(mode)
+    }
+
     fun stop() {
+        episodesJob?.cancel()
+        episodesJob = null
         val engine = _activeEngine.value
+        val hadActiveItem = _currentItem.value != null
         val posTicks = ((engine?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
         reporter.onStopped(posTicks)
+        if (hadActiveItem) {
+            // 退出播放后失效首页与媒体库缓存，使「继续观看」「下一集」与已看角标立即刷新
+            swrCache.clear()
+        }
         engine?.stop()
         engine?.detachSurface()
         _activeEngine.value = null
         _currentItem.value = null
-        episodes = emptyList()
+        currentMediaSourceId = null
+        _episodes.value = emptyList()
     }
 
     private fun mapSubtitleExt(codec: String?): String = when (codec?.lowercase()) {

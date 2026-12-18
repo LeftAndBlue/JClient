@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.ui.search
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -15,6 +16,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.FragmentSearchBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
@@ -35,6 +37,7 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
     }
 
     private lateinit var adapter: PosterAdapter
+    private lateinit var gridLayoutManager: GridLayoutManager
     private var currentResults: List<SearchResultUi> = emptyList()
 
     override fun inflateBinding(
@@ -49,7 +52,12 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
             val hit = currentResults.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
             openSearchResult(hit)
         }
-        binding.rvResults.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN)
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+
+        gridLayoutManager = GridLayoutManager(requireContext(), DeviceFormFactor.posterGridSpan(requireContext()))
+        binding.rvResults.layoutManager = gridLayoutManager
         binding.rvResults.adapter = adapter
 
         binding.btnClear.setOnClickListener {
@@ -71,7 +79,14 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
             }
         }
 
-        binding.etSearch.requestFocus()
+        if (isTv) {
+            binding.etSearch.requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        gridLayoutManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
     }
 
     private fun render(state: SearchUiState) {
@@ -144,6 +159,6 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
     }
 
     companion object {
-        private const val GRID_SPAN = 5
+        private const val RESERVED_UNUSED = 0
     }
 }

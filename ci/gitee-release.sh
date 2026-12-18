@@ -6,6 +6,7 @@ REPO="jclient"
 API_BASE="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
 
 DRY_RUN="${DRY_RUN:-0}"
+ALLOW_UNTAGGED="${ALLOW_UNTAGGED:-0}"
 SKIP_SDK_SETUP="${SKIP_SDK_SETUP:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 SKIP_KEYSTORE="${SKIP_KEYSTORE:-0}"
@@ -42,8 +43,11 @@ if [[ -n "${GIT_TAG}" ]]; then
     exit 1
   fi
   echo "已校验 Git Tag：${GIT_TAG} (versionCode=${VERSION_CODE})"
-else
+elif [[ "${DRY_RUN}" == "1" || "${ALLOW_UNTAGGED}" == "1" ]]; then
   echo "警告：当前 HEAD 无精确匹配的 Git Tag，使用目标标签 ${TAG}" >&2
+else
+  echo "错误：当前 HEAD 无精确匹配的 Git Tag（期望 ${TAG}），拒绝正式发布（调试可设置 DRY_RUN=1 或 ALLOW_UNTAGGED=1）" >&2
+  exit 1
 fi
 
 # 2. 按需安装 Android SDK（支持 ~/android-sdk 缓存）
@@ -197,7 +201,7 @@ extract_release_id() {
   if has_python3; then
     python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("id",""))' 2>/dev/null || true
   else
-    grep -o '"id":[0-9]*' | head -n 1 | cut -d':' -f2 || true
+    sed -n 's/^[[:space:]]*{[[:space:]]*"id":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1 || true
   fi
 }
 
@@ -247,11 +251,44 @@ if [[ -z "${RELEASE_ID}" ]]; then
 fi
 echo "目标 Release ID: ${RELEASE_ID}"
 
-# 8. 上传两个 APK 与 update.json
+# 8. 上传两个 APK 与 update.json（若同 Release 下已存在同名附件则先清理，支持幂等重跑）
+delete_existing_asset_if_present() {
+  local target_name="$1"
+  if ! has_python3; then
+    return 0
+  fi
+  local list_file
+  list_file="$(mktemp)"
+  local list_code
+  list_code="$(curl -sS -o "${list_file}" -w "%{http_code}" \
+    -H "Authorization: token ${RELEASE_TOKEN}" \
+    "${API_BASE}/releases/${RELEASE_ID}/attach_files" || true)"
+  if [[ "${list_code}" == "200" ]]; then
+    local matched_ids
+    matched_ids="$(python3 -c '
+import json, sys
+name = sys.argv[1]
+items = json.load(sys.stdin)
+if isinstance(items, list):
+    for it in items:
+        if isinstance(it, dict) and it.get("name") == name and it.get("id") is not None:
+            print(it["id"])
+' "${target_name}" < "${list_file}" 2>/dev/null || true)"
+    for aid in ${matched_ids}; do
+      echo "删除已有同名附件 ${target_name} (attach_file_id=${aid})..."
+      curl -sS -X DELETE \
+        -H "Authorization: token ${RELEASE_TOKEN}" \
+        "${API_BASE}/releases/${RELEASE_ID}/attach_files/${aid}" >/dev/null || true
+    done
+  fi
+  rm -f "${list_file}"
+}
+
 upload_asset() {
   local file_path="$1"
   local file_name
   file_name="$(basename "${file_path}")"
+  delete_existing_asset_if_present "${file_name}"
   echo "上传附件 ${file_name}..."
   local resp_file
   resp_file="$(mktemp)"

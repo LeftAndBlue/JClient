@@ -1,17 +1,23 @@
 package com.jmgo.jellylite.ui.common
 
+import android.graphics.Outline
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
+import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.ItemPosterBinding
 import java.util.Locale
 
 /**
- * 媒体库海报墙与首页媒体行复用适配器（DESIGN §1.2 & §2）。
- * 支持短按进入详情/播放与长按快捷收藏/已看操作（DESIGN §5）。
+ * Plex 风格媒体库海报墙与首页媒体行复用适配器（DESIGN §1.2 & §2）。
+ * 支持短按进入详情/播放与长按快捷收藏/已看操作（DESIGN §5），通过 DiffUtil + payload 增量刷新避免 TV 焦点丢失。
  */
 class PosterAdapter(
     private val onLongClick: ((PosterItemUi) -> Unit)? = null,
@@ -21,8 +27,36 @@ class PosterAdapter(
     private var items: List<PosterItemUi> = emptyList()
 
     fun submitList(newItems: List<PosterItemUi>) {
+        if (items === newItems) return
+        val oldItems = items
+        if (oldItems.isEmpty() && newItems.isEmpty()) return
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldItems.size
+            override fun getNewListSize(): Int = newItems.size
+
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                oldItems[oldItemPosition].id == newItems[newItemPosition].id
+
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                oldItems[oldItemPosition] == newItems[newItemPosition]
+
+            override fun getChangePayload(oldItemPosition: Int, newItemPosition: Int): Any? {
+                val old = oldItems[oldItemPosition]
+                val cur = newItems[newItemPosition]
+                return if (old.title == cur.title &&
+                    old.year == cur.year &&
+                    old.rating == cur.rating &&
+                    old.imageUrl == cur.imageUrl &&
+                    old.resolutionBadge == cur.resolutionBadge
+                ) {
+                    PAYLOAD_STATUS_ONLY
+                } else {
+                    null
+                }
+            }
+        })
         items = newItems
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -38,6 +72,14 @@ class PosterAdapter(
         holder.bind(items[position])
     }
 
+    override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.contains(PAYLOAD_STATUS_ONLY)) {
+            holder.bindStatusAndActions(items[position])
+        } else {
+            holder.bind(items[position])
+        }
+    }
+
     override fun getItemCount(): Int = items.size
 
     class Holder(
@@ -46,22 +88,29 @@ class PosterAdapter(
         private val onClick: (PosterItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            val radiusPx = binding.root.resources.getDimension(R.dimen.card_corner_radius)
+            binding.posterContainer.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            binding.posterContainer.clipToOutline = true
+        }
+
         fun bind(item: PosterItemUi) {
             binding.tvTitle.text = item.title
-            if (item.year != null) {
-                binding.tvYear.visibility = View.VISIBLE
-                binding.tvYear.text = item.year.toString()
-            } else {
-                binding.tvYear.visibility = View.GONE
+
+            val subtitleParts = buildList {
+                if (item.year != null) add(item.year.toString())
+                if (item.rating != null) add(String.format(Locale.US, "★ %.1f", item.rating))
             }
-            if (item.rating != null) {
-                binding.tvRating.visibility = View.VISIBLE
-                binding.tvRating.text = String.format(Locale.US, "%.1f", item.rating)
+            if (subtitleParts.isEmpty()) {
+                binding.tvSubtitle.visibility = View.GONE
             } else {
-                binding.tvRating.visibility = View.GONE
+                binding.tvSubtitle.visibility = View.VISIBLE
+                binding.tvSubtitle.text = subtitleParts.joinToString(" · ")
             }
-            binding.tvFavorite.visibility = if (item.isFavorite) View.VISIBLE else View.GONE
-            binding.tvPlayed.visibility = if (item.played) View.VISIBLE else View.GONE
 
             val url = item.imageUrl
             if (url.isNullOrBlank()) {
@@ -71,6 +120,26 @@ class PosterAdapter(
                     crossfade(false)
                 }
             }
+            binding.tvResolution.bindResolutionBadge(item.resolutionBadge)
+            bindStatusAndActions(item)
+        }
+
+        fun bindStatusAndActions(item: PosterItemUi) {
+            binding.ivUnwatchedCorner.visibility =
+                if (item.showUnwatchedBadge && !item.played) View.VISIBLE else View.GONE
+            binding.tvFavorite.visibility = if (item.isFavorite) View.VISIBLE else View.GONE
+
+            val pct = item.progressPercent
+            if (pct != null && pct > 0.5 && !item.played) {
+                binding.layoutProgress.visibility = View.VISIBLE
+                val totalWidth = binding.posterContainer.layoutParams.width
+                val fillLp = binding.viewProgressFill.layoutParams
+                fillLp.width = (totalWidth * pct.coerceIn(0.0, 100.0) / 100.0).toInt().coerceAtLeast(1)
+                binding.viewProgressFill.layoutParams = fillLp
+            } else {
+                binding.layoutProgress.visibility = View.GONE
+            }
+
             binding.root.setOnClickListener { onClick(item) }
             if (onLongClick != null) {
                 binding.root.setOnLongClickListener {
@@ -82,4 +151,23 @@ class PosterAdapter(
             }
         }
     }
+
+    companion object {
+        private const val PAYLOAD_STATUS_ONLY = "status_only"
+    }
+}
+
+internal fun TextView.bindResolutionBadge(badge: String?) {
+    if (badge.isNullOrBlank()) {
+        visibility = View.GONE
+        return
+    }
+    visibility = View.VISIBLE
+    text = badge
+    val colorRes = if (badge == "4K" || badge == "8K") {
+        R.color.accent_primary
+    } else {
+        R.color.text_primary
+    }
+    setTextColor(ContextCompat.getColor(context, colorRes))
 }

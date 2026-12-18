@@ -1,9 +1,11 @@
 package com.jmgo.jellylite.ui.update
 
+import android.content.DialogInterface
 import android.view.LayoutInflater
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.update.ApkDownloader
@@ -12,13 +14,17 @@ import com.jmgo.jellylite.core.update.UpdateCheckResult
 import com.jmgo.jellylite.core.update.UpdateChecker
 import com.jmgo.jellylite.core.update.UpdatePreferences
 import com.jmgo.jellylite.databinding.DialogUpdateProgressBinding
+import com.jmgo.jellylite.ui.livetv.LiveTvFragment
+import com.jmgo.jellylite.ui.player.PlayerFragment
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * 内置更新 UI 控制器（DESIGN §7）。
- * 负责静默/手动检查、版本说明弹窗、下载进度弹窗与未知来源安装引导。
+ * 负责静默/手动检查、版本说明弹窗、可取消下载进度弹窗与未知来源授权返回自动续装。
  */
 class UpdateUiController(
     private val activity: AppCompatActivity,
@@ -30,16 +36,24 @@ class UpdateUiController(
 
     private var isChecking = false
     private var isDownloading = false
+    private var downloadJob: Job? = null
+    private var pendingInstallFile: File? = null
 
     fun checkSilently() {
         if (isChecking || isDownloading) return
         activity.lifecycleScope.launch {
             delay(3000L)
+            if (isChecking || isDownloading) return@launch
             if (activity.isFinishing || activity.isDestroyed) return@launch
             isChecking = true
             try {
                 val result = checker.check(manual = false)
+                val current = activity.supportFragmentManager.findFragmentById(R.id.nav_host)
+                val inFullscreenPlayback = current is PlayerFragment || current is LiveTvFragment
+                val isResumed = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 if (result is UpdateCheckResult.Available &&
+                    isResumed &&
+                    !inFullscreenPlayback &&
                     !activity.isFinishing && !activity.isDestroyed
                 ) {
                     showAvailableDialog(result)
@@ -47,6 +61,21 @@ class UpdateUiController(
             } finally {
                 isChecking = false
             }
+        }
+    }
+
+    /**
+     * 用户从系统「允许安装未知应用」设置页授权返回后，自动调起刚下载好的安装包，无需重复下载。
+     */
+    fun onActivityResumed() {
+        val file = pendingInstallFile ?: return
+        if (!file.isFile) {
+            pendingInstallFile = null
+            return
+        }
+        if (installer.canInstall()) {
+            pendingInstallFile = null
+            installer.install(activity, file)
         }
     }
 
@@ -107,11 +136,18 @@ class UpdateUiController(
         val progressDialog = AlertDialog.Builder(activity)
             .setTitle(R.string.update_downloading_title)
             .setView(progressBinding.root)
-            .setCancelable(false)
+            .setCancelable(true)
+            .setNegativeButton(R.string.update_action_cancel) { _, _ ->
+                downloadJob?.cancel()
+            }
+            .setOnCancelListener {
+                downloadJob?.cancel()
+            }
             .create()
         progressDialog.show()
+        progressDialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.requestFocus()
 
-        activity.lifecycleScope.launch {
+        downloadJob = activity.lifecycleScope.launch {
             var lastPercent = -1
             try {
                 val apkFile = downloader.download(result.apkUrl, result.apk) { downloaded, total ->
@@ -123,7 +159,7 @@ class UpdateUiController(
                     if (percent != lastPercent) {
                         lastPercent = percent
                         activity.runOnUiThread {
-                            if (!activity.isFinishing && !activity.isDestroyed) {
+                            if (!activity.isFinishing && !activity.isDestroyed && progressDialog.isShowing) {
                                 progressBinding.progressBar.progress = percent
                                 progressBinding.tvProgress.text =
                                     activity.getString(R.string.update_progress_fmt, percent)
@@ -131,8 +167,9 @@ class UpdateUiController(
                         }
                     }
                 }
-                progressDialog.dismiss()
+                if (progressDialog.isShowing) progressDialog.dismiss()
                 if (!installer.canInstall()) {
+                    pendingInstallFile = apkFile
                     Toast.makeText(
                         activity,
                         R.string.update_need_unknown_sources_hint,
@@ -140,13 +177,14 @@ class UpdateUiController(
                     ).show()
                     installer.openUnknownSourcesSettings(activity)
                 } else {
+                    pendingInstallFile = null
                     installer.install(activity, apkFile)
                 }
             } catch (ce: CancellationException) {
-                progressDialog.dismiss()
+                if (progressDialog.isShowing) progressDialog.dismiss()
                 throw ce
             } catch (t: Throwable) {
-                progressDialog.dismiss()
+                if (progressDialog.isShowing) progressDialog.dismiss()
                 val msg = t.message ?: t::class.java.simpleName
                 Toast.makeText(
                     activity,
@@ -155,6 +193,7 @@ class UpdateUiController(
                 ).show()
             } finally {
                 isDownloading = false
+                downloadJob = null
             }
         }
     }

@@ -28,10 +28,6 @@ class DeviceMediaCapabilities(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    private val passthroughFormats: Set<DolbyAudioFormat> by lazy {
-        detectDolbyAudioPassthrough()
-    }
-
     fun hasDolbyVisionDecoder(profile: Int? = null): Boolean {
         if (dvDecoders.isEmpty()) return false
         if (profile == null) return true
@@ -64,7 +60,8 @@ class DeviceMediaCapabilities(private val context: Context) {
         return display?.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
     }
 
-    fun dolbyAudioPassthrough(): Set<DolbyAudioFormat> = passthroughFormats
+    // 实时探测杜比音频直通能力，以支持投影仪运行期间后开启回音壁/功放的 HDMI ARC/eARC 热插拔场景
+    fun dolbyAudioPassthrough(): Set<DolbyAudioFormat> = detectDolbyAudioPassthrough()
 
     private fun detectDolbyAudioPassthrough(): Set<DolbyAudioFormat> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptySet()
@@ -75,29 +72,54 @@ class DeviceMediaCapabilities(private val context: Context) {
             .build()
 
         val result = linkedSetOf<DolbyAudioFormat>()
-        if (isDirectSupported(AudioFormat.ENCODING_AC3, AudioFormat.CHANNEL_OUT_STEREO, attrs)) {
+        if (isDirectSupportedAnyMask(
+                AudioFormat.ENCODING_AC3,
+                intArrayOf(AudioFormat.CHANNEL_OUT_5POINT1, AudioFormat.CHANNEL_OUT_STEREO),
+                attrs
+            )
+        ) {
             result += DolbyAudioFormat.AC3
         }
-        if (isDirectSupported(AudioFormat.ENCODING_E_AC3, AudioFormat.CHANNEL_OUT_STEREO, attrs)) {
+        if (isDirectSupportedAnyMask(
+                AudioFormat.ENCODING_E_AC3,
+                intArrayOf(AudioFormat.CHANNEL_OUT_5POINT1, AudioFormat.CHANNEL_OUT_STEREO),
+                attrs
+            )
+        ) {
             result += DolbyAudioFormat.EAC3
         }
-        if (isDirectSupported(AudioFormat.ENCODING_E_AC3_JOC, AudioFormat.CHANNEL_OUT_STEREO, attrs)) {
+        if (isDirectSupportedAnyMask(
+                AudioFormat.ENCODING_E_AC3_JOC,
+                intArrayOf(
+                    AudioFormat.CHANNEL_OUT_7POINT1_SURROUND,
+                    AudioFormat.CHANNEL_OUT_5POINT1,
+                    AudioFormat.CHANNEL_OUT_STEREO
+                ),
+                attrs
+            )
+        ) {
             result += DolbyAudioFormat.EAC3_JOC
         }
-        val trueHdSupported = isDirectSupported(
-            AudioFormat.ENCODING_DOLBY_TRUEHD,
-            AudioFormat.CHANNEL_OUT_7POINT1_SURROUND,
-            attrs
-        ) || isDirectSupported(
-            AudioFormat.ENCODING_DOLBY_TRUEHD,
-            AudioFormat.CHANNEL_OUT_STEREO,
-            attrs
-        )
-        if (trueHdSupported) {
+        if (isDirectSupportedAnyMask(
+                AudioFormat.ENCODING_DOLBY_TRUEHD,
+                intArrayOf(
+                    AudioFormat.CHANNEL_OUT_7POINT1_SURROUND,
+                    AudioFormat.CHANNEL_OUT_5POINT1,
+                    AudioFormat.CHANNEL_OUT_STEREO
+                ),
+                attrs
+            )
+        ) {
             result += DolbyAudioFormat.TRUEHD
         }
         return result
     }
+
+    private fun isDirectSupportedAnyMask(
+        encoding: Int,
+        channelMasks: IntArray,
+        attrs: AudioAttributes
+    ): Boolean = channelMasks.any { mask -> isDirectSupported(encoding, mask, attrs) }
 
     @Suppress("DEPRECATION")
     private fun isDirectSupported(encoding: Int, channelMask: Int, attrs: AudioAttributes): Boolean {

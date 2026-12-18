@@ -15,13 +15,18 @@ import com.jmgo.jellylite.player.engine.PlaybackMode
 import com.jmgo.jellylite.player.mpv.MpvEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 直播电视会话管理（DESIGN §1.2, §2, §3.2-F, §4.2）。
@@ -43,6 +48,9 @@ class LiveTvSession(
 
     var activeLiveStreamId: String? = null
         private set
+
+    private val streamLock = Any()
+    private val openGeneration = AtomicLong(0L)
 
     private var currentSurface: Surface? = null
     private var surfaceWidth: Int = 0
@@ -92,19 +100,16 @@ class LiveTvSession(
     }
 
     suspend fun openChannel(channel: BaseItemDto) {
+        val generation = openGeneration.incrementAndGet()
         // 先立即切频道与节目展示状态，再异步释放旧流并起新流（DESIGN §5）
         currentChannel = channel
         _currentChannelState.value = channel
         _isLoading.value = true
 
-        val oldStreamId = activeLiveStreamId
-        activeLiveStreamId = null
-        if (!oldStreamId.isNullOrBlank()) {
-            scope.launch {
-                runCatching { apiClient.closeLiveStream(oldStreamId) }
-                    .onFailure { Log.w(TAG, "关闭旧直播流失败: ${it.message}") }
-            }
+        val oldStreamId = synchronized(streamLock) {
+            activeLiveStreamId.also { activeLiveStreamId = null }
         }
+        closeStreamAsync(oldStreamId)
 
         try {
             val session = authStore.currentSession() ?: authStore.load()
@@ -112,18 +117,56 @@ class LiveTvSession(
 
             coordinator.prepareForLiveTv()
 
-            val info = apiClient.getLivePlaybackInfo(
-                channelId = channel.id,
-                request = PlaybackInfoRequest(
-                    userId = session.userId,
-                    autoOpenLiveStream = true
+            // 使用 NonCancellable 包裹打开直播流并登记/回收 LiveStreamId，防止快速切台取消协程导致服务端 Tuner 泄漏
+            val source = withContext(NonCancellable) {
+                val info = apiClient.getLivePlaybackInfo(
+                    channelId = channel.id,
+                    request = PlaybackInfoRequest(
+                        userId = session.userId,
+                        autoOpenLiveStream = true
+                    )
                 )
-            )
-            val source = info.mediaSources?.firstOrNull()
-                ?: throw IllegalStateException("频道未返回可用的直播流")
+                val first = info.mediaSources?.firstOrNull()
+                    ?: throw IllegalStateException("频道未返回可用的直播流")
+                val openedId = first.liveStreamId
+                val superseded = openGeneration.get() != generation
+                if (superseded) {
+                    closeStreamAsync(openedId)
+                    null
+                } else {
+                    synchronized(streamLock) {
+                        activeLiveStreamId = openedId
+                    }
+                    first
+                }
+            }
 
-            activeLiveStreamId = source.liveStreamId
+            if (source == null || !currentCoroutineContext().isActive || openGeneration.get() != generation) {
+                // 若在挂起恢复瞬间被取消且尚未被新请求覆盖，确保释放刚登记的 LiveStreamId
+                val orphanId = synchronized(streamLock) {
+                    if (openGeneration.get() == generation) {
+                        activeLiveStreamId.also { activeLiveStreamId = null }
+                    } else {
+                        null
+                    }
+                }
+                closeStreamAsync(orphanId)
+                if (openGeneration.get() == generation) {
+                    _isLoading.value = false
+                }
+                currentCoroutineContext().let { ctx ->
+                    if (!ctx.isActive) throw CancellationException("切台已取消")
+                }
+                return
+            }
+
             val streamUrl = resolveStreamUrl(session.serverUrl, channel.id, source)
+            // 仅当直播流指向同源 Jellyfin 服务时才携带 X-Emby-Token，禁止向第三方直连 IPTV 源泄露 Token
+            val headers = if (JellyfinUrls.isSameOrigin(streamUrl, session.serverUrl)) {
+                mapOf("X-Emby-Token" to session.accessToken)
+            } else {
+                emptyMap()
+            }
 
             mpvEngine.ensureInitialized(context)
             mpvEngine.setMode(PlaybackMode.LIVE_TV)
@@ -137,15 +180,21 @@ class LiveTvSession(
             mpvEngine.loadFile(
                 url = streamUrl,
                 startSec = null,
-                headers = mapOf("X-Emby-Token" to session.accessToken)
+                headers = headers
             )
-            _isLoading.value = false
+            if (openGeneration.get() == generation) {
+                _isLoading.value = false
+            }
         } catch (ce: CancellationException) {
-            _isLoading.value = false
+            if (openGeneration.get() == generation) {
+                _isLoading.value = false
+            }
             throw ce
         } catch (t: Throwable) {
-            _isLoading.value = false
-            _errorEvents.tryEmit(t.message ?: "频道起播失败")
+            if (openGeneration.get() == generation) {
+                _isLoading.value = false
+                _errorEvents.tryEmit(t.message ?: "频道起播失败")
+            }
         }
     }
 
@@ -165,8 +214,10 @@ class LiveTvSession(
     }
 
     private fun closeCurrentInternal() {
-        val oldStreamId = activeLiveStreamId
-        activeLiveStreamId = null
+        openGeneration.incrementAndGet()
+        val oldStreamId = synchronized(streamLock) {
+            activeLiveStreamId.also { activeLiveStreamId = null }
+        }
         currentChannel = null
         _currentChannelState.value = null
         _isLoading.value = false
@@ -178,11 +229,14 @@ class LiveTvSession(
             mpvEngine.detachSurface()
             surfaceAttached = false
         }
-        if (!oldStreamId.isNullOrBlank()) {
-            scope.launch {
-                runCatching { apiClient.closeLiveStream(oldStreamId) }
-                    .onFailure { Log.w(TAG, "关闭直播流失败: ${it.message}") }
-            }
+        closeStreamAsync(oldStreamId)
+    }
+
+    private fun closeStreamAsync(liveStreamId: String?) {
+        if (liveStreamId.isNullOrBlank()) return
+        scope.launch {
+            runCatching { apiClient.closeLiveStream(liveStreamId) }
+                .onFailure { Log.w(TAG, "关闭直播流失败: ${it.message}") }
         }
     }
 

@@ -47,7 +47,6 @@ class AppContainer(context: Context) {
 
     val updateChecker: UpdateChecker by lazy {
         UpdateChecker(
-            context = appContext,
             prefs = updatePreferences,
             json = json
         )
@@ -137,6 +136,7 @@ class AppContainer(context: Context) {
             reporter = playbackReporter,
             coordinator = playbackCoordinator,
             audioOutputPolicy = audioOutputPolicy,
+            swrCache = swrCache,
             scope = appScope
         )
     }

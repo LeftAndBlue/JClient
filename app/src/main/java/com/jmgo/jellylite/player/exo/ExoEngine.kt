@@ -14,6 +14,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -24,6 +25,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.SubtitleView
+import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.EngineState
@@ -55,6 +57,7 @@ class ExoEngine(
     private var passthroughEnabled: Boolean = true
     private var pendingFileLoaded: Boolean = false
     private var latestTrackGroups: List<Tracks.Group> = emptyList()
+    private var externalSubTitles: Set<String> = emptySet()
 
     private val dataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -122,12 +125,16 @@ class ExoEngine(
                     val format = group.getTrackFormat(trackIdx)
                     val id = groupIdx * TRACK_GROUP_STRIDE + trackIdx
                     val typeLabel = if (trackType == C.TRACK_TYPE_AUDIO) "audio" else "sub"
+                    val isExternalSub = trackType == C.TRACK_TYPE_TEXT &&
+                        format.label != null &&
+                        format.label in externalSubTitles
                     val track = EngineTrack(
                         id = id,
                         type = typeLabel,
                         title = format.label,
                         lang = format.language,
-                        external = false
+                        external = isExternalSub,
+                        selected = group.isTrackSelected(trackIdx)
                     )
                     if (trackType == C.TRACK_TYPE_AUDIO) audios += track else subs += track
                 }
@@ -137,6 +144,15 @@ class ExoEngine(
 
         override fun onCues(cueGroup: CueGroup) {
             subtitleView?.setCues(cueGroup.cues)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            val ratio = if (videoSize.width > 0 && videoSize.height > 0) {
+                (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+            } else {
+                0f
+            }
+            _state.update { it.copy(videoAspectRatio = ratio) }
         }
     }
 
@@ -178,7 +194,6 @@ class ExoEngine(
         exo.addListener(playerListener)
         currentSurface?.let { exo.setVideoSurface(it) }
         player = exo
-        startPolling()
     }
 
     override fun attachSurface(surface: Surface) {
@@ -197,37 +212,62 @@ class ExoEngine(
 
     override fun load(request: PlaybackRequest) {
         val exo = player ?: return
+        // setDefaultRequestProperties 内部调用 clearAndSet，传入 emptyMap() 会自动清空旧请求头
         dataSourceFactory.setDefaultRequestProperties(request.headers)
 
-        val subConfigs = request.externalSubtitles.mapNotNull { sub ->
+        // 重置上一部影片残留的倍速与轨道选择覆盖/字幕关闭状态
+        exo.playbackParameters = PlaybackParameters.DEFAULT
+        _state.update { it.copy(speed = 1.0) }
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .clearOverrides()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+
+        val extLabels = mutableSetOf<String>()
+        val subConfigs = request.externalSubtitles.mapIndexedNotNull { idx, sub ->
             val mimeType = when (sub.codec?.lowercase()) {
                 "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
                 "ass", "ssa" -> MimeTypes.TEXT_SSA
                 "vtt", "webvtt" -> MimeTypes.TEXT_VTT
                 else -> null
-            } ?: return@mapNotNull null
+            } ?: return@mapIndexedNotNull null
 
+            val label = sub.title?.takeIf { it.isNotBlank() } ?: "外挂字幕 #${idx + 1}"
+            extLabels += label
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                 .setMimeType(mimeType)
                 .setLanguage(sub.lang)
-                .setLabel(sub.title)
+                .setLabel(label)
                 .build()
         }
+        externalSubTitles = extLabels
 
         val mediaItem = MediaItem.Builder()
             .setUri(request.url)
             .setSubtitleConfigurations(subConfigs)
             .build()
 
+        val startSec = (request.startSec ?: 0.0).coerceAtLeast(0.0)
         pendingFileLoaded = true
-        _state.update { it.copy(mode = request.mode) }
+        _state.update {
+            it.copy(
+                mode = request.mode,
+                positionSec = startSec,
+                durationSec = 0.0,
+                paused = false,
+                idle = false,
+                audioTracks = emptyList(),
+                subtitleTracks = emptyList()
+            )
+        }
         exo.setMediaItem(mediaItem)
         exo.prepare()
-        val startMs = ((request.startSec ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+        val startMs = (startSec * 1000.0).toLong().coerceAtLeast(0L)
         if (startMs > 0L) {
             exo.seekTo(startMs)
         }
         exo.playWhenReady = true
+        startPolling()
     }
 
     override fun togglePause() {
@@ -287,11 +327,25 @@ class ExoEngine(
     }
 
     override fun setSpeed(speed: Double) {
-        player?.playbackParameters = PlaybackParameters(speed.toFloat().coerceIn(0.25f, 4.0f))
+        val clamped = speed.coerceIn(0.25, 4.0)
+        player?.playbackParameters = PlaybackParameters(clamped.toFloat())
+        _state.update { it.copy(speed = clamped) }
+    }
+
+    override fun setAspectRatioMode(mode: AspectRatioMode) {
+        val scalingMode = if (mode == AspectRatioMode.FILL) {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        } else {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+        }
+        player?.videoScalingMode = scalingMode
+        _state.update { it.copy(aspectRatioMode = mode) }
     }
 
     override fun stop() {
+        mainHandler.removeCallbacks(progressPoller)
         pendingFileLoaded = false
+        externalSubTitles = emptySet()
         player?.stop()
         subtitleView?.setCues(emptyList())
         _state.update { it.copy(idle = true) }
@@ -301,6 +355,7 @@ class ExoEngine(
         mainHandler.removeCallbacksAndMessages(null)
         pendingFileLoaded = false
         latestTrackGroups = emptyList()
+        externalSubTitles = emptySet()
         subtitleView?.setCues(emptyList())
         val exo = player ?: return
         player = null
@@ -315,6 +370,6 @@ class ExoEngine(
 
     companion object {
         private const val POLL_INTERVAL_MS = 500L
-        private const val TRACK_GROUP_STRIDE = 100
+        private const val TRACK_GROUP_STRIDE = 10_000
     }
 }

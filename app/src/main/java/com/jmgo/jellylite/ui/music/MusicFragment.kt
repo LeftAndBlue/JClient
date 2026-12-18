@@ -1,20 +1,25 @@
 package com.jmgo.jellylite.ui.music
 
+import android.content.res.Configuration
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentMusicBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
@@ -32,6 +37,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
     }
 
     private lateinit var albumAdapter: PosterAdapter
+    private lateinit var albumGridManager: GridLayoutManager
     private lateinit var trackAdapter: TrackAdapter
 
     private var libraryId: String = ""
@@ -60,11 +66,39 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
             }
         }
 
-        binding.rvAlbums.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN)
-        binding.rvAlbums.adapter = albumAdapter
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
-        binding.rvTracks.layoutManager = LinearLayoutManager(requireContext())
+        albumGridManager = GridLayoutManager(requireContext(), DeviceFormFactor.posterGridSpan(requireContext()))
+        binding.rvAlbums.layoutManager = albumGridManager
+        binding.rvAlbums.adapter = albumAdapter
+        binding.rvAlbums.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val lastVisible = albumGridManager.findLastVisibleItemPosition()
+                val total = albumAdapter.itemCount
+                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
+                    viewModel.loadNextPage()
+                }
+            }
+        })
+
+        val trackLayoutManager = LinearLayoutManager(requireContext())
+        binding.rvTracks.layoutManager = trackLayoutManager
         binding.rvTracks.adapter = trackAdapter
+        binding.rvTracks.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val lastVisible = trackLayoutManager.findLastVisibleItemPosition()
+                val total = trackAdapter.itemCount
+                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
+                    viewModel.loadNextPage()
+                }
+            }
+        })
+
+        val isSingleAlbumEntry = !initialAlbumId.isNullOrBlank()
+        binding.btnModeAlbums.visibility = if (isSingleAlbumEntry) View.GONE else View.VISIBLE
+        binding.btnModeTracks.visibility = if (isSingleAlbumEntry) View.GONE else View.VISIBLE
 
         binding.btnModeAlbums.setOnClickListener {
             viewModel.loadAlbums(libraryId)
@@ -95,8 +129,15 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
             viewModel.loadAlbumTracks(albumId, baseTitle)
         } else {
             viewModel.loadAlbums(libraryId)
+            if (isTv) {
+                binding.btnModeAlbums.requestFocus()
+            }
         }
-        binding.btnModeAlbums.requestFocus()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        albumGridManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
     }
 
     private fun render(state: MusicUiState) {
@@ -104,13 +145,26 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         val isAlbums = state.mode == MusicBrowseMode.ALBUMS
         val isAlbumTracks = state.mode == MusicBrowseMode.ALBUM_TRACKS
 
-        binding.tvTitle.text = if (isAlbumTracks && state.albumTitle.isNotBlank()) {
+        binding.tvTitle.text = if (isAlbumTracks &&
+            state.albumTitle.isNotBlank() &&
+            state.albumTitle != baseTitle
+        ) {
             "$baseTitle · ${state.albumTitle}"
         } else {
             baseTitle
         }
         binding.btnBackAlbums.visibility =
             if (isAlbumTracks && initialAlbumId.isNullOrBlank()) View.VISIBLE else View.GONE
+
+        val tracksActive = state.mode == MusicBrowseMode.ALL_TRACKS
+        val accent = ContextCompat.getColor(requireContext(), R.color.accent_primary)
+        val secondary = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        binding.btnModeAlbums.isSelected = !tracksActive
+        binding.btnModeTracks.isSelected = tracksActive
+        binding.btnModeAlbums.setTextColor(if (!tracksActive) accent else secondary)
+        binding.btnModeTracks.setTextColor(if (tracksActive) accent else secondary)
+        binding.btnModeAlbums.setTypeface(null, if (!tracksActive) Typeface.BOLD else Typeface.NORMAL)
+        binding.btnModeTracks.setTypeface(null, if (tracksActive) Typeface.BOLD else Typeface.NORMAL)
 
         binding.rvAlbums.visibility = if (isAlbums) View.VISIBLE else View.GONE
         binding.rvTracks.visibility = if (!isAlbums) View.VISIBLE else View.GONE
@@ -140,14 +194,18 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
             }
         }
 
-        if (!state.loading && state.error == null) {
+        if (DeviceFormFactor.isTv(requireContext()) && !state.loading && state.error == null) {
             if (!isAlbums && state.tracks.isNotEmpty() && binding.rvTracks.findFocus() == null) {
                 binding.rvTracks.post {
-                    binding.rvTracks.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                    val b = bindingOrNull ?: return@post
+                    if (!isAdded || view == null) return@post
+                    b.rvTracks.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                 }
             } else if (isAlbums && state.albums.isNotEmpty() && view?.findFocus() == null) {
                 binding.rvAlbums.post {
-                    binding.rvAlbums.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                    val b = bindingOrNull ?: return@post
+                    if (!isAdded || view == null) return@post
+                    b.rvAlbums.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                 }
             }
         }
@@ -169,7 +227,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         private const val ARG_LIBRARY_ID = "arg_library_id"
         private const val ARG_TITLE = "arg_title"
         private const val ARG_ALBUM_ID = "arg_album_id"
-        private const val GRID_SPAN = 5
+        private const val PREFETCH_THRESHOLD = 12
 
         fun newInstance(
             libraryId: String,

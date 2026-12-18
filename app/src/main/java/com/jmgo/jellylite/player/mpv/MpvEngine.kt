@@ -2,6 +2,7 @@ package com.jmgo.jellylite.player.mpv
 
 import android.content.Context
 import android.view.Surface
+import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.EngineState
@@ -30,7 +31,15 @@ import java.util.Locale
 class MpvEngine : PlaybackEngine {
 
     private var mpv: MPVLib? = null
+
+    @Volatile
     private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
+
+    @Volatile
+    private var lastPosEmitAtMs: Long = 0L
+
+    @Volatile
+    private var lastEmittedPosSec: Double = -1.0
 
     override val kind: EngineKind = EngineKind.MPV
 
@@ -79,7 +88,7 @@ class MpvEngine : PlaybackEngine {
     override fun attachSurface(surface: Surface) {
         val instance = mpv ?: return
         instance.attachSurface(surface)
-        instance.setOptionString("force-window", "yes")
+        instance.setPropertyString("force-window", "yes")
         instance.setPropertyString("vo", "gpu")
     }
 
@@ -91,7 +100,7 @@ class MpvEngine : PlaybackEngine {
     override fun detachSurface() {
         val instance = mpv ?: return
         instance.setPropertyString("vo", "null")
-        instance.setOptionString("force-window", "no")
+        instance.setPropertyString("force-window", "no")
         instance.detachSurface()
     }
 
@@ -115,10 +124,12 @@ class MpvEngine : PlaybackEngine {
             }
             PlaybackMode.MUSIC -> {
                 instance.setPropertyString("vid", "no")
+                instance.setPropertyString(MpvOptions.AUDIO_SPDIF, "")
             }
             PlaybackMode.LIVE_TV -> {
                 instance.setPropertyString("vid", "auto")
                 instance.setPropertyString("cache-secs", MpvOptions.LIVE_TV_CACHE_SECS)
+                instance.setPropertyString(MpvOptions.AUDIO_SPDIF, "")
             }
         }
     }
@@ -132,12 +143,36 @@ class MpvEngine : PlaybackEngine {
         startSec: Double? = null,
         headers: Map<String, String> = emptyMap()
     ) {
-        val instance = mpv ?: return
-        if (headers.isNotEmpty()) {
-            // mpv http-header-fields 以逗号分隔多个 header，调用方仅传无逗号的 X-Emby-Token
-            val formatted = headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
-            instance.setPropertyString("http-header-fields", formatted)
+        val safeStart = (startSec ?: 0.0).coerceAtLeast(0.0)
+        lastPosEmitAtMs = 0L
+        lastEmittedPosSec = safeStart
+        _state.update {
+            it.copy(
+                positionSec = safeStart,
+                durationSec = 0.0,
+                paused = false,
+                audioTracks = emptyList(),
+                subtitleTracks = emptyList(),
+                speed = 1.0
+            )
         }
+
+        val instance = mpv ?: return
+        // 重置上一部媒体残留的倍速、暂停与手动轨道覆盖，防止跨场景污染
+        instance.setPropertyDouble("speed", 1.0)
+        instance.setPropertyBoolean("pause", false)
+        instance.setPropertyString("aid", "auto")
+        val targetSid = if (_state.value.mode == PlaybackMode.MUSIC) "no" else "auto"
+        instance.setPropertyString("sid", targetSid)
+
+        // mpv http-header-fields 以逗号分隔多个 header；空 headers 时务必清空，防止旧 Token 泄露至外部流
+        val formatted = if (headers.isNotEmpty()) {
+            headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
+        } else {
+            ""
+        }
+        instance.setPropertyString("http-header-fields", formatted)
+
         if (startSec != null && startSec > 0.0) {
             instance.setPropertyString("start", String.format(Locale.US, "%.3f", startSec))
         } else {
@@ -164,6 +199,9 @@ class MpvEngine : PlaybackEngine {
 
     override fun setAudioTrack(trackId: Int) {
         mpv?.setPropertyInt("aid", trackId)
+        _state.update { st ->
+            st.copy(audioTracks = st.audioTracks.map { it.copy(selected = it.id == trackId) })
+        }
     }
 
     override fun setSubtitleTrack(trackId: Int) {
@@ -173,6 +211,9 @@ class MpvEngine : PlaybackEngine {
         } else {
             instance.setPropertyInt("sid", trackId)
         }
+        _state.update { st ->
+            st.copy(subtitleTracks = st.subtitleTracks.map { it.copy(selected = it.id == trackId) })
+        }
     }
 
     fun addSubtitle(url: String, title: String? = null, lang: String? = null) {
@@ -180,7 +221,31 @@ class MpvEngine : PlaybackEngine {
     }
 
     override fun setSpeed(speed: Double) {
-        mpv?.setPropertyDouble("speed", speed)
+        val clamped = speed.coerceIn(0.25, 4.0)
+        mpv?.setPropertyDouble("speed", clamped)
+        _state.update { it.copy(speed = clamped) }
+    }
+
+    override fun setAspectRatioMode(mode: AspectRatioMode) {
+        val instance = mpv
+        when (mode) {
+            AspectRatioMode.FIT -> {
+                instance?.setPropertyString("video-aspect-override", "-1")
+                instance?.setPropertyDouble("panscan", 0.0)
+                instance?.setPropertyString("keepaspect", "yes")
+            }
+            AspectRatioMode.RATIO_16_9 -> {
+                instance?.setPropertyString("video-aspect-override", "16:9")
+                instance?.setPropertyDouble("panscan", 0.0)
+                instance?.setPropertyString("keepaspect", "yes")
+            }
+            AspectRatioMode.FILL -> {
+                instance?.setPropertyString("video-aspect-override", "-1")
+                instance?.setPropertyDouble("panscan", 1.0)
+                instance?.setPropertyString("keepaspect", "yes")
+            }
+        }
+        _state.update { it.copy(aspectRatioMode = mode) }
     }
 
     override fun stop() {
@@ -224,7 +289,18 @@ class MpvEngine : PlaybackEngine {
 
     private fun handlePropertyDouble(property: String, value: Double) {
         when (property) {
-            "time-pos" -> _state.update { it.copy(positionSec = value.coerceAtLeast(0.0)) }
+            "time-pos" -> {
+                val clamped = value.coerceAtLeast(0.0)
+                val now = System.currentTimeMillis()
+                // libmpv 每帧（24-60fps）都会回调 time-pos，做 200ms 节流大幅减少主线程收集器唤醒
+                if (now - lastPosEmitAtMs >= POS_THROTTLE_MS ||
+                    kotlin.math.abs(clamped - lastEmittedPosSec) >= 0.25
+                ) {
+                    lastPosEmitAtMs = now
+                    lastEmittedPosSec = clamped
+                    _state.update { it.copy(positionSec = clamped) }
+                }
+            }
             "duration" -> _state.update { it.copy(durationSec = value.coerceAtLeast(0.0)) }
         }
     }
@@ -253,12 +329,14 @@ class MpvEngine : PlaybackEngine {
             val title = instance.getPropertyString("track-list/$i/title")
             val lang = instance.getPropertyString("track-list/$i/lang")
             val external = instance.getPropertyBoolean("track-list/$i/external") ?: false
+            val selected = instance.getPropertyBoolean("track-list/$i/selected") ?: false
             val track = EngineTrack(
                 id = id,
                 type = type,
                 title = title,
                 lang = lang,
-                external = external
+                external = external,
+                selected = selected
             )
             when (type) {
                 "audio" -> audios += track
@@ -266,5 +344,9 @@ class MpvEngine : PlaybackEngine {
             }
         }
         _state.update { it.copy(audioTracks = audios, subtitleTracks = subs) }
+    }
+
+    companion object {
+        private const val POS_THROTTLE_MS = 200L
     }
 }

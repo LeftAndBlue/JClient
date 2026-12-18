@@ -2,6 +2,7 @@ package com.jmgo.jellylite.core.network
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 纯 JVM Jellyfin 10.10.x URL 构造器（DESIGN §3.2）。
@@ -10,9 +11,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 object JellyfinUrls {
 
     private const val DETAIL_FIELDS =
-        "Overview,Genres,People,Studios,Taglines,Trickplay,MediaSources,MediaStreams,ChildCount"
+        "Overview,Genres,People,Studios,Taglines,Trickplay,MediaSources,MediaStreams,ChildCount,Chapters"
     private const val EPISODE_FIELDS = "Overview,MediaSources,PrimaryImageAspectRatio"
-    private const val RESUME_NEXTUP_FIELDS = "PrimaryImageAspectRatio"
+    private const val RESUME_NEXTUP_FIELDS = "PrimaryImageAspectRatio,MediaStreams"
 
     fun normalizeServerUrl(raw: String): String {
         val trimmed = raw.trim().trimEnd('/')
@@ -28,6 +29,47 @@ object JellyfinUrls {
             "http://$trimmed"
         }
         return withScheme.toHttpUrl().toString().trimEnd('/')
+    }
+
+    /**
+     * 判断请求目标 URL 是否与给定 Jellyfin 服务器地址同源（scheme + host + port 一致），
+     * 防止向第三方直连 IPTV 流或外部资源泄露 AccessToken。
+     */
+    fun isSameOrigin(targetUrl: String, serverUrl: String): Boolean {
+        if (targetUrl.isBlank() || serverUrl.isBlank()) return false
+        val target = targetUrl.toHttpUrlOrNull() ?: return false
+        val server = runCatching { normalizeServerUrl(serverUrl).toHttpUrl() }.getOrNull()
+            ?: return false
+        return target.scheme.equals(server.scheme, ignoreCase = true) &&
+            target.host.equals(server.host, ignoreCase = true) &&
+            target.port == server.port
+    }
+
+    /**
+     * 安全拼接服务端返回的相对路径（如外挂字幕 DeliveryUrl），自动去重反代子路径（如 /jellyfin）。
+     */
+    fun resolveServerRelativeUrl(serverUrl: String, pathOrUrl: String): String {
+        val trimmed = pathOrUrl.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return trimmed
+        }
+        val baseHttp = normalizeServerUrl(serverUrl).toHttpUrl()
+        val origin = baseHttp.newBuilder()
+            .encodedPath("/")
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+            .trimEnd('/')
+        val basePath = baseHttp.encodedPath.trimEnd('/')
+        val rel = "/" + trimmed.trimStart('/')
+        return if (basePath.isNotEmpty() && (rel == basePath || rel.startsWith("$basePath/"))) {
+            "$origin$rel"
+        } else {
+            "$origin$basePath$rel"
+        }
     }
 
     private fun baseBuilder(serverUrl: String, pathSegments: String): HttpUrl.Builder {
@@ -101,6 +143,9 @@ object JellyfinUrls {
         if (query.years.isNotEmpty()) {
             builder.addQueryParameter("Years", query.years.joinToString(","))
         }
+        if (query.personIds.isNotEmpty()) {
+            builder.addQueryParameter("PersonIds", query.personIds.joinToString(","))
+        }
         query.minCommunityRating?.let {
             builder.addQueryParameter("MinCommunityRating", it.toString())
         }
@@ -159,9 +204,25 @@ object JellyfinUrls {
             .addQueryParameter("Recursive", "true")
             .addQueryParameter("IncludeItemTypes", "Movie,Series,Audio,MusicAlbum")
             .addQueryParameter("Limit", limit.toString())
-            .addQueryParameter("Fields", "BasicSyncInfo,PrimaryImageAspectRatio")
+            .addQueryParameter("Fields", "BasicSyncInfo,PrimaryImageAspectRatio,Genres,MediaStreams")
             .build()
             .toString()
+
+    fun similarItems(
+        serverUrl: String,
+        itemId: String,
+        userId: String,
+        limit: Int = 12
+    ): String =
+        baseBuilder(serverUrl, "Items/$itemId/Similar")
+            .addQueryParameter("UserId", userId)
+            .addQueryParameter("Limit", limit.toString())
+            .addQueryParameter("Fields", "PrimaryImageAspectRatio")
+            .build()
+            .toString()
+
+    fun mediaSegments(serverUrl: String, itemId: String): String =
+        baseBuilder(serverUrl, "MediaSegments/$itemId").build().toString()
 
     // ---- C. 收藏与已看状态 (DESIGN §3.2-C) ----
 

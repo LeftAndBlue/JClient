@@ -3,6 +3,7 @@ package com.jmgo.jellylite.player.music
 import android.content.Context
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.network.JellyfinApiClient
+import com.jmgo.jellylite.core.network.JellyfinUrls
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.engine.EngineEvent
@@ -125,11 +126,16 @@ class MusicPlayer(
         val track = queue.current() ?: return
         val session = authStore.currentSession() ?: authStore.load() ?: return
         val url = apiClient.audioStreamUrl(session.serverUrl, track.id)
+        val headers = if (JellyfinUrls.isSameOrigin(url, session.serverUrl)) {
+            mapOf("X-Emby-Token" to session.accessToken)
+        } else {
+            emptyMap()
+        }
         _nowPlaying.value = track
         mpvEngine.loadFile(
             url = url,
             startSec = null,
-            headers = mapOf("X-Emby-Token" to session.accessToken)
+            headers = headers
         )
     }
 }

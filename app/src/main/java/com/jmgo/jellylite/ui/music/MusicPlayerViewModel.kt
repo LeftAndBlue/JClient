@@ -85,12 +85,24 @@ class MusicPlayerViewModel(
 
         val session = authStore.currentSession()
         val cover = session?.let { s ->
-            ImageUrlBuilder.primary(
-                serverUrl = s.serverUrl,
-                itemId = track.id,
-                tag = track.imageTags?.get("Primary"),
-                fillWidth = 480
-            )
+            val trackTag = track.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+            val albumId = track.albumId?.takeIf { it.isNotBlank() }
+            val albumTag = track.albumPrimaryImageTag?.takeIf { it.isNotBlank() }
+            when {
+                trackTag != null -> ImageUrlBuilder.primary(
+                    serverUrl = s.serverUrl,
+                    itemId = track.id,
+                    tag = trackTag,
+                    fillWidth = 480
+                )
+                albumId != null && albumTag != null -> ImageUrlBuilder.primary(
+                    serverUrl = s.serverUrl,
+                    itemId = albumId,
+                    tag = albumTag,
+                    fillWidth = 480
+                )
+                else -> null
+            }
         }
         val engine = musicPlayer.engineState.value
         _uiState.value = _uiState.value.copy(
@@ -163,8 +175,37 @@ class MusicPlayerViewModel(
 
         /**
          * 返回小于等于当前播放 ticks 的最后一条时间戳歌词索引；无时间戳或未到首句返回 -1。
+         * 当所有歌词均带单调递增时间戳时采用二分查找 O(log N)，含无时间戳插行时自动走兼容扫描。
          */
         fun findActiveLyricIndex(lines: List<LyricLine>, positionTicks: Long): Int {
+            if (lines.isEmpty()) return -1
+            var allSortedTimed = true
+            var prevStart = Long.MIN_VALUE
+            for (i in lines.indices) {
+                val s = lines[i].start
+                if (s == null || s < prevStart) {
+                    allSortedTimed = false
+                    break
+                }
+                prevStart = s
+            }
+            if (allSortedTimed) {
+                var lo = 0
+                var hi = lines.lastIndex
+                var ans = -1
+                while (lo <= hi) {
+                    val mid = (lo + hi) ushr 1
+                    val start = lines[mid].start ?: 0L
+                    if (start <= positionTicks) {
+                        ans = mid
+                        lo = mid + 1
+                    } else {
+                        hi = mid - 1
+                    }
+                }
+                return ans
+            }
+
             var active = -1
             for (i in lines.indices) {
                 val start = lines[i].start ?: continue

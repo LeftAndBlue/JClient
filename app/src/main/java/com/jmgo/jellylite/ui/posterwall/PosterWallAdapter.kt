@@ -1,0 +1,128 @@
+package com.jmgo.jellylite.ui.posterwall
+
+import android.graphics.Outline
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import coil3.load
+import coil3.request.crossfade
+import com.jmgo.jellylite.databinding.ItemPosterWallBinding
+import com.jmgo.jellylite.ui.common.bindResolutionBadge
+import java.util.Locale
+
+/**
+ * 全宽自适应海报墙适配器：按列宽等比撑满 2:3 海报卡片，支持点击进入与长按快捷操作。
+ */
+class PosterWallAdapter(
+    private val onLongClick: (PosterWallItemUi) -> Unit,
+    private val onClick: (PosterWallItemUi) -> Unit
+) : ListAdapter<PosterWallItemUi, PosterWallAdapter.Holder>(DIFF_CALLBACK) {
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemPosterWallBinding.inflate(
+            LayoutInflater.from(parent.context),
+            parent,
+            false
+        )
+        return Holder(binding, onLongClick, onClick)
+    }
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        holder.bind(getItem(position))
+    }
+
+    class Holder(
+        private val binding: ItemPosterWallBinding,
+        private val onLongClick: (PosterWallItemUi) -> Unit,
+        private val onClick: (PosterWallItemUi) -> Unit
+    ) : RecyclerView.ViewHolder(binding.root) {
+
+        private var boundId: String? = null
+
+        init {
+            val radiusPx = 8f * binding.root.resources.displayMetrics.density
+            binding.posterContainer.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            binding.posterContainer.clipToOutline = true
+        }
+
+        fun bind(entry: PosterWallItemUi) {
+            val item = entry.poster
+            boundId = item.id
+
+            binding.tvTitle.text = item.title
+            val subtitleParts = buildList {
+                if (item.year != null) add(item.year.toString())
+                if (item.rating != null) add(String.format(Locale.US, "★ %.1f", item.rating))
+            }
+            if (subtitleParts.isEmpty()) {
+                binding.tvSubtitle.visibility = View.GONE
+            } else {
+                binding.tvSubtitle.visibility = View.VISIBLE
+                binding.tvSubtitle.text = subtitleParts.joinToString(" · ")
+            }
+
+            val url = item.imageUrl
+            if (url.isNullOrBlank()) {
+                binding.ivPoster.setImageDrawable(null)
+            } else {
+                binding.ivPoster.load(url) {
+                    crossfade(false)
+                }
+            }
+
+            binding.tvResolution.bindResolutionBadge(item.resolutionBadge)
+            binding.ivUnwatchedCorner.visibility =
+                if (item.showUnwatchedBadge && !item.played) View.VISIBLE else View.GONE
+            binding.tvFavorite.visibility = if (item.isFavorite) View.VISIBLE else View.GONE
+
+            val pct = item.progressPercent
+            if (pct != null && pct > 0.5 && !item.played) {
+                binding.layoutProgress.visibility = View.VISIBLE
+                applyProgressWidth(item.id, pct)
+            } else {
+                binding.layoutProgress.visibility = View.GONE
+            }
+
+            binding.root.setOnClickListener { onClick(entry) }
+            binding.root.setOnLongClickListener {
+                onLongClick(entry)
+                true
+            }
+        }
+
+        private fun applyProgressWidth(itemId: String, pct: Double) {
+            val containerWidth = binding.posterContainer.width
+            if (containerWidth > 0) {
+                val fillLp = binding.viewProgressFill.layoutParams
+                fillLp.width = (containerWidth * pct.coerceIn(0.0, 100.0) / 100.0)
+                    .toInt()
+                    .coerceAtLeast(1)
+                binding.viewProgressFill.layoutParams = fillLp
+            } else {
+                binding.posterContainer.post {
+                    if (boundId == itemId && binding.posterContainer.width > 0) {
+                        applyProgressWidth(itemId, pct)
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<PosterWallItemUi>() {
+            override fun areItemsTheSame(oldItem: PosterWallItemUi, newItem: PosterWallItemUi): Boolean =
+                oldItem.poster.id == newItem.poster.id
+
+            override fun areContentsTheSame(oldItem: PosterWallItemUi, newItem: PosterWallItemUi): Boolean =
+                oldItem == newItem
+        }
+    }
+}

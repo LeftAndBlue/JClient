@@ -1,13 +1,18 @@
 package com.jmgo.jellylite.ui.home
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthRepository
 import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.FilterDictionaryCache
 import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
+import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.player.PlaybackCoordinator
+import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.ui.common.FocusMemory
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
@@ -27,14 +32,22 @@ data class HomeCardUi(
 data class HomeDataBundle(
     val resume: List<HomeCardUi>,
     val nextUp: List<HomeCardUi>,
-    val views: List<HomeCardUi>
+    val recentlyAdded: List<HomeCardUi>,
+    val topRated: List<HomeCardUi>,
+    val views: List<HomeCardUi>,
+    val serverName: String,
+    val userName: String
 )
 
 data class HomeUiState(
     val loading: Boolean = false,
     val resume: List<HomeCardUi> = emptyList(),
     val nextUp: List<HomeCardUi> = emptyList(),
+    val recentlyAdded: List<HomeCardUi> = emptyList(),
+    val topRated: List<HomeCardUi> = emptyList(),
     val views: List<HomeCardUi> = emptyList(),
+    val serverName: String = "",
+    val userName: String = "",
     val error: String? = null
 )
 
@@ -47,10 +60,14 @@ class HomeViewModel(
     private val authStore: AuthStore,
     private val authRepository: AuthRepository,
     private val swrCache: SwrCache<String, Any>,
+    private val filterDictionaryCache: FilterDictionaryCache,
+    private val trickplayRepository: TrickplayRepository,
+    private val playbackCoordinator: PlaybackCoordinator,
     private val appScope: CoroutineScope
 ) : ViewModel() {
 
     val focusMemory = FocusMemory()
+    var userSidebarExpanded: Boolean? = null
 
     private val _uiState = MutableStateFlow(HomeUiState(loading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -63,10 +80,19 @@ class HomeViewModel(
                 return@launch
             }
 
+            val serverLabel = runCatching { Uri.parse(session.serverUrl).host }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Jellyfin"
+
             val cacheKey = "home:${session.userId}"
             val hasCached = swrCache.get(cacheKey) != null
             if (!hasCached) {
-                _uiState.value = _uiState.value.copy(loading = true, error = null)
+                _uiState.value = _uiState.value.copy(
+                    loading = true,
+                    serverName = serverLabel,
+                    userName = session.userName,
+                    error = null
+                )
             }
 
             try {
@@ -74,7 +100,14 @@ class HomeViewModel(
                     key = cacheKey,
                     ttlMs = HOME_TTL_MS,
                     scope = appScope,
-                    fetch = { fetchHomeBundle(session.serverUrl, session.userId) },
+                    fetch = {
+                        fetchHomeBundle(
+                            serverUrl = session.serverUrl,
+                            userId = session.userId,
+                            serverName = serverLabel,
+                            userName = session.userName
+                        )
+                    },
                     onRefreshed = { fresh ->
                         (fresh as? HomeDataBundle)?.let { applyBundle(it) }
                     }
@@ -93,31 +126,87 @@ class HomeViewModel(
 
     fun logout(onDone: () -> Unit) {
         viewModelScope.launch {
+            playbackCoordinator.stopAll()
             authRepository.logout()
             swrCache.clear()
+            filterDictionaryCache.clear()
+            trickplayRepository.clear()
             focusMemory.clear()
             onDone()
         }
     }
 
-    private suspend fun fetchHomeBundle(serverUrl: String, userId: String): HomeDataBundle =
-        coroutineScope {
-            val viewsDeferred = async { apiClient.getUserViews(userId) }
-            val resumeDeferred = async { apiClient.getResumeItems(userId, limit = 12) }
-            val nextUpDeferred = async { apiClient.getNextUp(userId, limit = 12) }
-
-            val views = viewsDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
-            val resume = resumeDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
-            val nextUp = nextUpDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
-            HomeDataBundle(resume = resume, nextUp = nextUp, views = views)
+    private suspend fun fetchHomeBundle(
+        serverUrl: String,
+        userId: String,
+        serverName: String,
+        userName: String
+    ): HomeDataBundle = coroutineScope {
+        val viewsDeferred = async { apiClient.getUserViews(userId) }
+        val resumeDeferred = async { apiClient.getResumeItems(userId, limit = 14) }
+        val nextUpDeferred = async { apiClient.getNextUp(userId, limit = 14) }
+        val recentDeferred = async {
+            try {
+                apiClient.getItems(
+                    userId = userId,
+                    query = ItemQuery(
+                        includeItemTypes = listOf("Movie", "Series"),
+                        sortBy = "DateCreated",
+                        sortOrder = "Descending",
+                        limit = 14
+                    )
+                ).items.orEmpty()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                emptyList()
+            }
         }
+        val topDeferred = async {
+            try {
+                apiClient.getItems(
+                    userId = userId,
+                    query = ItemQuery(
+                        includeItemTypes = listOf("Movie", "Series"),
+                        sortBy = "CommunityRating",
+                        sortOrder = "Descending",
+                        limit = 14
+                    )
+                ).items.orEmpty()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+        val views = viewsDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
+        val resume = resumeDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
+        val nextUp = nextUpDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
+        val recentlyAdded = recentDeferred.await().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
+        val topRated = topDeferred.await().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
+
+        HomeDataBundle(
+            resume = resume,
+            nextUp = nextUp,
+            recentlyAdded = recentlyAdded,
+            topRated = topRated,
+            views = views,
+            serverName = serverName,
+            userName = userName
+        )
+    }
 
     private fun applyBundle(bundle: HomeDataBundle) {
         _uiState.value = HomeUiState(
             loading = false,
             resume = bundle.resume,
             nextUp = bundle.nextUp,
+            recentlyAdded = bundle.recentlyAdded,
+            topRated = bundle.topRated,
             views = bundle.views,
+            serverName = bundle.serverName,
+            userName = bundle.userName,
             error = null
         )
     }
@@ -125,13 +214,13 @@ class HomeViewModel(
     private fun BaseItemDto.toHomeCard(serverUrl: String, preferSeriesPoster: Boolean): HomeCardUi {
         val isEpisode = type.equals("Episode", ignoreCase = true)
         val sId = seriesId
-        val useSeries = preferSeriesPoster && isEpisode && !sId.isNullOrBlank()
-        val imgItemId = if (useSeries && sId != null) sId else id
-        val imgTag = if (useSeries) seriesPrimaryImageTag else imageTags?.get("Primary")
-        val imageUrl = if (imgTag != null || !imageTags.isNullOrEmpty() || useSeries) {
-            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = imgItemId, tag = imgTag)
-        } else {
-            null
+        val seriesTag = seriesPrimaryImageTag?.takeIf { it.isNotBlank() }
+        val ownPrimaryTag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+        val useSeries = preferSeriesPoster && isEpisode && !sId.isNullOrBlank() && seriesTag != null
+        val imgItemId = if (useSeries) sId else id
+        val imgTag = if (useSeries) seriesTag else ownPrimaryTag
+        val imageUrl = imgTag?.let { tag ->
+            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = imgItemId, tag = tag)
         }
         val title = if (isEpisode && !seriesName.isNullOrBlank()) {
             val epNum = indexNumber?.let { "E$it " }.orEmpty()
@@ -148,7 +237,10 @@ class HomeViewModel(
                 rating = communityRating,
                 imageUrl = imageUrl,
                 isFavorite = userData?.isFavorite == true,
-                played = userData?.played == true
+                played = userData?.played == true,
+                progressPercent = userData?.playedPercentage,
+                showUnwatchedBadge = !type.equals("CollectionFolder", ignoreCase = true),
+                resolutionBadge = PosterItemUi.resolveResolutionBadge(this)
             ),
             item = this
         )

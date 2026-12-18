@@ -25,6 +25,7 @@ interface PlaybackEngine {
     fun setAudioTrack(trackId: Int)
     fun setSubtitleTrack(trackId: Int)
     fun setSpeed(speed: Double)
+    fun setAspectRatioMode(mode: AspectRatioMode) {}
     fun stop()
     fun release()
 }

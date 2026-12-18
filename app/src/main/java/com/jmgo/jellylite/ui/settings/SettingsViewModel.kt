@@ -33,6 +33,10 @@ class SettingsViewModel(
     val capabilitiesSummary: StateFlow<String> = _capabilitiesSummary.asStateFlow()
 
     init {
+        refreshCapabilities()
+    }
+
+    fun refreshCapabilities() {
         viewModelScope.launch {
             val summary = withContext(Dispatchers.IO) { capabilities.summary() }
             _capabilitiesSummary.value = summary
@@ -51,13 +55,11 @@ class SettingsViewModel(
         }
     }
 
-    fun cycleAudioPassthroughMode() {
-        val next = when (audioMode.value) {
-            AudioPassthroughMode.AUTO -> AudioPassthroughMode.PASSTHROUGH
-            AudioPassthroughMode.PASSTHROUGH -> AudioPassthroughMode.DECODE
-            AudioPassthroughMode.DECODE -> AudioPassthroughMode.AUTO
-        }
-        setAudioPassthroughMode(next)
+    fun cycleAudioPassthroughMode(delta: Int = 1) {
+        val entries = AudioPassthroughMode.entries
+        val curIdx = entries.indexOf(audioMode.value).coerceAtLeast(0)
+        val nextIdx = ((curIdx + delta) % entries.size + entries.size) % entries.size
+        setAudioPassthroughMode(entries[nextIdx])
     }
 
     fun cycleDolbyVisionEngineMode() {

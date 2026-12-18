@@ -84,11 +84,13 @@ class LiveTvViewModel(
 
                 val now = Instant.now()
                 val end = now.plus(6, ChronoUnit.HOURS)
+                // 当 IPTV 频道数量较多（>80）时省略 ChannelIds 查询串，防止 GET URL 超出 8KB 触发 HTTP 414 导致 EPG 全量丢失
+                val filterIds = if (channels.size <= 80) channels.map { it.id } else emptyList()
                 val programs = if (channels.isNotEmpty()) {
                     try {
                         apiClient.getLiveTvPrograms(
                             userId = session.userId,
-                            channelIds = channels.map { it.id },
+                            channelIds = filterIds,
                             minStartDateIso = now.toString(),
                             maxEndDateIso = end.toString()
                         ).items.orEmpty()

@@ -91,4 +91,57 @@ class JellyfinUrlsTest {
             JellyfinUrls.closeLiveStream(base, "ls77")
         )
     }
+
+    @Test
+    fun isSameOriginMatchesSchemeHostAndPortOnly() {
+        val server = "http://192.168.1.10:8096/jellyfin"
+        assertTrue(JellyfinUrls.isSameOrigin("http://192.168.1.10:8096/Videos/1/stream", server))
+        assertTrue(JellyfinUrls.isSameOrigin("HTTP://192.168.1.10:8096/jellyfin/Items/1", server))
+        assertFalse(JellyfinUrls.isSameOrigin("http://192.168.1.10:8080/live/ch1.m3u8", server))
+        assertFalse(JellyfinUrls.isSameOrigin("https://192.168.1.10:8096/Videos/1/stream", server))
+        assertFalse(JellyfinUrls.isSameOrigin("http://iptv.example.com/live.m3u8", server))
+    }
+
+    @Test
+    fun resolveServerRelativeUrlDeduplicatesReverseProxySubpath() {
+        val subServer = "http://nas.local:8096/jellyfin/"
+        assertEquals(
+            "http://nas.local:8096/jellyfin/Videos/it1/ms1/Subtitles/2/Stream.ass",
+            JellyfinUrls.resolveServerRelativeUrl(
+                subServer,
+                "/jellyfin/Videos/it1/ms1/Subtitles/2/Stream.ass"
+            )
+        )
+        assertEquals(
+            "http://nas.local:8096/jellyfin/Videos/it1/ms1/Subtitles/2/Stream.srt",
+            JellyfinUrls.resolveServerRelativeUrl(
+                subServer,
+                "/Videos/it1/ms1/Subtitles/2/Stream.srt"
+            )
+        )
+        assertEquals(
+            "https://cdn.example.com/sub.vtt",
+            JellyfinUrls.resolveServerRelativeUrl(subServer, "https://cdn.example.com/sub.vtt")
+        )
+    }
+
+    @Test
+    fun segmentsSimilarChaptersAndPersonFilterUrlsAreBuiltCorrectly() {
+        val base = "http://nas.local:8096/jf"
+        val detail = JellyfinUrls.itemDetail(base, "u1", "mov1")
+        assertTrue(detail.contains("Chapters"))
+
+        val similar = JellyfinUrls.similarItems(base, "mov1", "u1", limit = 12)
+        assertEquals("http://nas.local:8096/jf/Items/mov1/Similar?UserId=u1&Limit=12&Fields=PrimaryImageAspectRatio", similar)
+
+        val seg = JellyfinUrls.mediaSegments(base, "ep1")
+        assertEquals("http://nas.local:8096/jf/MediaSegments/ep1", seg)
+
+        val personItems = JellyfinUrls.items(
+            base,
+            "u1",
+            ItemQuery(personIds = listOf("person-1"), includeItemTypes = listOf("Movie", "Series"))
+        )
+        assertTrue(personItems.contains("PersonIds=person-1"))
+    }
 }

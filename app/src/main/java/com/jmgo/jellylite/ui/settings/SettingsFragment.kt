@@ -1,6 +1,7 @@
 package com.jmgo.jellylite.ui.settings
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +16,8 @@ import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
 import com.jmgo.jellylite.databinding.FragmentSettingsBinding
 import com.jmgo.jellylite.ui.MainActivity
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
+import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import kotlinx.coroutines.launch
@@ -36,11 +39,39 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+
         binding.itemAudioPassthrough.setOnClickListener {
-            viewModel.cycleAudioPassthroughMode()
+            viewModel.cycleAudioPassthroughMode(1)
+        }
+        binding.itemAudioPassthrough.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        viewModel.cycleAudioPassthroughMode(-1)
+                        return@setOnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        viewModel.cycleAudioPassthroughMode(1)
+                        return@setOnKeyListener true
+                    }
+                }
+            }
+            false
         }
         binding.itemDvEngine.setOnClickListener {
             viewModel.cycleDolbyVisionEngineMode()
+        }
+        binding.itemDvEngine.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+            ) {
+                viewModel.cycleDolbyVisionEngineMode()
+                return@setOnKeyListener true
+            }
+            false
         }
         binding.itemCheckUpdate.text =
             getString(R.string.setting_check_update_fmt, BuildConfig.VERSION_NAME)
@@ -79,6 +110,13 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             }
         }
 
-        binding.itemAudioPassthrough.requestFocus()
+        if (isTv) {
+            binding.itemAudioPassthrough.requestFocus()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshCapabilities()
     }
 }

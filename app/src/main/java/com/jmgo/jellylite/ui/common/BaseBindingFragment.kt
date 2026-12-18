@@ -13,6 +13,8 @@ import androidx.viewbinding.ViewBinding
 abstract class BaseBindingFragment<VB : ViewBinding> : Fragment() {
 
     private var _binding: VB? = null
+    protected val bindingOrNull: VB?
+        get() = _binding
     protected val binding: VB
         get() = checkNotNull(_binding) { "ViewBinding 仅在 onCreateView 至 onDestroyView 之间可用" }
 

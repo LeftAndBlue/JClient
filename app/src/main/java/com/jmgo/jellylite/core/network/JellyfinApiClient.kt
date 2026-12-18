@@ -6,6 +6,7 @@ import com.jmgo.jellylite.core.network.dto.AuthenticationResult
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.BaseItemDtoQueryResult
 import com.jmgo.jellylite.core.network.dto.LyricDto
+import com.jmgo.jellylite.core.network.dto.MediaSegmentQueryResult
 import com.jmgo.jellylite.core.network.dto.PlaybackInfoRequest
 import com.jmgo.jellylite.core.network.dto.PlaybackInfoResponse
 import com.jmgo.jellylite.core.network.dto.PlaybackReport
@@ -39,7 +40,8 @@ data class ItemQuery(
     val startIndex: Int = 0,
     val limit: Int = 40,
     val searchTerm: String? = null,
-    val fields: List<String> = listOf("BasicSyncInfo", "PrimaryImageAspectRatio")
+    val personIds: List<String> = emptyList(),
+    val fields: List<String> = listOf("BasicSyncInfo", "PrimaryImageAspectRatio", "MediaStreams")
 )
 
 /**
@@ -57,9 +59,18 @@ class JellyfinApiClient(
             ?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("未登录，无法获取服务器地址")
 
-    private suspend inline fun <reified T> getJson(url: String): T = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).get().build()
-        okHttpClient.newCall(request).execute().use { resp ->
+    private suspend inline fun <reified T> getJson(
+        url: String,
+        preAuth: Boolean = false
+    ): T = withContext(Dispatchers.IO) {
+        val builder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .get()
+        if (preAuth) {
+            builder.header(AuthInterceptor.HEADER_PREAUTH, "1")
+        }
+        okHttpClient.newCall(builder.build()).execute().use { resp ->
             val raw = resp.body.string()
             if (!resp.isSuccessful) {
                 throw JellyfinApiException(resp.code, raw.take(200))
@@ -68,22 +79,35 @@ class JellyfinApiClient(
         }
     }
 
-    private suspend inline fun <reified T> postJson(url: String, bodyJson: String? = null): T =
-        withContext(Dispatchers.IO) {
-            val body = (bodyJson ?: "").toRequestBody(JSON_MEDIA_TYPE)
-            val request = Request.Builder().url(url).post(body).build()
-            okHttpClient.newCall(request).execute().use { resp ->
-                val raw = resp.body.string()
-                if (!resp.isSuccessful) {
-                    throw JellyfinApiException(resp.code, raw.take(200))
-                }
-                json.decodeFromString<T>(raw)
-            }
+    private suspend inline fun <reified T> postJson(
+        url: String,
+        bodyJson: String? = null,
+        preAuth: Boolean = false
+    ): T = withContext(Dispatchers.IO) {
+        val body = (bodyJson ?: "").toRequestBody(JSON_MEDIA_TYPE)
+        val builder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .post(body)
+        if (preAuth) {
+            builder.header(AuthInterceptor.HEADER_PREAUTH, "1")
         }
+        okHttpClient.newCall(builder.build()).execute().use { resp ->
+            val raw = resp.body.string()
+            if (!resp.isSuccessful) {
+                throw JellyfinApiException(resp.code, raw.take(200))
+            }
+            json.decodeFromString<T>(raw)
+        }
+    }
 
     private suspend inline fun <reified T> deleteJson(url: String): T =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(url).delete().build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .delete()
+                .build()
             okHttpClient.newCall(request).execute().use { resp ->
                 val raw = resp.body.string()
                 if (!resp.isSuccessful) {
@@ -96,7 +120,11 @@ class JellyfinApiClient(
     private suspend fun postNoContent(url: String, bodyJson: String? = null) {
         withContext(Dispatchers.IO) {
             val body = (bodyJson ?: "").toRequestBody(JSON_MEDIA_TYPE)
-            val request = Request.Builder().url(url).post(body).build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .post(body)
+                .build()
             okHttpClient.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     val raw = resp.body.string()
@@ -109,25 +137,25 @@ class JellyfinApiClient(
     // ---- A. 认证与基础信息 (DESIGN §3.2-A) ----
 
     suspend fun getPublicSystemInfo(serverUrl: String): PublicSystemInfo =
-        getJson(JellyfinUrls.publicInfo(serverUrl))
+        getJson(JellyfinUrls.publicInfo(serverUrl), preAuth = true)
 
     suspend fun authenticateByName(
         serverUrl: String,
         request: AuthenticateByNameRequest
     ): AuthenticationResult =
-        postJson(JellyfinUrls.authByName(serverUrl), json.encodeToString(request))
+        postJson(JellyfinUrls.authByName(serverUrl), json.encodeToString(request), preAuth = true)
 
     suspend fun initiateQuickConnect(serverUrl: String): QuickConnectResult =
-        postJson(JellyfinUrls.qcInitiate(serverUrl), null)
+        postJson(JellyfinUrls.qcInitiate(serverUrl), null, preAuth = true)
 
     suspend fun pollQuickConnect(serverUrl: String, secret: String): QuickConnectResult =
-        getJson(JellyfinUrls.qcConnect(serverUrl, secret))
+        getJson(JellyfinUrls.qcConnect(serverUrl, secret), preAuth = true)
 
     suspend fun authenticateWithQuickConnect(
         serverUrl: String,
         request: QuickConnectAuthRequest
     ): AuthenticationResult =
-        postJson(JellyfinUrls.qcAuth(serverUrl), json.encodeToString(request))
+        postJson(JellyfinUrls.qcAuth(serverUrl), json.encodeToString(request), preAuth = true)
 
     suspend fun getUserViews(userId: String): BaseItemDtoQueryResult =
         getJson(JellyfinUrls.views(baseUrl(), userId))
@@ -165,6 +193,16 @@ class JellyfinApiClient(
         seasonId: String? = null
     ): BaseItemDtoQueryResult =
         getJson(JellyfinUrls.episodes(baseUrl(), seriesId, userId, seasonId))
+
+    suspend fun getSimilarItems(
+        itemId: String,
+        userId: String,
+        limit: Int = 12
+    ): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.similarItems(baseUrl(), itemId, userId, limit))
+
+    suspend fun getMediaSegments(itemId: String): MediaSegmentQueryResult =
+        getJson(JellyfinUrls.mediaSegments(baseUrl(), itemId))
 
     // ---- C. 收藏与已看状态 (DESIGN §3.2-C) ----
 

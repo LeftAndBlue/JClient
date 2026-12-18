@@ -7,8 +7,12 @@ import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.core.network.dto.ChapterInfoDto
+import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
+import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineState
+import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.trickplay.TrickplayFrame
 import com.jmgo.jellylite.player.trickplay.TrickplayFrameLocator
@@ -16,6 +20,7 @@ import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.player.video.VideoPlaybackController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,8 +28,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -51,15 +60,46 @@ class PlayerViewModel(
 
     val activeEngine: StateFlow<PlaybackEngine?> = controller.activeEngine
 
+    val currentItem: StateFlow<BaseItemDto?> = controller.currentItem
+
+    val episodesFlow: StateFlow<List<BaseItemDto>> = controller.episodesFlow
+
+    val hasNextEpisode: StateFlow<Boolean> =
+        combine(currentItem, episodesFlow) { item, eps ->
+            hasNextEpisode(item, eps)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    // 使用 Eagerly 确保即便无前台 UI 订阅者时，遥控器同步读取 engineState.value 也能拿到最新进度与轨道列表
     val engineState: StateFlow<EngineState> = controller.activeEngine
         .flatMapLatest { engine -> engine?.state ?: emptyFlow() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EngineState())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, EngineState())
+
+    private val _selectedSpeed = MutableStateFlow(1.0)
+    val selectedSpeed: StateFlow<Double> = _selectedSpeed.asStateFlow()
+
+    private val _aspectRatioMode = MutableStateFlow(AspectRatioMode.FIT)
+    val aspectRatioMode: StateFlow<AspectRatioMode> = _aspectRatioMode.asStateFlow()
+
+    private val _selectedAudioTrackId = MutableStateFlow<Int?>(null)
+    val selectedAudioTrackId: StateFlow<Int?> = _selectedAudioTrackId.asStateFlow()
+
+    private val _selectedSubtitleTrackId = MutableStateFlow(-1)
+    val selectedSubtitleTrackId: StateFlow<Int> = _selectedSubtitleTrackId.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     private val _previewState = MutableStateFlow<TrickplayPreviewUi?>(null)
     val previewState: StateFlow<TrickplayPreviewUi?> = _previewState.asStateFlow()
+
+    private val _segments = MutableStateFlow<List<MediaSegmentDto>>(emptyList())
+    val segments: StateFlow<List<MediaSegmentDto>> = _segments.asStateFlow()
+
+    val activeSkipSegment: StateFlow<MediaSegmentDto?> =
+        combine(engineState, _segments) { engine, segs ->
+            val posTicks = (engine.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
+            findActiveSkipSegment(segs, posTicks)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _uiEvents = MutableSharedFlow<PlayerUiEvent>(extraBufferCapacity = 16)
     val uiEvents: SharedFlow<PlayerUiEvent> = _uiEvents.asSharedFlow()
@@ -69,12 +109,47 @@ class PlayerViewModel(
     private var surfaceReady = false
     private var playbackStarted = false
     private var currentServerUrl: String = ""
+    private var previewJob: Job? = null
 
     init {
         bindPlayback()
     }
 
     fun bindPlayback() {
+        viewModelScope.launch {
+            controller.currentItem.collectLatest { item ->
+                _segments.value = emptyList()
+                _selectedSpeed.value = 1.0
+                val fallbackAudios = buildFallbackTracks(item, "Audio")
+                val fallbackSubs = buildFallbackTracks(item, "Subtitle")
+                _selectedAudioTrackId.value = fallbackAudios.firstOrNull { it.selected }?.id
+                    ?: fallbackAudios.firstOrNull()?.id
+                _selectedSubtitleTrackId.value = fallbackSubs.firstOrNull { it.selected }?.id ?: -1
+                if (item != null) {
+                    _segments.value = try {
+                        apiClient.getMediaSegments(item.id).items.orEmpty()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            engineState.map { it.audioTracks }.distinctUntilChanged().collect { tracks ->
+                if (tracks.isNotEmpty()) {
+                    _selectedAudioTrackId.value = tracks.firstOrNull { it.selected }?.id ?: tracks.first().id
+                }
+            }
+        }
+        viewModelScope.launch {
+            engineState.map { it.subtitleTracks }.distinctUntilChanged().collect { tracks ->
+                if (tracks.isNotEmpty()) {
+                    _selectedSubtitleTrackId.value = tracks.firstOrNull { it.selected }?.id ?: -1
+                }
+            }
+        }
         viewModelScope.launch {
             controller.activeEngine
                 .flatMapLatest { engine -> engine?.events ?: emptyFlow() }
@@ -163,18 +238,19 @@ class PlayerViewModel(
     fun onSeekPreview(positionMs: Long) {
         val item = controller.currentItem.value ?: pendingItem ?: return
         if (currentServerUrl.isBlank()) return
-        val mediaSourceId = item.mediaSources?.firstOrNull()?.id
+        val mediaSourceId = controller.currentMediaSourceId ?: item.mediaSources?.firstOrNull()?.id
         val info = trickplayRepository.selectInfo(item, mediaSourceId) ?: run {
-            _previewState.value = null
+            clearPreview()
             return
         }
         val frame = TrickplayFrameLocator.locate(info, positionMs) ?: run {
-            _previewState.value = null
+            clearPreview()
             return
         }
         val width = info.width ?: return
 
-        viewModelScope.launch {
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
             val bitmap = trickplayRepository.loadTile(
                 serverUrl = currentServerUrl,
                 itemId = item.id,
@@ -196,31 +272,102 @@ class PlayerViewModel(
     }
 
     fun commitSeek(positionSec: Double) {
-        _previewState.value = null
-        controller.activeEngine.value?.seekAbsolute(positionSec)
+        clearPreview()
+        controller.seekTo(positionSec)
     }
 
     fun clearPreview() {
+        previewJob?.cancel()
+        previewJob = null
         _previewState.value = null
     }
 
     fun togglePause() {
-        controller.activeEngine.value?.togglePause()
+        controller.togglePause()
+    }
+
+    fun pauseOnBackground() {
+        controller.pause()
     }
 
     fun switchAudio(trackId: Int) {
+        _selectedAudioTrackId.value = trackId
         controller.switchAudio(trackId)
     }
 
     fun switchSubtitle(trackId: Int) {
+        _selectedSubtitleTrackId.value = trackId
         controller.switchSubtitle(trackId)
     }
 
     fun setSpeed(speed: Double) {
+        _selectedSpeed.value = speed
         controller.setSpeed(speed)
     }
 
+    fun setAspectRatioMode(mode: AspectRatioMode) {
+        _aspectRatioMode.value = mode
+        controller.setAspectRatioMode(mode)
+    }
+
+    fun displayAudioTracks(): List<EngineTrack> {
+        val live = engineState.value.audioTracks
+        if (live.isNotEmpty()) return live
+        return buildFallbackTracks(currentItem.value, "Audio")
+    }
+
+    fun displaySubtitleTracks(): List<EngineTrack> {
+        val live = engineState.value.subtitleTracks
+        if (live.isNotEmpty()) return live
+        return buildFallbackTracks(currentItem.value, "Subtitle")
+    }
+
     fun episodes(): List<BaseItemDto> = controller.episodes
+
+    fun playNextEpisode() {
+        if (!hasNextEpisode.value) {
+            _uiEvents.tryEmit(PlayerUiEvent.ShowToast("暂无下一集"))
+            return
+        }
+        _isLoading.value = true
+        viewModelScope.launch {
+            val jumped = runCatching { controller.playNext() }.getOrElse { t ->
+                _isLoading.value = false
+                _uiEvents.tryEmit(PlayerUiEvent.ShowToast(t.message ?: "切换下一集失败"))
+                return@launch
+            }
+            if (!jumped) {
+                _isLoading.value = false
+                _uiEvents.tryEmit(PlayerUiEvent.ShowToast("暂无下一集"))
+            }
+        }
+    }
+
+    fun chapters(): List<ChapterInfoDto> = currentItem.value?.chapters.orEmpty()
+
+    fun skipSegment(segment: MediaSegmentDto) {
+        val endTicks = segment.endTicks ?: return
+        val isOutro = segment.type.equals("Outro", ignoreCase = true)
+        val eps = episodes()
+        val curId = currentItem.value?.id
+        val curIdx = if (curId != null) eps.indexOfFirst { it.id == curId } else -1
+        val hasNextEpisode = curIdx >= 0 && curIdx + 1 < eps.size
+        val durTicks = (engineState.value.durationSec * TICKS_PER_SECOND).toLong()
+        val nearEnd = durTicks <= 0L || endTicks >= durTicks - OUTRO_NEXT_THRESHOLD_TICKS
+
+        if (isOutro && hasNextEpisode && nearEnd) {
+            _isLoading.value = true
+            viewModelScope.launch {
+                val jumped = runCatching { controller.playNext() }.getOrDefault(false)
+                if (!jumped) {
+                    _isLoading.value = false
+                    commitSeek(endTicks / TICKS_PER_SECOND)
+                }
+            }
+            return
+        }
+        commitSeek(endTicks / TICKS_PER_SECOND)
+    }
 
     fun playEpisode(episode: BaseItemDto) {
         _isLoading.value = true
@@ -236,8 +383,86 @@ class PlayerViewModel(
     }
 
     fun stopPlayback() {
+        clearPreview()
+        _segments.value = emptyList()
         playbackStarted = false
         controller.stop()
         trickplayRepository.clear()
+    }
+
+    companion object {
+        private const val TICKS_PER_SECOND = 10_000_000.0
+        private const val OUTRO_NEXT_THRESHOLD_TICKS = 150_000_000L
+        private val SKIPPABLE_TYPES = setOf("intro", "outro", "recap", "preview", "commercial")
+
+        fun hasNextEpisode(current: BaseItemDto?, episodes: List<BaseItemDto>): Boolean {
+            val curId = current?.id ?: return false
+            val curIdx = episodes.indexOfFirst { it.id == curId }
+            return curIdx >= 0 && curIdx + 1 < episodes.size
+        }
+
+        fun buildFallbackTracks(item: BaseItemDto?, streamType: String): List<EngineTrack> {
+            if (item == null) return emptyList()
+            val source = item.mediaSources?.firstOrNull()
+            val streams = source?.mediaStreams ?: item.mediaStreams.orEmpty()
+            val defaultIdx = when {
+                streamType.equals("Audio", ignoreCase = true) -> source?.defaultAudioStreamIndex
+                streamType.equals("Subtitle", ignoreCase = true) -> source?.defaultSubtitleStreamIndex
+                else -> null
+            }
+            return streams
+                .filter { it.type.equals(streamType, ignoreCase = true) }
+                .mapNotNull { stream ->
+                    val index = stream.index ?: return@mapNotNull null
+                    EngineTrack(
+                        id = index,
+                        type = if (streamType.equals("Audio", ignoreCase = true)) "audio" else "sub",
+                        title = stream.displayTitle?.takeIf { it.isNotBlank() } ?: stream.codec,
+                        lang = stream.language,
+                        external = stream.isExternal == true,
+                        selected = (defaultIdx != null && index == defaultIdx) || stream.isDefault == true
+                    )
+                }
+        }
+
+        fun formatSpeedLabel(speed: Double): String {
+            val asInt = speed.toInt()
+            return if (kotlin.math.abs(speed - asInt.toDouble()) < 1e-6) {
+                "${asInt}x"
+            } else {
+                val formatted = String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')
+                "${formatted}x"
+            }
+        }
+
+        fun findActiveSkipSegment(
+            segments: List<MediaSegmentDto>,
+            positionTicks: Long
+        ): MediaSegmentDto? {
+            for (seg in segments) {
+                val type = seg.type?.lowercase() ?: continue
+                if (type !in SKIPPABLE_TYPES) continue
+                val start = seg.startTicks ?: continue
+                val end = seg.endTicks ?: continue
+                if (end > start && positionTicks in start until end) {
+                    return seg
+                }
+            }
+            return null
+        }
+
+        fun findActiveChapterIndex(
+            chapters: List<ChapterInfoDto>,
+            positionTicks: Long
+        ): Int {
+            var active = -1
+            for (i in chapters.indices) {
+                val start = chapters[i].startPositionTicks ?: continue
+                if (start <= positionTicks) {
+                    active = i
+                }
+            }
+            return active
+        }
     }
 }

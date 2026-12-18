@@ -16,10 +16,29 @@ import javax.crypto.spec.GCMParameterSpec
 class TokenCipher {
 
     @Synchronized
+    private fun deleteKeyQuietly() {
+        try {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+            }
+        } catch (_: Throwable) {
+            // 忽略密钥清理异常
+        }
+    }
+
+    @Synchronized
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        val existing = runCatching { keyStore.getKey(KEY_ALIAS, null) as? SecretKey }.getOrNull()
         if (existing != null) return existing
+        if (runCatching { keyStore.containsAlias(KEY_ALIAS) }.getOrDefault(false)) {
+            try {
+                keyStore.deleteEntry(KEY_ALIAS)
+            } catch (_: Throwable) {
+                // 忽略失效密钥移除失败
+            }
+        }
 
         val generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
@@ -38,6 +57,16 @@ class TokenCipher {
     }
 
     fun encrypt(plain: String): String {
+        return try {
+            encryptOnce(plain)
+        } catch (_: Throwable) {
+            // 部分固件升级或凭据变更会导致旧 Keystore 密钥永久失效，删除后重建重试一次
+            deleteKeyQuietly()
+            encryptOnce(plain)
+        }
+    }
+
+    private fun encryptOnce(plain: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val iv = cipher.iv

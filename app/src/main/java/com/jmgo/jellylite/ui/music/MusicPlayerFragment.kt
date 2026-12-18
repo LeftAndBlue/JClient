@@ -1,9 +1,12 @@
 package com.jmgo.jellylite.ui.music
 
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -16,6 +19,8 @@ import com.jmgo.jellylite.core.network.dto.LyricLine
 import com.jmgo.jellylite.databinding.FragmentMusicPlayerBinding
 import com.jmgo.jellylite.player.music.RepeatMode
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
+import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import kotlinx.coroutines.launch
@@ -44,6 +49,11 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        val isTv = DeviceFormFactor.isTv(requireContext())
+        binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
+        binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        applyResponsiveLayout()
 
         lyricAdapter = LyricAdapter()
         binding.rvLyrics.layoutManager = LinearLayoutManager(requireContext())
@@ -74,13 +84,76 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
             }
         })
 
+        // 遥控器焦点落到进度条时，左右方向键支持 ±5s / 长按 ±15s 快进退
+        binding.seekBar.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
+                return@setOnKeyListener false
+            }
+            val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+            val step = if (event.repeatCount > 4) 15 else 5
+            val maxSec = binding.seekBar.max.coerceAtLeast(1)
+            val targetSec = (binding.seekBar.progress + dir * step).coerceIn(0, maxSec)
+            binding.seekBar.progress = targetSec
+            binding.tvPosition.text = formatSec(targetSec.toDouble())
+            viewModel.seekAbsolute(targetSec.toDouble())
+            true
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { render(it) }
             }
         }
 
-        binding.btnPlayPause.requestFocus()
+        if (isTv) {
+            binding.btnPlayPause.requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveLayout()
+    }
+
+    private fun applyResponsiveLayout() {
+        val compact = DeviceFormFactor.isCompactWidth(requireContext())
+        val density = resources.displayMetrics.density
+        binding.layoutMusicPlayerRoot.orientation =
+            if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+
+        val leftLp = binding.layoutMusicLeft.layoutParams as LinearLayout.LayoutParams
+        val lyricsLp = binding.layoutLyricsPane.layoutParams as LinearLayout.LayoutParams
+        val coverLp = binding.ivCover.layoutParams
+
+        if (compact) {
+            leftLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            leftLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            binding.layoutMusicLeft.setPadding(0, 0, 0, (12 * density).toInt())
+
+            val coverPx = (150 * density).toInt()
+            coverLp.width = coverPx
+            coverLp.height = coverPx
+
+            lyricsLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lyricsLp.height = 0
+            lyricsLp.weight = 1f
+        } else {
+            leftLp.width = (380 * density).toInt()
+            leftLp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            binding.layoutMusicLeft.setPadding(0, 0, (24 * density).toInt(), 0)
+
+            val coverPx = (240 * density).toInt()
+            coverLp.width = coverPx
+            coverLp.height = coverPx
+
+            lyricsLp.width = 0
+            lyricsLp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            lyricsLp.weight = 1f
+        }
+        binding.layoutMusicLeft.layoutParams = leftLp
+        binding.ivCover.layoutParams = coverLp
+        binding.layoutLyricsPane.layoutParams = lyricsLp
     }
 
     private fun render(state: MusicPlayerUiState) {
@@ -118,8 +191,8 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
             }
         }
 
-        binding.btnPlayPause.setText(
-            if (state.paused) R.string.music_player_play else R.string.music_player_pause
+        binding.btnPlayPause.setImageResource(
+            if (state.paused) R.drawable.ic_play else R.drawable.ic_pause
         )
         binding.btnRepeat.setText(
             when (state.repeatMode) {
@@ -171,5 +244,13 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         val m = total / 60L
         val s = total % 60L
         return String.format(Locale.US, "%02d:%02d", m, s)
+    }
+
+    override fun onDestroyView() {
+        renderedCoverUrl = null
+        renderedLyrics = emptyList()
+        lastScrolledIndex = -1
+        isUserDraggingSeekBar = false
+        super.onDestroyView()
     }
 }

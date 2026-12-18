@@ -40,6 +40,7 @@ data class MusicUiState(
     val albumItems: List<BaseItemDto> = emptyList(),
     val tracks: List<TrackItemUi> = emptyList(),
     val rawTracks: List<BaseItemDto> = emptyList(),
+    val hasMore: Boolean = false,
     val error: String? = null
 )
 
@@ -59,9 +60,13 @@ class MusicViewModel(
     val nowPlaying: StateFlow<BaseItemDto?> = musicPlayer.nowPlaying
 
     private var loadJob: Job? = null
+    private var isPaging = false
+    private var currentLibraryId: String = ""
 
     fun loadAlbums(libraryId: String) {
+        currentLibraryId = libraryId
         loadJob?.cancel()
+        isPaging = true
         loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 mode = MusicBrowseMode.ALBUMS,
@@ -79,30 +84,19 @@ class MusicViewModel(
                         includeItemTypes = listOf("MusicAlbum"),
                         sortBy = "SortName",
                         sortOrder = "Ascending",
-                        limit = 100
+                        startIndex = 0,
+                        limit = PAGE_SIZE
                     )
                 )
                 val items = result.items.orEmpty()
-                val posters = items.map { item ->
-                    PosterItemUi(
-                        id = item.id,
-                        title = item.name.orEmpty(),
-                        year = item.productionYear,
-                        rating = item.communityRating,
-                        imageUrl = ImageUrlBuilder.primary(
-                            serverUrl = session.serverUrl,
-                            itemId = item.id,
-                            tag = item.imageTags?.get("Primary")
-                        ),
-                        isFavorite = item.userData?.isFavorite == true,
-                        played = item.userData?.played == true
-                    )
-                }
+                val posters = items.map { it.toAlbumPoster(session.serverUrl) }
+                val total = result.totalRecordCount ?: items.size
                 _uiState.value = MusicUiState(
                     mode = MusicBrowseMode.ALBUMS,
                     loading = false,
                     albums = posters,
-                    albumItems = items
+                    albumItems = items,
+                    hasMore = items.isNotEmpty() && items.size < total
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -112,12 +106,16 @@ class MusicViewModel(
                     loading = false,
                     error = t.message ?: "音乐专辑加载失败"
                 )
+            } finally {
+                isPaging = false
             }
         }
     }
 
     fun loadAllTracks(libraryId: String) {
+        currentLibraryId = libraryId
         loadJob?.cancel()
+        isPaging = true
         loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 mode = MusicBrowseMode.ALL_TRACKS,
@@ -135,15 +133,18 @@ class MusicViewModel(
                         includeItemTypes = listOf("Audio"),
                         sortBy = "SortName",
                         sortOrder = "Ascending",
-                        limit = 150
+                        startIndex = 0,
+                        limit = PAGE_SIZE
                     )
                 )
                 val items = result.items.orEmpty()
+                val total = result.totalRecordCount ?: items.size
                 _uiState.value = MusicUiState(
                     mode = MusicBrowseMode.ALL_TRACKS,
                     loading = false,
                     tracks = mapTracks(items),
-                    rawTracks = items
+                    rawTracks = items,
+                    hasMore = items.isNotEmpty() && items.size < total
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -153,17 +154,76 @@ class MusicViewModel(
                     loading = false,
                     error = t.message ?: "曲目加载失败"
                 )
+            } finally {
+                isPaging = false
+            }
+        }
+    }
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (isPaging || state.loading || !state.hasMore) return
+        if (state.mode != MusicBrowseMode.ALBUMS && state.mode != MusicBrowseMode.ALL_TRACKS) return
+
+        isPaging = true
+        val targetMode = state.mode
+        val startIndex = if (targetMode == MusicBrowseMode.ALBUMS) state.albumItems.size else state.rawTracks.size
+
+        loadJob = viewModelScope.launch {
+            try {
+                val session = authStore.currentSession() ?: authStore.load() ?: return@launch
+                val includeType = if (targetMode == MusicBrowseMode.ALBUMS) "MusicAlbum" else "Audio"
+                val result = apiClient.getItems(
+                    userId = session.userId,
+                    query = ItemQuery(
+                        parentId = currentLibraryId.ifBlank { null },
+                        includeItemTypes = listOf(includeType),
+                        sortBy = "SortName",
+                        sortOrder = "Ascending",
+                        startIndex = startIndex,
+                        limit = PAGE_SIZE
+                    )
+                )
+                val cur = _uiState.value
+                if (cur.mode != targetMode) return@launch
+                val newItems = result.items.orEmpty()
+                if (targetMode == MusicBrowseMode.ALBUMS) {
+                    val mergedRaw = cur.albumItems + newItems
+                    val mergedPosters = cur.albums + newItems.map { it.toAlbumPoster(session.serverUrl) }
+                    val total = result.totalRecordCount ?: mergedRaw.size
+                    _uiState.value = cur.copy(
+                        albums = mergedPosters,
+                        albumItems = mergedRaw,
+                        hasMore = newItems.isNotEmpty() && mergedRaw.size < total
+                    )
+                } else {
+                    val mergedRaw = cur.rawTracks + newItems
+                    val total = result.totalRecordCount ?: mergedRaw.size
+                    _uiState.value = cur.copy(
+                        tracks = mapTracks(mergedRaw),
+                        rawTracks = mergedRaw,
+                        hasMore = newItems.isNotEmpty() && mergedRaw.size < total
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // 分页失败保留已加载条目
+            } finally {
+                isPaging = false
             }
         }
     }
 
     fun loadAlbumTracks(albumId: String, albumName: String = "") {
         loadJob?.cancel()
+        isPaging = false
         loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 mode = MusicBrowseMode.ALBUM_TRACKS,
                 albumTitle = albumName,
                 loading = true,
+                hasMore = false,
                 error = null
             )
             try {
@@ -179,7 +239,8 @@ class MusicViewModel(
                     albumTitle = albumName,
                     loading = false,
                     tracks = mapTracks(items),
-                    rawTracks = items
+                    rawTracks = items,
+                    hasMore = false
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -192,6 +253,23 @@ class MusicViewModel(
                 )
             }
         }
+    }
+
+    private fun BaseItemDto.toAlbumPoster(serverUrl: String): PosterItemUi {
+        val tag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+        val url = tag?.let {
+            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = it)
+        }
+        return PosterItemUi(
+            id = id,
+            title = name.orEmpty(),
+            year = productionYear,
+            rating = communityRating,
+            imageUrl = url,
+            isFavorite = userData?.isFavorite == true,
+            played = userData?.played == true,
+            showUnwatchedBadge = false
+        )
     }
 
     fun playTracks(tracks: List<BaseItemDto>, startIndex: Int) {
@@ -220,5 +298,9 @@ class MusicViewModel(
                 item = item
             )
         }
+    }
+
+    companion object {
+        private const val PAGE_SIZE = 60
     }
 }

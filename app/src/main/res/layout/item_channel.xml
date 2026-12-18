@@ -4,8 +4,8 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
     android:background="@drawable/bg_focusable"
+    android:clickable="true"
     android:focusable="true"
-    android:focusableInTouchMode="true"
     android:orientation="vertical"
     android:paddingHorizontal="14dp"
     android:paddingVertical="10dp">

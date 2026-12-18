@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_music_player_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_window"
+    android:background="@drawable/bg_canvas_gradient"
     android:orientation="horizontal"
     android:padding="@dimen/screen_padding">
 
-    <!-- 左侧：封面、曲目信息、进度条与播放控制 -->
+    <!-- 左侧（或手机竖屏上方）：返回、封面、曲目信息、B 站风格进度条与圆形主控按钮 -->
     <LinearLayout
+        android:id="@+id/layout_music_left"
         android:layout_width="380dp"
         android:layout_height="match_parent"
         android:gravity="center_horizontal"
@@ -15,10 +17,24 @@
         android:paddingEnd="24dp">
 
         <ImageView
+            android:id="@+id/btn_back"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="start"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_icon_btn"
+            android:clickable="true"
+            android:contentDescription="@string/action_back"
+            android:focusable="true"
+            android:padding="6dp"
+            android:src="@drawable/ic_back"
+            android:visibility="gone" />
+
+        <ImageView
             android:id="@+id/iv_cover"
             android:layout_width="240dp"
             android:layout_height="240dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="4dp"
             android:background="@color/bg_surface"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
@@ -27,13 +43,13 @@
             android:id="@+id/tv_track_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
             android:text="@string/music_player_empty"
             android:textColor="@color/text_primary"
-            android:textSize="20sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
@@ -45,7 +61,7 @@
             android:gravity="center"
             android:maxLines="1"
             android:textColor="@color/text_secondary"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tv_queue_info"
@@ -60,11 +76,16 @@
             android:id="@+id/seek_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:focusable="false"
             android:focusableInTouchMode="false"
-            android:progressTint="@color/accent_primary"
-            android:thumbTint="@color/accent_primary" />
+            android:maxHeight="3dp"
+            android:minHeight="3dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:progressDrawable="@drawable/bg_bili_seekbar"
+            android:splitTrack="false"
+            android:thumb="@drawable/bg_bili_seekbar_thumb" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -93,57 +114,53 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:gravity="center"
             android:orientation="horizontal">
 
-            <TextView
+            <ImageView
                 android:id="@+id/btn_prev"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_focusable"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/music_player_prev"
+                android:elevation="3dp"
                 android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/music_player_prev"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp" />
+                android:padding="9dp"
+                android:src="@drawable/ic_skip_prev" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/btn_play_pause"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_focusable"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginHorizontal="18dp"
+                android:background="@drawable/bg_circle_accent"
+                android:clickable="true"
+                android:contentDescription="@string/music_player_pause"
+                android:elevation="6dp"
                 android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:paddingHorizontal="20dp"
-                android:paddingVertical="8dp"
-                android:text="@string/music_player_pause"
-                android:textColor="@color/accent_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:padding="13dp"
+                android:src="@drawable/ic_pause"
+                android:tint="#FF14181D" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/btn_next"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_focusable"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/music_player_next"
+                android:elevation="3dp"
                 android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/music_player_next"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp" />
+                android:padding="9dp"
+                android:src="@drawable/ic_skip_next" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -151,13 +168,14 @@
                 android:id="@+id/btn_repeat"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_focusable"
+                android:background="@drawable/bg_btn_outlined"
+                android:clickable="true"
+                android:elevation="3dp"
                 android:focusable="true"
-                android:focusableInTouchMode="true"
                 android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
+                android:paddingVertical="6dp"
                 android:text="@string/music_player_repeat_all"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
             <TextView
@@ -165,20 +183,22 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
-                android:background="@drawable/bg_focusable"
+                android:background="@drawable/bg_btn_outlined"
+                android:clickable="true"
+                android:elevation="3dp"
                 android:focusable="true"
-                android:focusableInTouchMode="true"
                 android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
+                android:paddingVertical="6dp"
                 android:text="@string/music_player_shuffle_off"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp" />
         </LinearLayout>
 
     </LinearLayout>
 
-    <!-- 右侧：结构化歌词区 -->
+    <!-- 右侧（或手机竖屏下方）：结构化歌词区 -->
     <FrameLayout
+        android:id="@+id/layout_lyrics_pane"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
@@ -190,7 +210,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingVertical="36dp" />
+            android:paddingVertical="24dp" />
 
         <TextView
             android:id="@+id/tv_no_lyrics"
