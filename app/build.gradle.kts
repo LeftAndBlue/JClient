@@ -1,9 +1,36 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
 }
+
+val versionProps = Properties().apply {
+    val file = rootProject.file("version.properties")
+    check(file.exists()) { "缺少 version.properties" }
+    file.inputStream().use { load(it) }
+}
+val appVersionName: String = versionProps.getProperty("versionName").trim()
+val appVersionCode: Int = versionProps.getProperty("versionCode").trim().toInt()
+
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val envKeystoreFile = System.getenv("JCLIENT_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+val envKeystorePass = System.getenv("JCLIENT_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val envKeyAlias = System.getenv("JCLIENT_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val envKeyPass = System.getenv("JCLIENT_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
+val hasEnvSigning = envKeystoreFile != null && envKeystorePass != null && envKeyAlias != null && envKeyPass != null
+val hasLocalSigning = keystoreProps.getProperty("storeFile")?.isNotBlank() == true &&
+    keystoreProps.getProperty("storePassword")?.isNotBlank() == true &&
+    keystoreProps.getProperty("keyAlias")?.isNotBlank() == true &&
+    keystoreProps.getProperty("keyPassword")?.isNotBlank() == true
 
 android {
     namespace = "com.jmgo.jellylite"
@@ -13,8 +40,11 @@ android {
         applicationId = "com.jmgo.jellylite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+
+        buildConfigField("String", "UPDATE_OWNER", "\"zhi-ming-chenZzz\"")
+        buildConfigField("String", "UPDATE_REPO", "\"jclient\"")
     }
 
     buildFeatures {
@@ -27,6 +57,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        if (hasEnvSigning || hasLocalSigning) {
+            create("release") {
+                if (hasEnvSigning) {
+                    storeFile = file(envKeystoreFile!!)
+                    storePassword = envKeystorePass
+                    keyAlias = envKeyAlias
+                    keyPassword = envKeyPass
+                } else {
+                    storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                    storePassword = keystoreProps.getProperty("storePassword")
+                    keyAlias = keystoreProps.getProperty("keyAlias")
+                    keyPassword = keystoreProps.getProperty("keyPassword")
+                }
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -35,8 +83,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 暂复用 debug 签名以便上机直装；正式发布前需替换为独立签名配置
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasEnvSigning || hasLocalSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("未检测到正式签名配置，release 暂时回退至 debug 签名")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -82,4 +134,6 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.datasource.okhttp)
+
+    testImplementation(libs.junit)
 }

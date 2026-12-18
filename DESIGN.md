@@ -3,7 +3,7 @@
 - **目标设备**：坚果 N1S Pro 至臻版（MT9669 / 4GB RAM + 64GB ROM / Bonfire OS 基于 Android 11）
 - **服务端版本**：Jellyfin 10.10.x
 - **文档日期**：2026-12-18
-- **修订**：2026-12-18 v1.1（新增进度条预览图、海报墙、剧集信息与演员照片、杜比视界双内核、杜比音效直通）
+- **修订**：2026-12-18 v1.2（v1.1 新增进度条预览图、海报墙、剧集信息与演员照片、杜比视界双内核、杜比音效直通；v1.2 新增 Gitee Go 自动发布与内置更新）
 
 ---
 
@@ -22,6 +22,7 @@ app/src/main/java/com/jmgo/jellylite/
 ├── core/
 │   ├── auth/        # 服务器配置、Token 持久化（EncryptedSharedPreferences / DataStore）
 │   ├── settings/    # 播放设置（音频直通模式、DV 引擎模式，DataStore）
+│   ├── update/      # Gitee 发行版内置更新（检查、ABI 匹配、下载、SHA-256 校验、FileProvider 安装）
 │   ├── network/     # OkHttp 单例、AuthInterceptor、JellyfinApiClient、DTO 模型
 │   ├── cache/       # 目录/筛选结果内存缓存（LruCache + TTL，SWR 秒出图）
 │   └── image/       # Coil 全局配置（强制 WebP + 限宽 + 禁用大图硬件抖动）
@@ -46,6 +47,7 @@ app/src/main/java/com/jmgo/jellylite/
     ├── music/               # 专辑/歌手/歌曲列表 + 歌词/封面极简播放页
     ├── livetv/              # 左侧频道列表 + 当前/下一档 EPG 节目单 + 全屏切台
     ├── settings/            # 播放设置页（杜比音效直通 / 杜比视界内核切换）
+    ├── update/              # 更新弹窗、下载进度框与未知来源授权引导
     └── player/              # 全屏视频/直播播放页 + 进度条预览图 + 轻浮层（选集/音轨/字幕/频道）
 ```
 
@@ -245,3 +247,31 @@ ao=audiotrack,opensles
 3. **M3（音乐库 + Live TV 直播电视）**
    - 音乐库浏览、`libmpv(vid=no)` 后台播放队列、歌词展示、迷你控制栏
    - Live TV 频道列表、EPG 节目单、全屏上下键切台与 `LiveStreamId` 释放
+
+---
+
+## 7. 版本发布与内置更新（Gitee Go + Releases）
+
+### 7.1 版本号与正式签名约定
+- **版本号唯一来源**：根目录 `version.properties` 维护 `versionName` 与 `versionCode`（规则：`versionCode = major * 10000 + minor * 100 + patch`，如 `1.0.0` → `10000`）。
+- **正式签名一致性**：覆盖安装要求所有发版 APK 使用同一证书签名。本地通过根目录未入库的 `keystore.properties` 签名；CI 通过环境变量（`JCLIENT_KEYSTORE_FILE` / `JCLIENT_KEYSTORE_PASSWORD` / `JCLIENT_KEY_ALIAS` / `JCLIENT_KEY_PASSWORD`）注入签名；CI 脚本严禁回退至 debug 签名发布。
+
+### 7.2 Gitee Go 自动发布流水线
+- **触发条件**：`.workflow/release.yml` 监听 `v*` 标签推送（如 `v1.0.0`），并校验 Git Tag 与 `version.properties` 一致。
+- **构建与发版脚本**：`ci/gitee-release.sh` 依次完成：按需安装 Android SDK 37（缓存至 `~/android-sdk`）→ 解码 Base64 密钥库 → 执行 `./gradlew :app:assembleRelease` → 重命名产物并生成 `update.json` → 调用 Gitee OpenAPI v5 创建发行版并上传资产。
+- **发行版资产清单**：
+  - `JellyLiteTV-v<versionName>-armeabi-v7a.apk`
+  - `JellyLiteTV-v<versionName>-arm64-v8a.apk`
+  - `update.json`（包含 `versionCode`、`versionName`、`tag`、`changelog` 与分架构 `file` / `sha256` / `size`）
+- **Gitee Go 保密参数清单**（前缀禁止使用 `GITEE_` / `GO_`）：
+  - `RELEASE_TOKEN`（具备 `projects` 权限的 Gitee 私人令牌）
+  - `JCLIENT_KEYSTORE_B64`、`JCLIENT_KEYSTORE_PASSWORD`、`JCLIENT_KEY_ALIAS`、`JCLIENT_KEY_PASSWORD`
+
+### 7.3 客户端内置更新流程
+- **独立匿名网络栈**：`UpdateHttp` 独立构建纯净 OkHttpClient（不挂业务 `AuthInterceptor`），匿名请求公开仓库 `GET https://gitee.com/api/v5/repos/{owner}/{repo}/releases/latest`；APK 内不打包任何 Token。
+- **检查时机与策略**：
+  - **启动静默检查**：`MainActivity` 首次创建延迟 3 秒检查一次；若为 `UpToDate`、`Failed` 或命中用户忽略的 `ignoredVersionCode`，均静默不打扰。
+  - **设置页手动检查**：设置页提供「检查更新（当前 vX.Y.Z）」，无论成功、已是最新或失败均给明确提示。
+- **下载校验与安装**：
+  - 通过 `AbiSelector` 按 `Build.SUPPORTED_ABIS` 顺序匹配对应 APK，流式写入 `cacheDir/updates/*.part` 并同步计算大小与 **SHA-256**，校验失败自动删包报错。
+  - 校验通过后检查 `PackageManager.canRequestPackageInstalls()`（需声明 `REQUEST_INSTALL_PACKAGES`）；未授权时引导跳转系统「安装未知应用」设置页，已授权则通过 `FileProvider`（`${applicationId}.fileprovider`）拉起系统安装器。

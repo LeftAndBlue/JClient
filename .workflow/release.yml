@@ -1,0 +1,28 @@
+version: '1.0'
+name: jclient-release
+displayName: JellyLite TV 发布
+triggers:
+  trigger: auto
+  push:
+    tags:
+      prefix:
+        - v
+stages:
+  - name: stage-release
+    displayName: 构建并发布
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@gradle
+        name: build_release
+        displayName: 构建签名 APK 并发布到发行版
+        jdkVersion: '17'
+        gradleVersion: '4.4'
+        commands:
+          - chmod +x ci/gitee-release.sh gradlew
+          - bash ci/gitee-release.sh
+        caches:
+          - ~/.gradle/caches
+          - ~/.gradle/wrapper
+          - ~/android-sdk

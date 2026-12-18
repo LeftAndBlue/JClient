@@ -9,6 +9,10 @@ import com.jmgo.jellylite.core.network.HttpClientProvider
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.JsonProvider
 import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.core.update.ApkDownloader
+import com.jmgo.jellylite.core.update.ApkInstaller
+import com.jmgo.jellylite.core.update.UpdateChecker
+import com.jmgo.jellylite.core.update.UpdatePreferences
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.audio.AudioOutputPolicy
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
@@ -31,6 +35,21 @@ class AppContainer(context: Context) {
     val authStore: AuthStore by lazy { AuthStore(appContext) }
 
     val playbackSettings: PlaybackSettings by lazy { PlaybackSettings(appContext) }
+
+    // 更新模块独立构造，不依赖含 AuthInterceptor 的 okHttpClient 与 authStore
+    val updatePreferences: UpdatePreferences by lazy { UpdatePreferences(appContext) }
+
+    val updateChecker: UpdateChecker by lazy {
+        UpdateChecker(
+            context = appContext,
+            prefs = updatePreferences,
+            json = json
+        )
+    }
+
+    val apkDownloader: ApkDownloader by lazy { ApkDownloader(appContext) }
+
+    val apkInstaller: ApkInstaller by lazy { ApkInstaller(appContext) }
 
     val authInterceptor: AuthInterceptor by lazy { AuthInterceptor(authStore) }
 
