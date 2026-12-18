@@ -20,7 +20,7 @@
 ```text
 app/src/main/java/com/jmgo/jellylite/
 ├── core/
-│   ├── auth/        # 服务器配置、Token 持久化（EncryptedSharedPreferences / DataStore）
+│   ├── auth/        # 服务器配置、Token 持久化（Keystore AES-GCM 加密 + DataStore）
 │   ├── settings/    # 播放设置（音频直通模式、DV 引擎模式，DataStore）
 │   ├── update/      # Gitee 发行版内置更新（检查、ABI 匹配、下载、SHA-256 校验、FileProvider 安装）
 │   ├── network/     # OkHttp 单例、AuthInterceptor、JellyfinApiClient、DTO 模型
@@ -80,7 +80,7 @@ app/src/main/java/com/jmgo/jellylite/
 Authorization: MediaBrowser Client="JellyLiteTV", Device="JMGO-N1S-Pro", DeviceId="<uuid>", Version="1.0.0", Token="<accessToken>"
 Accept: application/json
 ```
-*(登录前省略 `Token` 字段；图片和直放流 URL 在 `libmpv` 中通过 `http-header-fields` 传 `Authorization` 头，避免 Token 暴露在日志中。)*
+*(登录前省略 `Token` 字段；`libmpv` 通过 `http-header-fields` 只传 `X-Emby-Token`，因为 `MediaBrowser` 头里的逗号会被 `mpv` 当作列表分隔符拆开；ExoPlayer、Coil、OkHttp 均走 `AuthInterceptor` 注入的标准 `MediaBrowser` 头。)*
 
 ### 3.2 接口清单与裁剪策略
 
