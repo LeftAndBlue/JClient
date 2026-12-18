@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
@@ -81,6 +82,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private var touchHudVisible = false
     private var activePanel = ActivePanel.NONE
     private var isScreenLocked = false
+    private var consumedBackDown = false
     private var preBoostSpeed: Double? = null
     private var nextCountdownJob: Job? = null
     private var pendingNextEpisode: BaseItemDto? = null
@@ -101,17 +103,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         }
     }
 
-    private val commitSeekRunnable = Runnable {
-        if (!isSeeking) return@Runnable
-        isSeeking = false
-        viewModel.commitSeek(pendingSeekMs / 1000.0)
-        viewModel.clearPreview()
-        if (view != null && !touchHudVisible) {
-            binding.seekBar.visibility = View.GONE
-            binding.tvSeekTime.visibility = View.GONE
-            binding.trickplayPreview.hide()
-            binding.layoutTouchBottom.setBackgroundColor(0)
-        }
+    /** 方向键寻址仅预览不自动跳转；超时无操作则静默取消预览，保持原播放进度。 */
+    private val cancelKeySeekPreviewRunnable = Runnable {
+        cancelKeySeekPreview()
     }
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
@@ -136,6 +130,19 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        // 统一拦截系统返回（含手势返回）：必须先回到纯净全屏，再次返回才退出播放页
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!handleBackPressToFullscreen()) {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        )
 
         binding.surface.holder.addCallback(surfaceCallback)
         val gestureController = PlayerTouchGestureController(
@@ -241,15 +248,13 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         val ep = viewModel.episodes().getOrNull(position) ?: return@PlayerMediaCardAdapter
                         cancelNextEpisodeCountdown()
                         viewModel.playEpisode(ep)
-                        closePanel()
-                        scheduleHideTouchHud()
+                        hideTouchHud()
                     }
                     ActivePanel.CHAPTERS -> {
                         val ch = viewModel.chapters().getOrNull(position) ?: return@PlayerMediaCardAdapter
                         val targetSec = ((ch.startPositionTicks ?: 0L) / 10_000_000.0).coerceAtLeast(0.0)
                         viewModel.commitSeek(targetSec)
-                        closePanel()
-                        scheduleHideTouchHud()
+                        hideTouchHud()
                     }
                     else -> Unit
                 }
@@ -318,6 +323,22 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             closePanel()
             viewModel.playNextEpisode()
             scheduleHideTouchHud()
+        }
+
+        UiAnimations.attachFocusScale(binding.btnPlayerPlayPause, focusedScale = 1.10f)
+        listOf(
+            binding.btnPlayerRew,
+            binding.btnPlayerFwd,
+            binding.btnPlayerPrev,
+            binding.btnPlayerNext,
+            binding.btnPlayerQuality,
+            binding.btnPlayerSpeed,
+            binding.btnPlayerSubtitle,
+            binding.btnPlayerAv,
+            binding.btnPlayerEpisodes,
+            binding.btnPlayerChapters
+        ).forEach { btn ->
+            UiAnimations.attachFocusScale(btn, focusedScale = 1.05f)
         }
 
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -558,7 +579,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         return (itemTicks / 10_000L).coerceAtLeast(0L)
     }
 
-    private fun showTouchHud() {
+    private fun showTouchHud(focusPauseButton: Boolean = false) {
         if (isScreenLocked) return
         touchHudVisible = true
         UiAnimations.fadeIn(binding.layoutTouchTop)
@@ -591,6 +612,18 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.tvSeekTime.text = "${formatTime(posMs)} / ${formatTime(durMs)}"
         if (activePanel == ActivePanel.NONE) {
             scheduleHideTouchHud()
+            if (focusPauseButton || DeviceFormFactor.isTv(requireContext())) {
+                focusPauseButton()
+            }
+        }
+    }
+
+    private fun focusPauseButton() {
+        if (view == null) return
+        binding.btnPlayerPlayPause.post {
+            if (view != null && touchHudVisible && activePanel == ActivePanel.NONE) {
+                binding.btnPlayerPlayPause.requestFocus()
+            }
         }
     }
 
@@ -599,6 +632,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         seekHandler.removeCallbacks(hideTouchHudRunnable)
         closePanel()
         if (view == null) return
+        binding.root.clearFocus()
         UiAnimations.fadeOut(binding.layoutTouchTop)
         UiAnimations.fadeOut(binding.layoutTouchBottomControls)
         if (!isScreenLocked) {
@@ -714,10 +748,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private fun openPanel(panel: ActivePanel) {
         if (panel == ActivePanel.EPISODES && viewModel.episodes().isEmpty()) return
         if (panel == ActivePanel.CHAPTERS && viewModel.chapters().isEmpty()) return
+        activePanel = panel
         if (!touchHudVisible) {
             showTouchHud()
         }
-        activePanel = panel
         seekHandler.removeCallbacks(hideTouchHudRunnable)
         if (panel == ActivePanel.EPISODES || panel == ActivePanel.CHAPTERS) {
             binding.layoutPlayerPanel.visibility = View.GONE
@@ -727,8 +761,29 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             binding.layoutPlayerMediaSheet.visibility = View.GONE
             UiAnimations.fadeIn(binding.layoutPlayerPanel)
             renderActivePanel()
+            focusActivePanelDefaultItem()
         }
         updatePillHighlights()
+    }
+
+    private fun focusActivePanelDefaultItem() {
+        if (view == null || activePanel == ActivePanel.NONE) return
+        val container = binding.panelOptionsContainer
+        container.post {
+            if (view == null || activePanel == ActivePanel.NONE) return@post
+            var fallback: View? = null
+            for (i in 0 until container.childCount) {
+                val child = container.getChildAt(i)
+                if (child.isFocusable && child.visibility == View.VISIBLE) {
+                    if (child.isSelected) {
+                        child.requestFocus()
+                        return@post
+                    }
+                    if (fallback == null) fallback = child
+                }
+            }
+            fallback?.requestFocus()
+        }
     }
 
     private fun closePanel() {
@@ -1130,53 +1185,185 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         scheduleHideTouchHud()
     }
 
-    override fun onKey(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return false
+    private fun currentRemoteUiState(): PlayerRemoteKeyPolicy.UiState {
+        return PlayerRemoteKeyPolicy.UiState(
+            hasNextCountdown = pendingNextEpisode != null,
+            hasActivePanel = activePanel != ActivePanel.NONE,
+            isKeySeeking = isSeeking,
+            isHudVisible = touchHudVisible,
+            hasEpisodes = viewModel.episodes().isNotEmpty(),
+            hasChapters = viewModel.chapters().isNotEmpty()
+        )
+    }
 
-        if (activePanel != ActivePanel.NONE) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                closePanel()
-                scheduleHideTouchHud()
+    private fun mapKeyCode(keyCode: Int): PlayerRemoteKeyPolicy.Key {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> PlayerRemoteKeyPolicy.Key.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> PlayerRemoteKeyPolicy.Key.DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> PlayerRemoteKeyPolicy.Key.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> PlayerRemoteKeyPolicy.Key.RIGHT
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER -> PlayerRemoteKeyPolicy.Key.OK
+            KeyEvent.KEYCODE_BACK -> PlayerRemoteKeyPolicy.Key.BACK
+            KeyEvent.KEYCODE_MENU -> PlayerRemoteKeyPolicy.Key.MENU
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> PlayerRemoteKeyPolicy.Key.MEDIA_PLAY_PAUSE
+            else -> PlayerRemoteKeyPolicy.Key.OTHER
+        }
+    }
+
+    /**
+     * 若当前存在任意浮层/预览/底部控制栏，则先回到纯净全屏并返回 true；
+     * 若已在纯净全屏则返回 false，允许退出播放页。
+     */
+    private fun handleBackPressToFullscreen(): Boolean {
+        return when (PlayerRemoteKeyPolicy.resolve(currentRemoteUiState(), PlayerRemoteKeyPolicy.Key.BACK)) {
+            PlayerRemoteKeyPolicy.Action.DISMISS_NEXT_COUNTDOWN -> {
+                cancelNextEpisodeCountdown()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.RETURN_TO_FULLSCREEN -> {
+                hideTouchHud()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.CANCEL_KEY_SEEK -> {
+                cancelKeySeekPreview()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.HIDE_HUD -> {
+                hideTouchHud()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.EXIT_PLAYER -> false
+            else -> false
+        }
+    }
+
+    private fun togglePauseWithPill() {
+        viewModel.togglePause()
+        val pausedAfter = !viewModel.engineState.value.paused
+        showTransientGesturePill(if (pausedAfter) "已暂停" else "继续播放")
+    }
+
+    override fun onKey(event: KeyEvent): Boolean {
+        // Android 在 KEYCODE_BACK 的 ACTION_UP 触发系统返回；若 ACTION_DOWN 已被消费用于回到全屏，必须配对消费 ACTION_UP
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+            if (consumedBackDown) {
+                consumedBackDown = false
                 return true
             }
             return false
         }
+        if (event.action != KeyEvent.ACTION_DOWN) return false
 
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                viewModel.togglePause()
+        // 防止长按返回键触发 repeat 导致第一次回到全屏后立即二次退出
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount > 0 && consumedBackDown) {
+            return true
+        }
+
+        val key = mapKeyCode(event.keyCode)
+        val action = PlayerRemoteKeyPolicy.resolve(currentRemoteUiState(), key)
+
+        if (touchHudVisible && activePanel == ActivePanel.NONE &&
+            action == PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM
+        ) {
+            scheduleHideTouchHud()
+            if (key == PlayerRemoteKeyPolicy.Key.OK && view?.findFocus() == null) {
+                focusPauseButton()
+                return true
+            }
+        }
+
+        return when (action) {
+            PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM -> false
+            PlayerRemoteKeyPolicy.Action.CONSUME_NOOP -> true
+            PlayerRemoteKeyPolicy.Action.EXIT_PLAYER -> {
+                consumedBackDown = false
+                false
+            }
+            PlayerRemoteKeyPolicy.Action.DISMISS_NEXT_COUNTDOWN -> {
+                consumedBackDown = true
+                cancelNextEpisodeCountdown()
                 true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                handleSeekKey(direction = -1, repeatCount = event.repeatCount)
+            PlayerRemoteKeyPolicy.Action.RETURN_TO_FULLSCREEN -> {
+                consumedBackDown = true
+                hideTouchHud()
                 true
             }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                handleSeekKey(direction = 1, repeatCount = event.repeatCount)
+            PlayerRemoteKeyPolicy.Action.CANCEL_KEY_SEEK -> {
+                if (key == PlayerRemoteKeyPolicy.Key.BACK) consumedBackDown = true
+                cancelKeySeekPreview()
                 true
             }
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                if (viewModel.episodes().isNotEmpty()) {
-                    openPanel(ActivePanel.EPISODES)
-                    true
-                } else if (viewModel.chapters().isNotEmpty()) {
-                    openPanel(ActivePanel.CHAPTERS)
-                    true
-                } else {
-                    false
-                }
+            PlayerRemoteKeyPolicy.Action.HIDE_HUD -> {
+                consumedBackDown = true
+                hideTouchHud()
+                true
             }
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
+            PlayerRemoteKeyPolicy.Action.SHOW_HUD_FOCUS_PAUSE -> {
+                showTouchHud(focusPauseButton = true)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.FOCUS_PAUSE_BUTTON -> {
+                scheduleHideTouchHud()
+                focusPauseButton()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.CANCEL_SEEK_AND_SHOW_HUD_FOCUS_PAUSE -> {
+                cancelKeySeekPreview()
+                showTouchHud(focusPauseButton = true)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.OPEN_EPISODES -> {
+                openPanel(ActivePanel.EPISODES)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.OPEN_CHAPTERS -> {
+                openPanel(ActivePanel.CHAPTERS)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.CANCEL_SEEK_AND_OPEN_EPISODES -> {
+                cancelKeySeekPreview()
+                openPanel(ActivePanel.EPISODES)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.CANCEL_SEEK_AND_OPEN_CHAPTERS -> {
+                cancelKeySeekPreview()
+                openPanel(ActivePanel.CHAPTERS)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.OPEN_MENU -> {
                 openPanel(ActivePanel.MENU)
                 true
             }
-            else -> false
+            PlayerRemoteKeyPolicy.Action.CANCEL_SEEK_AND_OPEN_MENU -> {
+                cancelKeySeekPreview()
+                openPanel(ActivePanel.MENU)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.PREVIEW_SEEK_LEFT -> {
+                handleSeekKey(direction = -1, repeatCount = event.repeatCount)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.PREVIEW_SEEK_RIGHT -> {
+                handleSeekKey(direction = 1, repeatCount = event.repeatCount)
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.COMMIT_KEY_SEEK -> {
+                commitKeySeekPreview()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.TOGGLE_PAUSE -> {
+                togglePauseWithPill()
+                true
+            }
         }
     }
 
     private fun handleSeekKey(direction: Int, repeatCount: Int) {
         val state = viewModel.engineState.value
-        val durationMs = (state.durationSec * 1000.0).toLong().coerceAtLeast(0L)
+        val durationMs = effectiveDurationMs()
         if (!isSeeking) {
             isSeeking = true
             pendingSeekMs = (state.positionSec * 1000.0).toLong().coerceAtLeast(0L)
@@ -1189,18 +1376,63 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         val next = pendingSeekMs + direction * stepMs
         pendingSeekMs = if (durationMs > 0L) next.coerceIn(0L, durationMs) else next.coerceAtLeast(0L)
 
+        binding.layoutTouchBottom.setBackgroundResource(R.drawable.bg_player_bottom_gradient)
         binding.seekBar.visibility = View.VISIBLE
-        binding.tvSeekTime.visibility = View.VISIBLE
         val maxSec = (durationMs / 1000L).toInt().coerceAtLeast(1)
         val curSec = (pendingSeekMs / 1000L).toInt().coerceIn(0, maxSec)
         binding.seekBar.max = maxSec
         binding.seekBar.progress = curSec
         binding.tvSeekTime.text = "${formatTime(pendingSeekMs)} / ${formatTime(durationMs)}"
+        showStickyGesturePill(
+            getString(
+                R.string.player_seek_confirm_fmt,
+                formatTime(pendingSeekMs),
+                formatTime(durationMs)
+            )
+        )
 
         viewModel.onSeekPreview(pendingSeekMs)
 
-        seekHandler.removeCallbacks(commitSeekRunnable)
-        seekHandler.postDelayed(commitSeekRunnable, SEEK_COMMIT_DELAY_MS)
+        // 仅预览不直接跳转；超时无操作静默取消预览，只有按确认键才执行跳转
+        seekHandler.removeCallbacks(cancelKeySeekPreviewRunnable)
+        seekHandler.postDelayed(cancelKeySeekPreviewRunnable, SEEK_PREVIEW_IDLE_CANCEL_MS)
+    }
+
+    private fun commitKeySeekPreview() {
+        if (!isSeeking) return
+        seekHandler.removeCallbacks(cancelKeySeekPreviewRunnable)
+        isSeeking = false
+        viewModel.commitSeek(pendingSeekMs / 1000.0)
+        viewModel.clearPreview()
+        hideGesturePill()
+        if (view != null && !touchHudVisible) {
+            binding.seekBar.visibility = View.GONE
+            binding.tvSeekTime.visibility = View.GONE
+            binding.trickplayPreview.hide()
+            binding.layoutTouchBottom.setBackgroundColor(0)
+        }
+    }
+
+    private fun cancelKeySeekPreview() {
+        if (!isSeeking) return
+        seekHandler.removeCallbacks(cancelKeySeekPreviewRunnable)
+        isSeeking = false
+        viewModel.clearPreview()
+        hideGesturePill()
+        if (view != null) {
+            val durMs = effectiveDurationMs()
+            val posMs = (viewModel.engineState.value.positionSec * 1000.0).toLong().coerceAtLeast(0L)
+            val maxSec = (durMs / 1000L).toInt().coerceAtLeast(1)
+            binding.seekBar.max = maxSec
+            binding.seekBar.progress = (posMs / 1000L).toInt().coerceIn(0, maxSec)
+            binding.tvSeekTime.text = "${formatTime(posMs)} / ${formatTime(durMs)}"
+            if (!touchHudVisible) {
+                binding.seekBar.visibility = View.GONE
+                binding.tvSeekTime.visibility = View.GONE
+                binding.trickplayPreview.hide()
+                binding.layoutTouchBottom.setBackgroundColor(0)
+            }
+        }
     }
 
     private fun renderSkipSegmentButton(segment: MediaSegmentDto?) {
@@ -1247,6 +1479,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         cancelNextEpisodeCountdown()
         seekHandler.removeCallbacksAndMessages(null)
         isSeeking = false
+        consumedBackDown = false
         binding.surface.keepScreenOn = false
         binding.surface.holder.removeCallback(surfaceCallback)
         (viewModel.activeEngine.value as? ExoEngine)?.attachSubtitleView(null)
@@ -1257,8 +1490,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     companion object {
         private const val ARG_ITEM_ID = "arg_item_id"
         private const val ARG_RESUME_TICKS = "arg_resume_ticks"
-        private const val SEEK_COMMIT_DELAY_MS = 800L
-        private const val TOUCH_HUD_AUTO_HIDE_MS = 4000L
+        private const val SEEK_PREVIEW_IDLE_CANCEL_MS = 8000L
+        private const val TOUCH_HUD_AUTO_HIDE_MS = 4500L
         private const val NEXT_EPISODE_COUNTDOWN_SEC = 5
 
         fun newInstance(itemId: String, resumeTicks: Long? = null): PlayerFragment {

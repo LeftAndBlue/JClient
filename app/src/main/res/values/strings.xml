@@ -84,6 +84,7 @@
     <string name="player_sub_size_label">字号</string>
     <string name="player_sub_delay_label">时间偏移</string>
     <string name="player_sub_pos_label">垂直位置</string>
+    <string name="player_seek_confirm_fmt">%1$s / %2$s · 按确认跳转</string>
     <string name="player_error_fmt">播放出错：%1$s</string>
 
     <!-- 设置页 -->

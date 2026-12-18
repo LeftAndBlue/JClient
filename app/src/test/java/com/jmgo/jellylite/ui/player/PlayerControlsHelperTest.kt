@@ -152,4 +152,111 @@ class PlayerControlsHelperTest {
         assertFalse(map.containsKey("tone-mapping"))
         assertFalse(map.containsKey("dither-depth"))
     }
+
+    @Test
+    fun remotePolicyFullscreenUpDownAndSeekRequireConfirm() {
+        val fullscreenWithEpisodes = PlayerRemoteKeyPolicy.UiState(hasEpisodes = true, hasChapters = true)
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.OPEN_EPISODES,
+            PlayerRemoteKeyPolicy.resolve(fullscreenWithEpisodes, PlayerRemoteKeyPolicy.Key.UP)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.SHOW_HUD_FOCUS_PAUSE,
+            PlayerRemoteKeyPolicy.resolve(fullscreenWithEpisodes, PlayerRemoteKeyPolicy.Key.DOWN)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PREVIEW_SEEK_LEFT,
+            PlayerRemoteKeyPolicy.resolve(fullscreenWithEpisodes, PlayerRemoteKeyPolicy.Key.LEFT)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PREVIEW_SEEK_RIGHT,
+            PlayerRemoteKeyPolicy.resolve(fullscreenWithEpisodes, PlayerRemoteKeyPolicy.Key.RIGHT)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.TOGGLE_PAUSE,
+            PlayerRemoteKeyPolicy.resolve(fullscreenWithEpisodes, PlayerRemoteKeyPolicy.Key.OK)
+        )
+
+        val seeking = PlayerRemoteKeyPolicy.UiState(isKeySeeking = true, hasEpisodes = true)
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PREVIEW_SEEK_LEFT,
+            PlayerRemoteKeyPolicy.resolve(seeking, PlayerRemoteKeyPolicy.Key.LEFT)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.COMMIT_KEY_SEEK,
+            PlayerRemoteKeyPolicy.resolve(seeking, PlayerRemoteKeyPolicy.Key.OK)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.CANCEL_SEEK_AND_SHOW_HUD_FOCUS_PAUSE,
+            PlayerRemoteKeyPolicy.resolve(seeking, PlayerRemoteKeyPolicy.Key.DOWN)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.CANCEL_SEEK_AND_OPEN_EPISODES,
+            PlayerRemoteKeyPolicy.resolve(seeking, PlayerRemoteKeyPolicy.Key.UP)
+        )
+    }
+
+    @Test
+    fun remotePolicyHudAllowsHorizontalNavigationAndDownFocusesPause() {
+        val hudOpen = PlayerRemoteKeyPolicy.UiState(isHudVisible = true, hasEpisodes = true)
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM,
+            PlayerRemoteKeyPolicy.resolve(hudOpen, PlayerRemoteKeyPolicy.Key.LEFT)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM,
+            PlayerRemoteKeyPolicy.resolve(hudOpen, PlayerRemoteKeyPolicy.Key.RIGHT)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM,
+            PlayerRemoteKeyPolicy.resolve(hudOpen, PlayerRemoteKeyPolicy.Key.OK)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.FOCUS_PAUSE_BUTTON,
+            PlayerRemoteKeyPolicy.resolve(hudOpen, PlayerRemoteKeyPolicy.Key.DOWN)
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.OPEN_EPISODES,
+            PlayerRemoteKeyPolicy.resolve(hudOpen, PlayerRemoteKeyPolicy.Key.UP)
+        )
+    }
+
+    @Test
+    fun remotePolicyBackAlwaysReturnsToFullscreenBeforeExiting() {
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.DISMISS_NEXT_COUNTDOWN,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(hasNextCountdown = true),
+                PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.RETURN_TO_FULLSCREEN,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(hasActivePanel = true, isHudVisible = true),
+                PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.CANCEL_KEY_SEEK,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(isKeySeeking = true),
+                PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.HIDE_HUD,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(isHudVisible = true),
+                PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.EXIT_PLAYER,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(),
+                PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+    }
 }
