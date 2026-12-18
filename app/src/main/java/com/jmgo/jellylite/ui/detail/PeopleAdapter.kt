@@ -3,6 +3,8 @@ package com.jmgo.jellylite.ui.detail
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
+import coil3.request.crossfade
 import com.jmgo.jellylite.databinding.ItemPersonBinding
 
 /**
@@ -52,7 +54,14 @@ class PeopleAdapter(
         fun bind(item: PersonUi) {
             binding.tvName.text = item.name
             binding.tvRole.text = item.role.orEmpty()
-            // TODO M1: Coil 加载 item.imageUrl 到 binding.ivAvatar
+            val url = item.imageUrl
+            if (url.isNullOrBlank()) {
+                binding.ivAvatar.setImageDrawable(null)
+            } else {
+                binding.ivAvatar.load(url) {
+                    crossfade(false)
+                }
+            }
             binding.root.setOnClickListener { onClick(item) }
         }
     }

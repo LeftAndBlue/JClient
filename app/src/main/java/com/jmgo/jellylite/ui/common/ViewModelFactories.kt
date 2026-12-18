@@ -1,0 +1,84 @@
+package com.jmgo.jellylite.ui.common
+
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.jmgo.jellylite.AppContainer
+import com.jmgo.jellylite.JellyLiteApp
+import com.jmgo.jellylite.ui.detail.DetailViewModel
+import com.jmgo.jellylite.ui.home.HomeViewModel
+import com.jmgo.jellylite.ui.library.LibraryViewModel
+import com.jmgo.jellylite.ui.login.LoginViewModel
+import com.jmgo.jellylite.ui.player.PlayerViewModel
+import com.jmgo.jellylite.ui.settings.SettingsViewModel
+
+/**
+ * 统一 ViewModel 工厂集合，通过 AppContainer 为各页面注入依赖（DESIGN §1.2）。
+ */
+fun Fragment.appContainer(): AppContainer =
+    (requireActivity().application as JellyLiteApp).container
+
+object ViewModelFactories {
+
+    fun login(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            LoginViewModel(
+                authRepository = container.authRepository,
+                authStore = container.authStore
+            )
+        }
+    }
+
+    fun home(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            HomeViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                authRepository = container.authRepository,
+                swrCache = container.swrCache,
+                appScope = container.appScope
+            )
+        }
+    }
+
+    fun library(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            LibraryViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                swrCache = container.swrCache,
+                appScope = container.appScope
+            )
+        }
+    }
+
+    fun detail(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            DetailViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore
+            )
+        }
+    }
+
+    fun player(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            PlayerViewModel(
+                controller = container.videoPlaybackController,
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                trickplayRepository = container.trickplayRepository
+            )
+        }
+    }
+
+    fun settings(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            SettingsViewModel(
+                playbackSettings = container.playbackSettings,
+                capabilities = container.deviceMediaCapabilities
+            )
+        }
+    }
+}

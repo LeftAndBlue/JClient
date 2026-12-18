@@ -4,6 +4,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
+import coil3.request.crossfade
 import com.jmgo.jellylite.databinding.ItemEpisodeBinding
 import kotlin.math.roundToInt
 
@@ -67,7 +69,14 @@ class EpisodeAdapter(
             } else {
                 binding.progressPlayed.visibility = View.GONE
             }
-            // TODO M1: Coil 加载 item.thumbUrl 到 binding.ivThumb
+            val url = item.thumbUrl
+            if (url.isNullOrBlank()) {
+                binding.ivThumb.setImageDrawable(null)
+            } else {
+                binding.ivThumb.load(url) {
+                    crossfade(false)
+                }
+            }
             binding.root.setOnClickListener { onClick(item) }
         }
     }

@@ -4,6 +4,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
+import coil3.request.crossfade
 import com.jmgo.jellylite.databinding.ItemPosterBinding
 import java.util.Locale
 
@@ -55,7 +57,14 @@ class PosterAdapter(
             } else {
                 binding.tvRating.visibility = View.GONE
             }
-            // TODO M1: Coil 加载 item.imageUrl 到 binding.ivPoster
+            val url = item.imageUrl
+            if (url.isNullOrBlank()) {
+                binding.ivPoster.setImageDrawable(null)
+            } else {
+                binding.ivPoster.load(url) {
+                    crossfade(false)
+                }
+            }
             binding.root.setOnClickListener { onClick(item) }
         }
     }

@@ -2,19 +2,207 @@ package com.jmgo.jellylite.ui.detail
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import coil3.load
+import coil3.request.crossfade
+import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentDetailBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.Navigator
+import com.jmgo.jellylite.ui.common.ViewModelFactories
+import com.jmgo.jellylite.ui.common.appContainer
+import com.jmgo.jellylite.ui.player.PlayerFragment
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
- * 电影/剧集详情页 + 季/集横向快选 + 收藏/已看按钮（DESIGN §1.2）。
+ * 电影/剧集详情页 + 季/集横向快选 + 媒体角标 + 演员照片行（DESIGN §1.2, §2, §5）。
  */
 class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
+
+    private val viewModel: DetailViewModel by viewModels {
+        ViewModelFactories.detail(appContainer())
+    }
+
+    private lateinit var seasonAdapter: SeasonAdapter
+    private lateinit var episodeAdapter: EpisodeAdapter
+    private lateinit var peopleAdapter: PeopleAdapter
+    private var backdropLoaded = false
 
     override fun inflateBinding(
         inflater: LayoutInflater,
         container: ViewGroup?
     ): FragmentDetailBinding = FragmentDetailBinding.inflate(inflater, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        seasonAdapter = SeasonAdapter { season ->
+            viewModel.selectSeason(season.id)
+        }
+        episodeAdapter = EpisodeAdapter { ep ->
+            val raw = viewModel.uiState.value.rawEpisodes.firstOrNull { it.id == ep.id }
+            Navigator.push(
+                parentFragmentManager,
+                PlayerFragment.newInstance(
+                    itemId = ep.id,
+                    resumeTicks = raw?.userData?.playbackPositionTicks
+                )
+            )
+        }
+        peopleAdapter = PeopleAdapter()
+
+        binding.rvSeasons.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvSeasons.adapter = seasonAdapter
+
+        binding.rvEpisodes.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvEpisodes.adapter = episodeAdapter
+
+        binding.rvPeople.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvPeople.adapter = peopleAdapter
+
+        binding.btnPlay.setOnClickListener { launchPlay(restart = false) }
+        binding.btnPlayRestart.setOnClickListener { launchPlay(restart = true) }
+
+        val itemId = arguments?.getString(ARG_ITEM_ID).orEmpty()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state -> render(state) }
+            }
+        }
+
+        if (itemId.isNotBlank()) {
+            viewModel.loadDetail(itemId)
+        }
+        binding.btnPlay.requestFocus()
+    }
+
+    private fun launchPlay(restart: Boolean) {
+        val target = viewModel.resolvePlayTarget(restart)
+        if (target == null) {
+            Toast.makeText(requireContext(), R.string.detail_no_playable, Toast.LENGTH_SHORT).show()
+            return
+        }
+        Navigator.push(
+            parentFragmentManager,
+            PlayerFragment.newInstance(itemId = target.first, resumeTicks = target.second)
+        )
+    }
+
+    private fun render(state: DetailUiState) {
+        state.error?.let { err ->
+            Toast.makeText(requireContext(), err, Toast.LENGTH_SHORT).show()
+        }
+        val item = state.item ?: return
+
+        binding.tvTitle.text = item.name.orEmpty()
+        binding.tvMeta.text = buildMetaText(item)
+        val tagline = item.taglines?.firstOrNull().orEmpty()
+        binding.tvTagline.text = tagline
+        binding.tvTagline.visibility = if (tagline.isNotEmpty()) View.VISIBLE else View.GONE
+        binding.tvOverview.text = item.overview.orEmpty()
+
+        val hasResume = (item.userData?.playbackPositionTicks ?: 0L) > 0L ||
+            state.rawEpisodes.any { (it.userData?.playbackPositionTicks ?: 0L) > 0L }
+        binding.btnPlay.setText(if (hasResume) R.string.detail_resume else R.string.detail_play)
+        binding.btnPlayRestart.visibility = if (hasResume) View.VISIBLE else View.GONE
+
+        if (!backdropLoaded && !state.backdropUrl.isNullOrBlank()) {
+            backdropLoaded = true
+            binding.ivBackdrop.visibility = View.VISIBLE
+            binding.ivBackdrop.load(state.backdropUrl) { crossfade(false) }
+        }
+        if (!state.posterUrl.isNullOrBlank()) {
+            binding.ivPoster.load(state.posterUrl) { crossfade(false) }
+        }
+
+        renderBadges(state.badges)
+
+        seasonAdapter.submitList(state.seasons)
+        val hasSeasons = state.seasons.isNotEmpty()
+        binding.tvSeasonsTitle.visibility = if (hasSeasons) View.VISIBLE else View.GONE
+        binding.rvSeasons.visibility = if (hasSeasons) View.VISIBLE else View.GONE
+
+        episodeAdapter.submitList(state.episodes)
+        val hasEpisodes = state.episodes.isNotEmpty()
+        binding.tvEpisodesTitle.visibility = if (hasEpisodes) View.VISIBLE else View.GONE
+        binding.rvEpisodes.visibility = if (hasEpisodes) View.VISIBLE else View.GONE
+
+        peopleAdapter.submitList(state.people)
+        val hasPeople = state.people.isNotEmpty()
+        binding.tvPeopleTitle.visibility = if (hasPeople) View.VISIBLE else View.GONE
+        binding.rvPeople.visibility = if (hasPeople) View.VISIBLE else View.GONE
+    }
+
+    private fun renderBadges(badges: List<MediaBadge>) {
+        binding.llBadges.removeAllViews()
+        if (badges.isEmpty()) {
+            binding.llBadges.visibility = View.GONE
+            return
+        }
+        binding.llBadges.visibility = View.VISIBLE
+        val ctx = requireContext()
+        val bgColor = ContextCompat.getColor(ctx, R.color.bg_surface)
+        val textColor = ContextCompat.getColor(ctx, R.color.accent_primary)
+        for (badge in badges) {
+            val tv = TextView(ctx).apply {
+                text = badgeLabel(badge)
+                textSize = 12f
+                setTextColor(textColor)
+                setBackgroundColor(bgColor)
+                setPadding(12, 4, 12, 4)
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = 8
+            }
+            binding.llBadges.addView(tv, lp)
+        }
+    }
+
+    private fun badgeLabel(badge: MediaBadge): String = when (badge) {
+        MediaBadge.UHD_4K -> "4K"
+        MediaBadge.DOLBY_VISION -> "Dolby Vision"
+        MediaBadge.HDR10 -> "HDR10"
+        MediaBadge.HDR10_PLUS -> "HDR10+"
+        MediaBadge.HLG -> "HLG"
+        MediaBadge.DOLBY_ATMOS -> "Atmos"
+        MediaBadge.DOLBY_TRUEHD -> "TrueHD"
+        MediaBadge.DOLBY_DIGITAL_PLUS -> "DD+"
+        MediaBadge.DOLBY_DIGITAL -> "DD"
+        MediaBadge.DTS_X -> "DTS:X"
+    }
+
+    private fun buildMetaText(item: BaseItemDto): String {
+        val parts = mutableListOf<String>()
+        item.productionYear?.let { parts += it.toString() }
+        item.communityRating?.let { parts += String.format(Locale.US, "★ %.1f", it) }
+        item.runTimeTicks?.let { ticks ->
+            val minutes = (ticks / 600_000_000L).toInt()
+            if (minutes > 0) parts += "${minutes}分钟"
+        }
+        item.officialRating?.takeIf { it.isNotBlank() }?.let { parts += it }
+        if (!item.genres.isNullOrEmpty()) {
+            parts += item.genres.take(3).joinToString("/")
+        }
+        return parts.joinToString(" · ")
+    }
 
     companion object {
         const val ARG_ITEM_ID: String = "arg_item_id"

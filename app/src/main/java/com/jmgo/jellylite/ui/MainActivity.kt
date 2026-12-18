@@ -3,17 +3,20 @@ package com.jmgo.jellylite.ui
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.jmgo.jellylite.JellyLiteApp
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.ActivityMainBinding
 import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
+import com.jmgo.jellylite.ui.home.HomeFragment
 import com.jmgo.jellylite.ui.login.LoginFragment
 import com.jmgo.jellylite.ui.update.UpdateUiController
+import kotlinx.coroutines.launch
 
 /**
- * 单 Activity 主容器（DESIGN §1.2 & §5 & §7）。
- * 负责承载 Fragment 栈、底部音乐迷你栏、遥控器按键分发与内置更新调度。
+ * 单 Activity 主容器（DESIGN §1.2, §2 Auth, §5, §7）。
+ * 冷启动检测本地加密会话，有效直进首页，否则进登录页；并调度静默检查更新。
  */
 class MainActivity : AppCompatActivity() {
 
@@ -37,7 +40,12 @@ class MainActivity : AppCompatActivity() {
         )
 
         if (savedInstanceState == null) {
-            Navigator.replaceRoot(supportFragmentManager, LoginFragment())
+            lifecycleScope.launch {
+                val session = runCatching { container.authStore.load() }.getOrNull()
+                if (isFinishing || isDestroyed) return@launch
+                val target = if (session != null) HomeFragment() else LoginFragment()
+                Navigator.replaceRoot(supportFragmentManager, target)
+            }
             updateUi.checkSilently()
         }
     }

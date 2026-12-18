@@ -6,15 +6,19 @@ package com.jmgo.jellylite.ui.common
  */
 class FocusMemory {
 
+    private val positions = mutableMapOf<String, Int>()
+
     fun save(scope: String, positionOrViewId: Int) {
-        TODO("M1: 记录指定作用域最后焦点位置 (DESIGN §5)")
+        positions[scope] = positionOrViewId
     }
 
-    fun restore(scope: String): Int? {
-        TODO("M1: 取出指定作用域记录的焦点位置 (DESIGN §5)")
-    }
+    fun restore(scope: String): Int? = positions[scope]
 
     fun clear(scope: String? = null) {
-        TODO("M1: 清理焦点记忆")
+        if (scope == null) {
+            positions.clear()
+        } else {
+            positions.remove(scope)
+        }
     }
 }

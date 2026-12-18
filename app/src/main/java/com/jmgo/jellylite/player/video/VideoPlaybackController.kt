@@ -59,6 +59,15 @@ class VideoPlaybackController(
         }
     }
 
+    fun updateSurfaceSize(width: Int, height: Int) {
+        surfaceWidth = width
+        surfaceHeight = height
+        val engine = _activeEngine.value
+        if (engine is MpvEngine) {
+            engine.setSurfaceSize(width, height)
+        }
+    }
+
     fun detachSurface() {
         currentSurface = null
         _activeEngine.value?.detachSurface()

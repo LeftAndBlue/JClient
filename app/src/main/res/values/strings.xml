@@ -1,25 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">JellyLite TV</string>
-    <string name="placeholder_login">登录页（框架占位）</string>
-    <string name="action_enter_home_placeholder">进入首页（占位）</string>
-    <string name="placeholder_home">首页（框架占位）</string>
-    <string name="placeholder_library">媒体库海报墙（框架占位）</string>
-    <string name="placeholder_detail">详情页（框架占位）</string>
+
+    <!-- 登录页 -->
+    <string name="login_title">连接 Jellyfin 服务器</string>
+    <string name="login_hint_server">服务器地址（如 http://192.168.1.10:8096）</string>
+    <string name="login_hint_username">用户名</string>
+    <string name="login_hint_password">密码</string>
+    <string name="login_btn_submit">登录</string>
+    <string name="login_btn_quick_connect">Quick Connect</string>
+    <string name="login_btn_settings">设置</string>
+    <string name="login_quick_connect_tip">请在手机或网页端「设置 → 快速连接」输入上方短码完成授权</string>
+    <string name="login_status_connecting">正在连接服务器…</string>
+    <string name="login_status_qc_polling">正在等待 Quick Connect 授权…</string>
+    <string name="login_error_empty_server">请输入服务器地址</string>
+    <string name="login_error_empty_username">请输入用户名</string>
+
+    <!-- 首页 & 导航 -->
+    <string name="nav_home">首页</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_logout">退出登录</string>
+    <string name="home_section_resume">继续观看</string>
+    <string name="home_section_next_up">下一集</string>
+    <string name="home_section_views">媒体库</string>
+    <string name="home_feature_coming_soon">该功能将在后续版本提供</string>
+    <string name="home_empty_hint">暂无媒体条目，请检查媒体库权限或刷新</string>
+
+    <!-- 详情页 -->
+    <string name="detail_play">播放</string>
+    <string name="detail_resume">继续播放</string>
+    <string name="detail_play_from_start">从头播放</string>
+    <string name="detail_section_seasons">季列表</string>
+    <string name="detail_section_episodes">剧集列表</string>
+    <string name="detail_section_people">演职人员</string>
+    <string name="detail_no_playable">暂无可播放的媒体资源</string>
+
+    <!-- 播放页 -->
+    <string name="player_loading">正在准备播放…</string>
+    <string name="player_menu_title">播放控制</string>
+    <string name="player_menu_audio">切换音轨</string>
+    <string name="player_menu_subtitle">切换字幕</string>
+    <string name="player_menu_speed">播放倍速</string>
+    <string name="player_subtitle_off">关闭字幕</string>
+    <string name="player_episodes_title">选择剧集</string>
+    <string name="player_error_fmt">播放出错：%1$s</string>
+
+    <!-- 设置页 -->
+    <string name="settings_title">播放与系统设置</string>
+    <string name="setting_audio_passthrough_fmt">杜比音效输出：%1$s</string>
+    <string name="setting_dv_engine_fmt">杜比视界内核：%1$s</string>
+    <string name="setting_check_update_fmt">检查更新（当前 v%1$s）</string>
+    <string name="mode_audio_auto">自动</string>
+    <string name="mode_audio_passthrough">强制直通</string>
+    <string name="mode_audio_decode">强制软解 PCM</string>
+    <string name="mode_dv_auto">自动（支持则 Exo 硬解）</string>
+    <string name="mode_dv_force_mpv">强制 libmpv</string>
+
+    <!-- 保留占位与内置更新 -->
     <string name="placeholder_search">搜索页（框架占位）</string>
     <string name="placeholder_music">音乐库列表页（框架占位）</string>
     <string name="placeholder_music_player">音乐播放页（框架占位）</string>
     <string name="placeholder_livetv">Live TV 直播页（框架占位）</string>
-    <string name="placeholder_player">全屏视频播放页（框架占位）</string>
     <string name="placeholder_mini_player">迷你音乐栏（占位）</string>
-    <string name="placeholder_settings">播放设置（框架占位）</string>
-    <string name="setting_audio_passthrough_placeholder">杜比音效输出：自动</string>
-    <string name="setting_dv_engine_placeholder">杜比视界内核：自动</string>
-    <string name="detail_section_seasons">季列表</string>
-    <string name="detail_section_episodes">剧集列表</string>
-    <string name="detail_section_people">演职人员</string>
-    <string name="action_open_settings_placeholder">设置（占位）</string>
-    <string name="setting_check_update_fmt">检查更新（当前 v%1$s）</string>
     <string name="update_checking">正在检查更新…</string>
     <string name="update_up_to_date">当前已是最新版本</string>
     <string name="update_check_failed_fmt">检查更新失败：%1$s</string>

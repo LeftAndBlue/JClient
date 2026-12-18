@@ -4,16 +4,29 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.jmgo.jellylite.BuildConfig
 import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.settings.AudioPassthroughMode
+import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
 import com.jmgo.jellylite.databinding.FragmentSettingsBinding
 import com.jmgo.jellylite.ui.MainActivity
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.ViewModelFactories
+import com.jmgo.jellylite.ui.common.appContainer
+import kotlinx.coroutines.launch
 
 /**
- * 播放与更新设置页（杜比音效直通 / 杜比视界内核切换 / 手动检查更新，DESIGN §1.2, §5, §7）。
+ * 播放与更新设置页（杜比音效直通 / 杜比视界内核切换 / 设备能力诊断 / 手动检查更新，DESIGN §1.2, §5, §7）。
  */
 class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
+
+    private val viewModel: SettingsViewModel by viewModels {
+        ViewModelFactories.settings(appContainer())
+    }
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -22,11 +35,50 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        binding.itemAudioPassthrough.setOnClickListener {
+            viewModel.cycleAudioPassthroughMode()
+        }
+        binding.itemDvEngine.setOnClickListener {
+            viewModel.cycleDolbyVisionEngineMode()
+        }
         binding.itemCheckUpdate.text =
             getString(R.string.setting_check_update_fmt, BuildConfig.VERSION_NAME)
         binding.itemCheckUpdate.setOnClickListener {
             (requireActivity() as MainActivity).updateUi.checkManually()
         }
-        binding.itemCheckUpdate.requestFocus()
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.audioMode.collect { mode ->
+                        val label = when (mode) {
+                            AudioPassthroughMode.AUTO -> getString(R.string.mode_audio_auto)
+                            AudioPassthroughMode.PASSTHROUGH -> getString(R.string.mode_audio_passthrough)
+                            AudioPassthroughMode.DECODE -> getString(R.string.mode_audio_decode)
+                        }
+                        binding.itemAudioPassthrough.text =
+                            getString(R.string.setting_audio_passthrough_fmt, label)
+                    }
+                }
+                launch {
+                    viewModel.dvMode.collect { mode ->
+                        val label = when (mode) {
+                            DolbyVisionEngineMode.AUTO -> getString(R.string.mode_dv_auto)
+                            DolbyVisionEngineMode.FORCE_MPV -> getString(R.string.mode_dv_force_mpv)
+                        }
+                        binding.itemDvEngine.text =
+                            getString(R.string.setting_dv_engine_fmt, label)
+                    }
+                }
+                launch {
+                    viewModel.capabilitiesSummary.collect { summary ->
+                        binding.tvCapabilities.text = summary
+                    }
+                }
+            }
+        }
+
+        binding.itemAudioPassthrough.requestFocus()
     }
 }

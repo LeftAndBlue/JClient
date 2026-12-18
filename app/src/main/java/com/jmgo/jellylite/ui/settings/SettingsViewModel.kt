@@ -1,19 +1,70 @@
 package com.jmgo.jellylite.ui.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
+import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 播放设置页状态管理（DESIGN §1.2, §4.3, §4.4, §5）。
+ * 播放设置与能力诊断状态管理（DESIGN §1.2, §4.3, §4.4, §5）。
  */
-class SettingsViewModel : ViewModel() {
+class SettingsViewModel(
+    private val playbackSettings: PlaybackSettings,
+    private val capabilities: DeviceMediaCapabilities
+) : ViewModel() {
+
+    val audioMode: StateFlow<AudioPassthroughMode> = playbackSettings.audioPassthroughMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioPassthroughMode.AUTO)
+
+    val dvMode: StateFlow<DolbyVisionEngineMode> = playbackSettings.dolbyVisionEngineMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DolbyVisionEngineMode.AUTO)
+
+    private val _capabilitiesSummary = MutableStateFlow("")
+    val capabilitiesSummary: StateFlow<String> = _capabilitiesSummary.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val summary = withContext(Dispatchers.IO) { capabilities.summary() }
+            _capabilitiesSummary.value = summary
+        }
+    }
 
     fun setAudioPassthroughMode(mode: AudioPassthroughMode) {
-        TODO("M1: 保存杜比音效直通策略到 PlaybackSettings (DESIGN §4.4)")
+        viewModelScope.launch {
+            playbackSettings.setAudioPassthroughMode(mode)
+        }
     }
 
     fun setDolbyVisionEngineMode(mode: DolbyVisionEngineMode) {
-        TODO("M1: 保存杜比视界播放内核策略到 PlaybackSettings (DESIGN §4.3)")
+        viewModelScope.launch {
+            playbackSettings.setDolbyVisionEngineMode(mode)
+        }
+    }
+
+    fun cycleAudioPassthroughMode() {
+        val next = when (audioMode.value) {
+            AudioPassthroughMode.AUTO -> AudioPassthroughMode.PASSTHROUGH
+            AudioPassthroughMode.PASSTHROUGH -> AudioPassthroughMode.DECODE
+            AudioPassthroughMode.DECODE -> AudioPassthroughMode.AUTO
+        }
+        setAudioPassthroughMode(next)
+    }
+
+    fun cycleDolbyVisionEngineMode() {
+        val next = when (dvMode.value) {
+            DolbyVisionEngineMode.AUTO -> DolbyVisionEngineMode.FORCE_MPV
+            DolbyVisionEngineMode.FORCE_MPV -> DolbyVisionEngineMode.AUTO
+        }
+        setDolbyVisionEngineMode(next)
     }
 }
