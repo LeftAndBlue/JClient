@@ -22,6 +22,7 @@ import com.jmgo.jellylite.ui.detail.DetailFragment
 import com.jmgo.jellylite.ui.library.LibraryFragment
 import com.jmgo.jellylite.ui.login.LoginFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
+import com.jmgo.jellylite.ui.search.SearchFragment
 import com.jmgo.jellylite.ui.settings.SettingsFragment
 import kotlinx.coroutines.launch
 
@@ -68,6 +69,9 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>() {
         setupHorizontalRow(binding.rvViews, viewsAdapter)
 
         binding.navHome.setOnClickListener { viewModel.loadHome() }
+        binding.navSearch.setOnClickListener {
+            Navigator.push(parentFragmentManager, SearchFragment())
+        }
         binding.navSettings.setOnClickListener {
             Navigator.push(parentFragmentManager, SettingsFragment())
         }
@@ -167,7 +171,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>() {
         val focused = view?.findFocus()
         if (focused != null) {
             when (focused.id) {
-                R.id.nav_home, R.id.nav_settings, R.id.nav_logout -> {
+                R.id.nav_home, R.id.nav_search, R.id.nav_settings, R.id.nav_logout -> {
                     viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_RAIL)
                     viewModel.focusMemory.save(SCOPE_RAIL_ID, focused.id)
                 }

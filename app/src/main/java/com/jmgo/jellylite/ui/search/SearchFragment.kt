@@ -1,17 +1,131 @@
 package com.jmgo.jellylite.ui.search
 
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
+import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.FragmentSearchBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.Navigator
+import com.jmgo.jellylite.ui.common.PosterAdapter
+import com.jmgo.jellylite.ui.common.ViewModelFactories
+import com.jmgo.jellylite.ui.common.appContainer
+import com.jmgo.jellylite.ui.detail.DetailFragment
+import com.jmgo.jellylite.ui.player.PlayerFragment
+import kotlinx.coroutines.launch
 
 /**
  * 遥控器友好搜索页（DESIGN §1.2 & §6 M2）。
  */
 class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
 
+    private val viewModel: SearchViewModel by viewModels {
+        ViewModelFactories.search(appContainer())
+    }
+
+    private lateinit var adapter: PosterAdapter
+    private var currentResults: List<SearchResultUi> = emptyList()
+
     override fun inflateBinding(
         inflater: LayoutInflater,
         container: ViewGroup?
     ): FragmentSearchBinding = FragmentSearchBinding.inflate(inflater, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        adapter = PosterAdapter { poster ->
+            val hit = currentResults.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
+            openSearchResult(hit)
+        }
+        binding.rvResults.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN)
+        binding.rvResults.adapter = adapter
+
+        binding.btnClear.setOnClickListener {
+            binding.etSearch.setText("")
+            binding.etSearch.requestFocus()
+        }
+
+        binding.etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                viewModel.search(s?.toString().orEmpty())
+            }
+        })
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state -> render(state) }
+            }
+        }
+
+        binding.etSearch.requestFocus()
+    }
+
+    private fun render(state: SearchUiState) {
+        currentResults = state.results
+        adapter.submitList(state.results.map { it.poster })
+
+        when {
+            state.error != null -> {
+                binding.tvStatus.visibility = View.VISIBLE
+                binding.tvStatus.text = state.error
+            }
+            state.query.isEmpty() -> {
+                binding.tvStatus.visibility = View.VISIBLE
+                binding.tvStatus.setText(R.string.search_empty_prompt)
+            }
+            state.loading -> {
+                binding.tvStatus.visibility = View.VISIBLE
+                binding.tvStatus.setText(R.string.search_loading)
+            }
+            state.results.isEmpty() -> {
+                binding.tvStatus.visibility = View.VISIBLE
+                binding.tvStatus.setText(R.string.search_no_results)
+            }
+            else -> {
+                binding.tvStatus.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun openSearchResult(result: SearchResultUi) {
+        val type = result.item.type
+        when {
+            type.equals("Movie", true) || type.equals("Series", true) -> {
+                Navigator.push(parentFragmentManager, DetailFragment.newInstance(result.item.id))
+            }
+            type.equals("Episode", true) -> {
+                Navigator.push(
+                    parentFragmentManager,
+                    PlayerFragment.newInstance(
+                        itemId = result.item.id,
+                        resumeTicks = result.item.userData?.playbackPositionTicks
+                    )
+                )
+            }
+            else -> {
+                // Audio / MusicAlbum 将在 M3 UI 阶段直通音乐播放与专辑页
+                Toast.makeText(
+                    requireContext(),
+                    R.string.home_feature_coming_soon,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    companion object {
+        private const val GRID_SPAN = 5
+    }
 }

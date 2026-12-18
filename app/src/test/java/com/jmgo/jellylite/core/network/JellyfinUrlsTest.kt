@@ -47,4 +47,20 @@ class JellyfinUrlsTest {
         val tile = JellyfinUrls.trickplayTile("http://192.168.1.5:8096/jf", "item9", 320, 2, "ms1")
         assertEquals("http://192.168.1.5:8096/jf/Videos/item9/Trickplay/320/2.jpg?mediaSourceId=ms1", tile)
     }
+
+    @Test
+    fun m2FiltersSearchFavoriteAndPlayedUrlsAreBuiltCorrectly() {
+        val base = "http://nas.local:8096/jf/"
+        assertEquals(
+            "http://nas.local:8096/jf/Items/Filters?UserId=u1&ParentId=lib1",
+            JellyfinUrls.filters(base, "u1", "lib1")
+        )
+        val searchUrl = JellyfinUrls.search(base, "u1", "dune", limit = 30)
+        assertTrue(searchUrl.startsWith("http://nas.local:8096/jf/Users/u1/Items?"))
+        assertTrue(searchUrl.contains("SearchTerm=dune"))
+        assertTrue(searchUrl.contains("IncludeItemTypes=Movie%2CSeries%2CAudio%2CMusicAlbum"))
+        assertTrue(searchUrl.contains("Limit=30"))
+        assertEquals("http://nas.local:8096/jf/UserFavoriteItems/it1", JellyfinUrls.favoriteItem(base, "it1"))
+        assertEquals("http://nas.local:8096/jf/UserPlayedItems/it1", JellyfinUrls.playedItem(base, "it1"))
+    }
 }

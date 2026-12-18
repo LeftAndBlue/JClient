@@ -18,6 +18,7 @@
 
     <!-- 首页 & 导航 -->
     <string name="nav_home">首页</string>
+    <string name="nav_search">搜索</string>
     <string name="nav_settings">设置</string>
     <string name="nav_logout">退出登录</string>
     <string name="home_section_resume">继续观看</string>
@@ -30,10 +31,39 @@
     <string name="detail_play">播放</string>
     <string name="detail_resume">继续播放</string>
     <string name="detail_play_from_start">从头播放</string>
+    <string name="detail_favorited">已收藏 ♥</string>
+    <string name="detail_played">已看 ✓</string>
     <string name="detail_section_seasons">季列表</string>
     <string name="detail_section_episodes">剧集列表</string>
     <string name="detail_section_people">演职人员</string>
     <string name="detail_no_playable">暂无可播放的媒体资源</string>
+
+    <!-- 筛选排序与收藏快捷操作 -->
+    <string name="filter_all">全部</string>
+    <string name="filter_unlimited">不限</string>
+    <string name="filter_genre_fmt">类型：%1$s</string>
+    <string name="filter_year_fmt">年份：%1$s</string>
+    <string name="filter_rating_fmt">评分：%1$s</string>
+    <string name="filter_status_fmt">状态：%1$s</string>
+    <string name="sort_by_fmt">排序：%1$s</string>
+    <string name="sort_order_asc">升序 ↑</string>
+    <string name="sort_order_desc">降序 ↓</string>
+    <string name="filter_dialog_genre">选择类型</string>
+    <string name="filter_dialog_year">选择年份</string>
+    <string name="filter_dialog_rating">最低评分</string>
+    <string name="filter_dialog_status">状态筛选</string>
+    <string name="sort_dialog_title">排序方式</string>
+    <string name="action_favorite">收藏</string>
+    <string name="action_unfavorite">取消收藏</string>
+    <string name="action_mark_played">标为已看</string>
+    <string name="action_mark_unplayed">标为未看</string>
+
+    <!-- 搜索页 -->
+    <string name="search_hint">输入电影、剧集或音乐关键词</string>
+    <string name="search_clear">清空</string>
+    <string name="search_empty_prompt">请输入关键词开始搜索</string>
+    <string name="search_loading">正在搜索…</string>
+    <string name="search_no_results">未找到匹配的媒体条目</string>
 
     <!-- 播放页 -->
     <string name="player_loading">正在准备播放…</string>
@@ -57,7 +87,6 @@
     <string name="mode_dv_force_mpv">强制 libmpv</string>
 
     <!-- 保留占位与内置更新 -->
-    <string name="placeholder_search">搜索页（框架占位）</string>
     <string name="placeholder_music">音乐库列表页（框架占位）</string>
     <string name="placeholder_music_player">音乐播放页（框架占位）</string>
     <string name="placeholder_livetv">Live TV 直播页（框架占位）</string>

@@ -11,8 +11,10 @@ import java.util.Locale
 
 /**
  * 媒体库海报墙与首页媒体行复用适配器（DESIGN §1.2 & §2）。
+ * 支持短按进入详情/播放与长按快捷收藏/已看操作（DESIGN §5）。
  */
 class PosterAdapter(
+    private val onLongClick: ((PosterItemUi) -> Unit)? = null,
     private val onClick: (PosterItemUi) -> Unit = {}
 ) : RecyclerView.Adapter<PosterAdapter.Holder>() {
 
@@ -29,7 +31,7 @@ class PosterAdapter(
             parent,
             false
         )
-        return Holder(binding, onClick)
+        return Holder(binding, onLongClick, onClick)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -40,6 +42,7 @@ class PosterAdapter(
 
     class Holder(
         private val binding: ItemPosterBinding,
+        private val onLongClick: ((PosterItemUi) -> Unit)?,
         private val onClick: (PosterItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
@@ -57,6 +60,9 @@ class PosterAdapter(
             } else {
                 binding.tvRating.visibility = View.GONE
             }
+            binding.tvFavorite.visibility = if (item.isFavorite) View.VISIBLE else View.GONE
+            binding.tvPlayed.visibility = if (item.played) View.VISIBLE else View.GONE
+
             val url = item.imageUrl
             if (url.isNullOrBlank()) {
                 binding.ivPoster.setImageDrawable(null)
@@ -66,6 +72,14 @@ class PosterAdapter(
                 }
             }
             binding.root.setOnClickListener { onClick(item) }
+            if (onLongClick != null) {
+                binding.root.setOnLongClickListener {
+                    onLongClick.invoke(item)
+                    true
+                }
+            } else {
+                binding.root.setOnLongClickListener(null)
+            }
         }
     }
 }

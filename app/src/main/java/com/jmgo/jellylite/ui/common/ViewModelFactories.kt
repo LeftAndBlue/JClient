@@ -11,6 +11,7 @@ import com.jmgo.jellylite.ui.home.HomeViewModel
 import com.jmgo.jellylite.ui.library.LibraryViewModel
 import com.jmgo.jellylite.ui.login.LoginViewModel
 import com.jmgo.jellylite.ui.player.PlayerViewModel
+import com.jmgo.jellylite.ui.search.SearchViewModel
 import com.jmgo.jellylite.ui.settings.SettingsViewModel
 
 /**
@@ -48,6 +49,7 @@ object ViewModelFactories {
                 apiClient = container.apiClient,
                 authStore = container.authStore,
                 swrCache = container.swrCache,
+                filterDictionaryCache = container.filterDictionaryCache,
                 appScope = container.appScope
             )
         }
@@ -56,6 +58,16 @@ object ViewModelFactories {
     fun detail(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
         initializer {
             DetailViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                swrCache = container.swrCache
+            )
+        }
+    }
+
+    fun search(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            SearchViewModel(
                 apiClient = container.apiClient,
                 authStore = container.authStore
             )

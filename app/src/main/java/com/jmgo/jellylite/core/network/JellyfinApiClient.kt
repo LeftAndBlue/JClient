@@ -81,6 +81,18 @@ class JellyfinApiClient(
             }
         }
 
+    private suspend inline fun <reified T> deleteJson(url: String): T =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(url).delete().build()
+            okHttpClient.newCall(request).execute().use { resp ->
+                val raw = resp.body.string()
+                if (!resp.isSuccessful) {
+                    throw JellyfinApiException(resp.code, raw.take(200))
+                }
+                json.decodeFromString<T>(raw)
+            }
+        }
+
     private suspend fun postNoContent(url: String, bodyJson: String? = null) {
         withContext(Dispatchers.IO) {
             val body = (bodyJson ?: "").toRequestBody(JSON_MEDIA_TYPE)
@@ -131,17 +143,15 @@ class JellyfinApiClient(
     suspend fun getItems(userId: String, query: ItemQuery): BaseItemDtoQueryResult =
         getJson(JellyfinUrls.items(baseUrl(), userId, query))
 
-    suspend fun getFilters(userId: String, parentId: String): QueryFiltersLegacy {
-        TODO("M2: GET /Items/Filters 获取可用类型与年份字典 (DESIGN §3.2-B)")
-    }
+    suspend fun getFilters(userId: String, parentId: String): QueryFiltersLegacy =
+        getJson(JellyfinUrls.filters(baseUrl(), userId, parentId))
 
     suspend fun searchItems(
         userId: String,
         searchTerm: String,
         limit: Int = 30
-    ): BaseItemDtoQueryResult {
-        TODO("M2: GET /Users/{userId}/Items?SearchTerm=... (DESIGN §3.2-B)")
-    }
+    ): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.search(baseUrl(), userId, searchTerm, limit))
 
     suspend fun getItemDetail(userId: String, itemId: String): BaseItemDto =
         getJson(JellyfinUrls.itemDetail(baseUrl(), userId, itemId))
@@ -158,21 +168,17 @@ class JellyfinApiClient(
 
     // ---- C. 收藏与已看状态 (DESIGN §3.2-C) ----
 
-    suspend fun markFavorite(itemId: String): UserItemDataDto {
-        TODO("M2: POST /UserFavoriteItems/{itemId} (DESIGN §3.2-C)")
-    }
+    suspend fun markFavorite(itemId: String): UserItemDataDto =
+        postJson(JellyfinUrls.favoriteItem(baseUrl(), itemId), null)
 
-    suspend fun unmarkFavorite(itemId: String): UserItemDataDto {
-        TODO("M2: DELETE /UserFavoriteItems/{itemId} (DESIGN §3.2-C)")
-    }
+    suspend fun unmarkFavorite(itemId: String): UserItemDataDto =
+        deleteJson(JellyfinUrls.favoriteItem(baseUrl(), itemId))
 
-    suspend fun markPlayed(itemId: String): UserItemDataDto {
-        TODO("M2: POST /UserPlayedItems/{itemId} (DESIGN §3.2-C)")
-    }
+    suspend fun markPlayed(itemId: String): UserItemDataDto =
+        postJson(JellyfinUrls.playedItem(baseUrl(), itemId), null)
 
-    suspend fun unmarkPlayed(itemId: String): UserItemDataDto {
-        TODO("M2: DELETE /UserPlayedItems/{itemId} (DESIGN §3.2-C)")
-    }
+    suspend fun unmarkPlayed(itemId: String): UserItemDataDto =
+        deleteJson(JellyfinUrls.playedItem(baseUrl(), itemId))
 
     // ---- D. 影剧直放与播放进度同步 (DESIGN §3.2-D) ----
 

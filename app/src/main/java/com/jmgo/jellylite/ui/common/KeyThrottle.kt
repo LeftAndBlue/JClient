@@ -8,11 +8,20 @@ class KeyThrottle(
     private val intervalMs: Long = 60L
 ) {
 
+    private var lastKeyCode: Int = -1
+    private var lastAcceptedMs: Long = Long.MIN_VALUE
+
     fun shouldAccept(keyCode: Int, nowMs: Long = System.currentTimeMillis()): Boolean {
-        TODO("M2: 实现 60ms 方向键长按节流 (DESIGN §5)")
+        if (keyCode == lastKeyCode && (nowMs - lastAcceptedMs) < intervalMs) {
+            return false
+        }
+        lastKeyCode = keyCode
+        lastAcceptedMs = nowMs
+        return true
     }
 
     fun reset() {
-        TODO("M2: 重置按键节流时间戳")
+        lastKeyCode = -1
+        lastAcceptedMs = Long.MIN_VALUE
     }
 }

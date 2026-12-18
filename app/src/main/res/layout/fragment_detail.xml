@@ -114,6 +114,32 @@
                             android:textSize="15sp"
                             android:visibility="gone" />
 
+                        <Button
+                            android:id="@+id/btn_favorite"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:background="@drawable/bg_focusable"
+                            android:focusable="true"
+                            android:paddingHorizontal="18dp"
+                            android:paddingVertical="10dp"
+                            android:text="@string/action_favorite"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp" />
+
+                        <Button
+                            android:id="@+id/btn_played"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:background="@drawable/bg_focusable"
+                            android:focusable="true"
+                            android:paddingHorizontal="18dp"
+                            android:paddingVertical="10dp"
+                            android:text="@string/action_mark_played"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp" />
+
                     </LinearLayout>
 
                 </LinearLayout>

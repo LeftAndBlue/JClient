@@ -77,11 +77,26 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
 
         binding.btnPlay.setOnClickListener { launchPlay(restart = false) }
         binding.btnPlayRestart.setOnClickListener { launchPlay(restart = true) }
+        binding.btnFavorite.setOnClickListener {
+            val id = viewModel.uiState.value.item?.id ?: return@setOnClickListener
+            viewModel.toggleFavorite(id)
+        }
+        binding.btnPlayed.setOnClickListener {
+            val id = viewModel.uiState.value.item?.id ?: return@setOnClickListener
+            viewModel.togglePlayed(id)
+        }
 
         val itemId = arguments?.getString(ARG_ITEM_ID).orEmpty()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state -> render(state) }
+                launch {
+                    viewModel.uiState.collect { state -> render(state) }
+                }
+                launch {
+                    viewModel.toastEvents.collect { msg ->
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
 
@@ -120,6 +135,15 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             state.rawEpisodes.any { (it.userData?.playbackPositionTicks ?: 0L) > 0L }
         binding.btnPlay.setText(if (hasResume) R.string.detail_resume else R.string.detail_play)
         binding.btnPlayRestart.visibility = if (hasResume) View.VISIBLE else View.GONE
+
+        val isFav = item.userData?.isFavorite == true
+        val isPlayed = item.userData?.played == true
+        binding.btnFavorite.setText(
+            if (isFav) R.string.detail_favorited else R.string.action_favorite
+        )
+        binding.btnPlayed.setText(
+            if (isPlayed) R.string.detail_played else R.string.action_mark_played
+        )
 
         if (!backdropLoaded && !state.backdropUrl.isNullOrBlank()) {
             backdropLoaded = true

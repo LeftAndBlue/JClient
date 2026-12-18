@@ -7,15 +7,18 @@ import com.jmgo.jellylite.core.network.dto.QueryFiltersLegacy
  */
 class FilterDictionaryCache {
 
-    fun get(libraryId: String): QueryFiltersLegacy? {
-        TODO("M2: 读取指定媒体库已缓存的类型/年份字典")
-    }
+    private val map = mutableMapOf<String, QueryFiltersLegacy>()
 
+    @Synchronized
+    fun get(libraryId: String): QueryFiltersLegacy? = map[libraryId]
+
+    @Synchronized
     fun put(libraryId: String, filters: QueryFiltersLegacy) {
-        TODO("M2: 缓存指定媒体库的类型/年份字典")
+        map[libraryId] = filters
     }
 
+    @Synchronized
     fun clear() {
-        TODO("M2: 清空全部筛选字典缓存")
+        map.clear()
     }
 }

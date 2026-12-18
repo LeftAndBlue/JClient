@@ -146,6 +146,31 @@ object JellyfinUrls {
         return builder.build().toString()
     }
 
+    fun filters(serverUrl: String, userId: String, parentId: String): String =
+        baseBuilder(serverUrl, "Items/Filters")
+            .addQueryParameter("UserId", userId)
+            .addQueryParameter("ParentId", parentId)
+            .build()
+            .toString()
+
+    fun search(serverUrl: String, userId: String, searchTerm: String, limit: Int = 30): String =
+        baseBuilder(serverUrl, "Users/$userId/Items")
+            .addQueryParameter("SearchTerm", searchTerm)
+            .addQueryParameter("Recursive", "true")
+            .addQueryParameter("IncludeItemTypes", "Movie,Series,Audio,MusicAlbum")
+            .addQueryParameter("Limit", limit.toString())
+            .addQueryParameter("Fields", "BasicSyncInfo,PrimaryImageAspectRatio")
+            .build()
+            .toString()
+
+    // ---- C. 收藏与已看状态 (DESIGN §3.2-C) ----
+
+    fun favoriteItem(serverUrl: String, itemId: String): String =
+        baseBuilder(serverUrl, "UserFavoriteItems/$itemId").build().toString()
+
+    fun playedItem(serverUrl: String, itemId: String): String =
+        baseBuilder(serverUrl, "UserPlayedItems/$itemId").build().toString()
+
     // ---- D. 直放流、外挂字幕、进度上报 ----
 
     fun videoStream(serverUrl: String, itemId: String, mediaSourceId: String? = null): String {

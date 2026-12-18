@@ -3,12 +3,17 @@ package com.jmgo.jellylite.ui.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.core.network.dto.UserItemDataDto
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
@@ -30,11 +35,15 @@ data class DetailUiState(
  */
 class DetailViewModel(
     private val apiClient: JellyfinApiClient,
-    private val authStore: AuthStore
+    private val authStore: AuthStore,
+    private val swrCache: SwrCache<String, Any>
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailUiState(loading = true))
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
+
+    private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
     private var serverUrl: String = ""
     private var userId: String = ""
@@ -163,11 +172,61 @@ class DetailViewModel(
     }
 
     fun toggleFavorite(itemId: String) {
-        TODO("M2: 乐观更新收藏状态并同步服务端 (DESIGN §3.2-C)")
+        val currentItem = _uiState.value.item ?: return
+        if (currentItem.id != itemId) return
+        val oldData = currentItem.userData ?: UserItemDataDto()
+        val nextFav = oldData.isFavorite != true
+
+        _uiState.value = _uiState.value.copy(
+            item = currentItem.copy(userData = oldData.copy(isFavorite = nextFav))
+        )
+
+        viewModelScope.launch {
+            try {
+                val updated = if (nextFav) apiClient.markFavorite(itemId) else apiClient.unmarkFavorite(itemId)
+                swrCache.clear()
+                _uiState.value = _uiState.value.copy(
+                    item = _uiState.value.item?.copy(userData = updated)
+                )
+                _toastEvents.tryEmit(if (updated.isFavorite == true) "已加入收藏" else "已取消收藏")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _uiState.value = _uiState.value.copy(
+                    item = _uiState.value.item?.copy(userData = oldData)
+                )
+                _toastEvents.tryEmit(t.message ?: "收藏操作失败")
+            }
+        }
     }
 
     fun togglePlayed(itemId: String) {
-        TODO("M2: 切换已看/未看并刷新继续观看缓存 (DESIGN §3.2-C)")
+        val currentItem = _uiState.value.item ?: return
+        if (currentItem.id != itemId) return
+        val oldData = currentItem.userData ?: UserItemDataDto()
+        val nextPlayed = oldData.played != true
+
+        _uiState.value = _uiState.value.copy(
+            item = currentItem.copy(userData = oldData.copy(played = nextPlayed))
+        )
+
+        viewModelScope.launch {
+            try {
+                val updated = if (nextPlayed) apiClient.markPlayed(itemId) else apiClient.unmarkPlayed(itemId)
+                swrCache.clear()
+                _uiState.value = _uiState.value.copy(
+                    item = _uiState.value.item?.copy(userData = updated)
+                )
+                _toastEvents.tryEmit(if (updated.played == true) "已标记为已看" else "已标记为未看")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _uiState.value = _uiState.value.copy(
+                    item = _uiState.value.item?.copy(userData = oldData)
+                )
+                _toastEvents.tryEmit(t.message ?: "标记已看失败")
+            }
+        }
     }
 
     private fun BaseItemDto.toEpisodeUi(server: String): EpisodeUi {
