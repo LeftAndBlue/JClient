@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_padding">32dp</dimen>
+    <dimen name="focus_stroke_width">2dp</dimen>
+    <dimen name="card_corner_radius">8dp</dimen>
+    <dimen name="mini_player_height">56dp</dimen>
+</resources>

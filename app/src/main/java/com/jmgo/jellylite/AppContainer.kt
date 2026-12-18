@@ -1,0 +1,126 @@
+package com.jmgo.jellylite
+
+import android.content.Context
+import com.jmgo.jellylite.core.auth.AuthRepository
+import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.FilterDictionaryCache
+import com.jmgo.jellylite.core.network.AuthInterceptor
+import com.jmgo.jellylite.core.network.HttpClientProvider
+import com.jmgo.jellylite.core.network.JellyfinApiClient
+import com.jmgo.jellylite.core.network.JsonProvider
+import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.player.PlaybackCoordinator
+import com.jmgo.jellylite.player.audio.AudioOutputPolicy
+import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
+import com.jmgo.jellylite.player.engine.EngineSelector
+import com.jmgo.jellylite.player.exo.ExoEngine
+import com.jmgo.jellylite.player.livetv.LiveTvSession
+import com.jmgo.jellylite.player.mpv.MpvEngine
+import com.jmgo.jellylite.player.music.MusicPlayer
+import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import com.jmgo.jellylite.player.video.PlaybackReporter
+import com.jmgo.jellylite.player.video.VideoPlaybackController
+
+/**
+ * 轻量手写依赖容器（DESIGN §1.2），所有依赖均为懒加载，避免冷启动阻塞。
+ */
+class AppContainer(context: Context) {
+
+    private val appContext: Context = context.applicationContext
+
+    val authStore: AuthStore by lazy { AuthStore(appContext) }
+
+    val playbackSettings: PlaybackSettings by lazy { PlaybackSettings(appContext) }
+
+    val authInterceptor: AuthInterceptor by lazy { AuthInterceptor(authStore) }
+
+    val okHttpClient by lazy { HttpClientProvider.create(authInterceptor) }
+
+    val json by lazy { JsonProvider.json }
+
+    val apiClient: JellyfinApiClient by lazy {
+        JellyfinApiClient(
+            okHttpClient = okHttpClient,
+            json = json,
+            authStore = authStore
+        )
+    }
+
+    val authRepository: AuthRepository by lazy {
+        AuthRepository(
+            authStore = authStore,
+            apiClient = apiClient
+        )
+    }
+
+    val filterDictionaryCache: FilterDictionaryCache by lazy { FilterDictionaryCache() }
+
+    val deviceMediaCapabilities: DeviceMediaCapabilities by lazy {
+        DeviceMediaCapabilities(appContext)
+    }
+
+    val audioOutputPolicy: AudioOutputPolicy by lazy {
+        AudioOutputPolicy(
+            capabilities = deviceMediaCapabilities,
+            playbackSettings = playbackSettings
+        )
+    }
+
+    val mpvEngine: MpvEngine by lazy { MpvEngine() }
+
+    val exoEngine: ExoEngine by lazy { ExoEngine(okHttpClient) }
+
+    val engineSelector: EngineSelector by lazy {
+        EngineSelector(
+            mpvEngine = mpvEngine,
+            exoEngine = exoEngine,
+            capabilities = deviceMediaCapabilities,
+            playbackSettings = playbackSettings
+        )
+    }
+
+    val trickplayRepository: TrickplayRepository by lazy {
+        TrickplayRepository(
+            apiClient = apiClient,
+            okHttpClient = okHttpClient
+        )
+    }
+
+    val playbackReporter: PlaybackReporter by lazy { PlaybackReporter(apiClient) }
+
+    val playbackCoordinator: PlaybackCoordinator by lazy {
+        PlaybackCoordinator(
+            mpvEngine = mpvEngine,
+            exoEngine = exoEngine
+        )
+    }
+
+    val videoPlaybackController: VideoPlaybackController by lazy {
+        VideoPlaybackController(
+            engineSelector = engineSelector,
+            apiClient = apiClient,
+            authStore = authStore,
+            reporter = playbackReporter,
+            coordinator = playbackCoordinator,
+            audioOutputPolicy = audioOutputPolicy
+        )
+    }
+
+    val musicPlayer: MusicPlayer by lazy {
+        MusicPlayer(
+            mpvEngine = mpvEngine,
+            apiClient = apiClient,
+            authStore = authStore,
+            coordinator = playbackCoordinator
+        )
+    }
+
+    val liveTvSession: LiveTvSession by lazy {
+        LiveTvSession(
+            mpvEngine = mpvEngine,
+            apiClient = apiClient,
+            authStore = authStore,
+            coordinator = playbackCoordinator
+        )
+    }
+}

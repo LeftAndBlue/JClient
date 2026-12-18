@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JellyLite TV</string>
+    <string name="placeholder_login">登录页（框架占位）</string>
+    <string name="action_enter_home_placeholder">进入首页（占位）</string>
+    <string name="placeholder_home">首页（框架占位）</string>
+    <string name="placeholder_library">媒体库海报墙（框架占位）</string>
+    <string name="placeholder_detail">详情页（框架占位）</string>
+    <string name="placeholder_search">搜索页（框架占位）</string>
+    <string name="placeholder_music">音乐库列表页（框架占位）</string>
+    <string name="placeholder_music_player">音乐播放页（框架占位）</string>
+    <string name="placeholder_livetv">Live TV 直播页（框架占位）</string>
+    <string name="placeholder_player">全屏视频播放页（框架占位）</string>
+    <string name="placeholder_mini_player">迷你音乐栏（占位）</string>
+    <string name="placeholder_settings">播放设置（框架占位）</string>
+    <string name="setting_audio_passthrough_placeholder">杜比音效输出：自动</string>
+    <string name="setting_dv_engine_placeholder">杜比视界内核：自动</string>
+    <string name="detail_section_seasons">季列表</string>
+    <string name="detail_section_episodes">剧集列表</string>
+    <string name="detail_section_people">演职人员</string>
+</resources>
