@@ -1,8 +1,11 @@
 package com.jmgo.jellylite.core.auth
 
 import com.jmgo.jellylite.core.network.JellyfinApiClient
+import com.jmgo.jellylite.core.network.JellyfinUrls
+import com.jmgo.jellylite.core.network.dto.AuthenticateByNameRequest
 import com.jmgo.jellylite.core.network.dto.AuthenticationResult
 import com.jmgo.jellylite.core.network.dto.PublicSystemInfo
+import com.jmgo.jellylite.core.network.dto.QuickConnectAuthRequest
 import com.jmgo.jellylite.core.network.dto.QuickConnectResult
 
 /**
@@ -15,7 +18,8 @@ class AuthRepository(
 ) {
 
     suspend fun checkServer(serverUrl: String): PublicSystemInfo {
-        TODO("M1: 校验服务器连通性与 Jellyfin 版本 (DESIGN §3.2-A)")
+        val normalized = JellyfinUrls.normalizeServerUrl(serverUrl)
+        return apiClient.getPublicSystemInfo(normalized)
     }
 
     suspend fun loginByName(
@@ -23,25 +27,62 @@ class AuthRepository(
         username: String,
         password: String
     ): AuthenticationResult {
-        TODO("M1: 账密登录并持久化 ServerConfig (DESIGN §3.2-A)")
+        val normalized = JellyfinUrls.normalizeServerUrl(serverUrl)
+        val result = apiClient.authenticateByName(
+            normalized,
+            AuthenticateByNameRequest(username = username, pw = password)
+        )
+        persistAuthResult(normalized, username, result)
+        return result
     }
 
     suspend fun quickConnectInitiate(serverUrl: String): QuickConnectResult {
-        TODO("M1: 发起 Quick Connect 会话获取 Code 与 Secret (DESIGN §3.2-A)")
+        val normalized = JellyfinUrls.normalizeServerUrl(serverUrl)
+        return apiClient.initiateQuickConnect(normalized)
     }
 
     suspend fun quickConnectPoll(serverUrl: String, secret: String): QuickConnectResult {
-        TODO("M1: 轮询 Quick Connect 授权状态 (DESIGN §3.2-A)")
+        val normalized = JellyfinUrls.normalizeServerUrl(serverUrl)
+        return apiClient.pollQuickConnect(normalized, secret)
     }
 
     suspend fun quickConnectAuthenticate(
         serverUrl: String,
         secret: String
     ): AuthenticationResult {
-        TODO("M1: 使用已授权 Secret 换取 AccessToken 并落盘 (DESIGN §3.2-A)")
+        val normalized = JellyfinUrls.normalizeServerUrl(serverUrl)
+        val result = apiClient.authenticateWithQuickConnect(
+            normalized,
+            QuickConnectAuthRequest(secret = secret)
+        )
+        persistAuthResult(normalized, result.user?.name.orEmpty(), result)
+        return result
     }
 
     suspend fun logout() {
-        TODO("M1: 清除本地认证会话")
+        authStore.clear()
+    }
+
+    private suspend fun persistAuthResult(
+        serverUrl: String,
+        fallbackUserName: String,
+        result: AuthenticationResult
+    ) {
+        val token = result.accessToken?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("登录响应缺少 AccessToken")
+        val userId = result.user?.id?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("登录响应缺少 User.Id")
+        val userName = result.user.name?.takeIf { it.isNotBlank() } ?: fallbackUserName
+        val deviceId = authStore.deviceId()
+
+        authStore.save(
+            ServerConfig(
+                serverUrl = serverUrl,
+                userId = userId,
+                userName = userName,
+                accessToken = token,
+                deviceId = deviceId
+            )
+        )
     }
 }

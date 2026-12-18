@@ -14,8 +14,14 @@ import com.jmgo.jellylite.core.network.dto.QueryFiltersLegacy
 import com.jmgo.jellylite.core.network.dto.QuickConnectAuthRequest
 import com.jmgo.jellylite.core.network.dto.QuickConnectResult
 import com.jmgo.jellylite.core.network.dto.UserItemDataDto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * 媒体库列表查询参数（DESIGN §3.2-B）。
@@ -38,6 +44,7 @@ data class ItemQuery(
 
 /**
  * Jellyfin 10.10.x REST API 客户端接口与直放 URL 构造（DESIGN §3.2）。
+ * M1 已实现 A/B(基础浏览与详情)/D/H；M2 与 M3 接口仍保留 TODO 占位。
  */
 class JellyfinApiClient(
     private val okHttpClient: OkHttpClient,
@@ -45,51 +52,84 @@ class JellyfinApiClient(
     private val authStore: AuthStore
 ) {
 
+    private fun baseUrl(): String =
+        authStore.currentSession()?.serverUrl
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("未登录，无法获取服务器地址")
+
+    private suspend inline fun <reified T> getJson(url: String): T = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).get().build()
+        okHttpClient.newCall(request).execute().use { resp ->
+            val raw = resp.body.string()
+            if (!resp.isSuccessful) {
+                throw JellyfinApiException(resp.code, raw.take(200))
+            }
+            json.decodeFromString<T>(raw)
+        }
+    }
+
+    private suspend inline fun <reified T> postJson(url: String, bodyJson: String? = null): T =
+        withContext(Dispatchers.IO) {
+            val body = (bodyJson ?: "").toRequestBody(JSON_MEDIA_TYPE)
+            val request = Request.Builder().url(url).post(body).build()
+            okHttpClient.newCall(request).execute().use { resp ->
+                val raw = resp.body.string()
+                if (!resp.isSuccessful) {
+                    throw JellyfinApiException(resp.code, raw.take(200))
+                }
+                json.decodeFromString<T>(raw)
+            }
+        }
+
+    private suspend fun postNoContent(url: String, bodyJson: String? = null) {
+        withContext(Dispatchers.IO) {
+            val body = (bodyJson ?: "").toRequestBody(JSON_MEDIA_TYPE)
+            val request = Request.Builder().url(url).post(body).build()
+            okHttpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val raw = resp.body.string()
+                    throw JellyfinApiException(resp.code, raw.take(200))
+                }
+            }
+        }
+    }
+
     // ---- A. 认证与基础信息 (DESIGN §3.2-A) ----
 
-    suspend fun getPublicSystemInfo(serverUrl: String): PublicSystemInfo {
-        TODO("M1: GET /System/Info/Public (DESIGN §3.2-A)")
-    }
+    suspend fun getPublicSystemInfo(serverUrl: String): PublicSystemInfo =
+        getJson(JellyfinUrls.publicInfo(serverUrl))
 
     suspend fun authenticateByName(
         serverUrl: String,
         request: AuthenticateByNameRequest
-    ): AuthenticationResult {
-        TODO("M1: POST /Users/AuthenticateByName (DESIGN §3.2-A)")
-    }
+    ): AuthenticationResult =
+        postJson(JellyfinUrls.authByName(serverUrl), json.encodeToString(request))
 
-    suspend fun initiateQuickConnect(serverUrl: String): QuickConnectResult {
-        TODO("M1: POST /QuickConnect/Initiate (DESIGN §3.2-A)")
-    }
+    suspend fun initiateQuickConnect(serverUrl: String): QuickConnectResult =
+        postJson(JellyfinUrls.qcInitiate(serverUrl), null)
 
-    suspend fun pollQuickConnect(serverUrl: String, secret: String): QuickConnectResult {
-        TODO("M1: GET /QuickConnect/Connect?secret={s} (DESIGN §3.2-A)")
-    }
+    suspend fun pollQuickConnect(serverUrl: String, secret: String): QuickConnectResult =
+        getJson(JellyfinUrls.qcConnect(serverUrl, secret))
 
     suspend fun authenticateWithQuickConnect(
         serverUrl: String,
         request: QuickConnectAuthRequest
-    ): AuthenticationResult {
-        TODO("M1: POST /Users/AuthenticateWithQuickConnect (DESIGN §3.2-A)")
-    }
+    ): AuthenticationResult =
+        postJson(JellyfinUrls.qcAuth(serverUrl), json.encodeToString(request))
 
-    suspend fun getUserViews(userId: String): BaseItemDtoQueryResult {
-        TODO("M1: GET /Users/{userId}/Views (DESIGN §3.2-A)")
-    }
+    suspend fun getUserViews(userId: String): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.views(baseUrl(), userId))
 
     // ---- B. 影视浏览、继续观看、搜索、筛选与排序 (DESIGN §3.2-B) ----
 
-    suspend fun getResumeItems(userId: String, limit: Int = 12): BaseItemDtoQueryResult {
-        TODO("M1: GET /Users/{userId}/Items/Resume (DESIGN §3.2-B)")
-    }
+    suspend fun getResumeItems(userId: String, limit: Int = 12): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.resume(baseUrl(), userId, limit))
 
-    suspend fun getNextUp(userId: String, limit: Int = 12): BaseItemDtoQueryResult {
-        TODO("M1: GET /Shows/NextUp (DESIGN §3.2-B)")
-    }
+    suspend fun getNextUp(userId: String, limit: Int = 12): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.nextUp(baseUrl(), userId, limit))
 
-    suspend fun getItems(userId: String, query: ItemQuery): BaseItemDtoQueryResult {
-        TODO("M1/M2: GET /Users/{userId}/Items 支持分页/筛选/排序 (DESIGN §3.2-B)")
-    }
+    suspend fun getItems(userId: String, query: ItemQuery): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.items(baseUrl(), userId, query))
 
     suspend fun getFilters(userId: String, parentId: String): QueryFiltersLegacy {
         TODO("M2: GET /Items/Filters 获取可用类型与年份字典 (DESIGN §3.2-B)")
@@ -103,21 +143,18 @@ class JellyfinApiClient(
         TODO("M2: GET /Users/{userId}/Items?SearchTerm=... (DESIGN §3.2-B)")
     }
 
-    suspend fun getItemDetail(userId: String, itemId: String): BaseItemDto {
-        TODO("M1: GET /Users/{userId}/Items/{itemId}?Fields=Overview,Genres,People,Studios,Taglines,Trickplay,MediaSources,MediaStreams,ChildCount (DESIGN §3.2-B)")
-    }
+    suspend fun getItemDetail(userId: String, itemId: String): BaseItemDto =
+        getJson(JellyfinUrls.itemDetail(baseUrl(), userId, itemId))
 
-    suspend fun getSeasons(seriesId: String, userId: String): BaseItemDtoQueryResult {
-        TODO("M1: GET /Shows/{seriesId}/Seasons (DESIGN §3.2-B)")
-    }
+    suspend fun getSeasons(seriesId: String, userId: String): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.seasons(baseUrl(), seriesId, userId))
 
     suspend fun getEpisodes(
         seriesId: String,
         userId: String,
         seasonId: String? = null
-    ): BaseItemDtoQueryResult {
-        TODO("M1: GET /Shows/{seriesId}/Episodes (DESIGN §3.2-B)")
-    }
+    ): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.episodes(baseUrl(), seriesId, userId, seasonId))
 
     // ---- C. 收藏与已看状态 (DESIGN §3.2-C) ----
 
@@ -139,9 +176,8 @@ class JellyfinApiClient(
 
     // ---- D. 影剧直放与播放进度同步 (DESIGN §3.2-D) ----
 
-    fun videoStreamUrl(serverUrl: String, itemId: String, mediaSourceId: String?): String {
-        TODO("M1: 构造 GET /Videos/{itemId}/stream?static=true&mediaSourceId={msId} URL (DESIGN §3.2-D)")
-    }
+    fun videoStreamUrl(serverUrl: String, itemId: String, mediaSourceId: String?): String =
+        JellyfinUrls.videoStream(serverUrl, itemId, mediaSourceId)
 
     fun subtitleUrl(
         serverUrl: String,
@@ -149,9 +185,7 @@ class JellyfinApiClient(
         mediaSourceId: String,
         index: Int,
         ext: String
-    ): String {
-        TODO("M1: 构造外挂字幕 URL (DESIGN §3.2-D)")
-    }
+    ): String = JellyfinUrls.subtitle(serverUrl, itemId, mediaSourceId, index, ext)
 
     // ---- H. 进度条预览图 Trickplay (DESIGN §3.2-H) ----
 
@@ -161,20 +195,18 @@ class JellyfinApiClient(
         width: Int,
         tileIndex: Int,
         mediaSourceId: String? = null
-    ): String {
-        TODO("M1: 构造 GET /Videos/{itemId}/Trickplay/{width}/{index}.jpg?mediaSourceId={msId} URL (DESIGN §3.2-H)")
-    }
+    ): String = JellyfinUrls.trickplayTile(serverUrl, itemId, width, tileIndex, mediaSourceId)
 
     suspend fun reportPlaybackStart(report: PlaybackReport) {
-        TODO("M1: POST /Sessions/Playing (DESIGN §3.2-D)")
+        postNoContent(JellyfinUrls.sessionsPlaying(baseUrl()), json.encodeToString(report))
     }
 
     suspend fun reportPlaybackProgress(report: PlaybackReport) {
-        TODO("M1: POST /Sessions/Playing/Progress (DESIGN §3.2-D)")
+        postNoContent(JellyfinUrls.sessionsProgress(baseUrl()), json.encodeToString(report))
     }
 
     suspend fun reportPlaybackStopped(report: PlaybackReport) {
-        TODO("M1: POST /Sessions/Playing/Stopped (DESIGN §3.2-D)")
+        postNoContent(JellyfinUrls.sessionsStopped(baseUrl()), json.encodeToString(report))
     }
 
     // ---- E. 音乐库播放 (DESIGN §3.2-E) ----
@@ -224,5 +256,9 @@ class JellyfinApiClient(
 
     suspend fun closeLiveStream(liveStreamId: String) {
         TODO("M3: POST /LiveTv/LiveStreams/Close?liveStreamId={lsId} 释放 Tuner (DESIGN §3.2-F)")
+    }
+
+    companion object {
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

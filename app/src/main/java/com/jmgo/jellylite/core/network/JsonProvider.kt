@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * 全局 kotlinx.serialization JSON 配置（DESIGN §1.1）。
+ * 开启 encodeDefaults 确保 PlaybackReport.playMethod="DirectPlay" 等默认值正常输出。
  */
 object JsonProvider {
 
@@ -12,5 +13,6 @@ object JsonProvider {
     val json: Json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        encodeDefaults = true
     }
 }

@@ -1,0 +1,193 @@
+package com.jmgo.jellylite.core.network
+
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
+/**
+ * 纯 JVM Jellyfin 10.10.x URL 构造器（DESIGN §3.2）。
+ * 支持带子路径的反代基地址（如 http://host:8096/jellyfin）。
+ */
+object JellyfinUrls {
+
+    private const val DETAIL_FIELDS =
+        "Overview,Genres,People,Studios,Taglines,Trickplay,MediaSources,MediaStreams,ChildCount"
+    private const val EPISODE_FIELDS = "Overview,MediaSources,PrimaryImageAspectRatio"
+    private const val RESUME_NEXTUP_FIELDS = "PrimaryImageAspectRatio"
+
+    fun normalizeServerUrl(raw: String): String {
+        val trimmed = raw.trim().trimEnd('/')
+        if (trimmed.isEmpty()) {
+            throw IllegalArgumentException("服务器地址不能为空")
+        }
+        val withScheme = if (
+            trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+        return withScheme.toHttpUrl().toString().trimEnd('/')
+    }
+
+    private fun baseBuilder(serverUrl: String, pathSegments: String): HttpUrl.Builder {
+        return normalizeServerUrl(serverUrl)
+            .toHttpUrl()
+            .newBuilder()
+            .addPathSegments(pathSegments.trimStart('/'))
+    }
+
+    // ---- A. 认证与基础信息 ----
+
+    fun publicInfo(serverUrl: String): String =
+        baseBuilder(serverUrl, "System/Info/Public").build().toString()
+
+    fun authByName(serverUrl: String): String =
+        baseBuilder(serverUrl, "Users/AuthenticateByName").build().toString()
+
+    fun qcInitiate(serverUrl: String): String =
+        baseBuilder(serverUrl, "QuickConnect/Initiate").build().toString()
+
+    fun qcConnect(serverUrl: String, secret: String): String =
+        baseBuilder(serverUrl, "QuickConnect/Connect")
+            .addQueryParameter("secret", secret)
+            .build()
+            .toString()
+
+    fun qcAuth(serverUrl: String): String =
+        baseBuilder(serverUrl, "Users/AuthenticateWithQuickConnect").build().toString()
+
+    fun views(serverUrl: String, userId: String): String =
+        baseBuilder(serverUrl, "Users/$userId/Views").build().toString()
+
+    // ---- B. 浏览、继续观看、详情与剧集 ----
+
+    fun resume(serverUrl: String, userId: String, limit: Int = 12): String =
+        baseBuilder(serverUrl, "Users/$userId/Items/Resume")
+            .addQueryParameter("Limit", limit.toString())
+            .addQueryParameter("MediaTypes", "Video")
+            .addQueryParameter("Fields", RESUME_NEXTUP_FIELDS)
+            .build()
+            .toString()
+
+    fun nextUp(serverUrl: String, userId: String, limit: Int = 12): String =
+        baseBuilder(serverUrl, "Shows/NextUp")
+            .addQueryParameter("UserId", userId)
+            .addQueryParameter("Limit", limit.toString())
+            .addQueryParameter("Fields", RESUME_NEXTUP_FIELDS)
+            .build()
+            .toString()
+
+    fun items(serverUrl: String, userId: String, query: ItemQuery): String {
+        val builder = baseBuilder(serverUrl, "Users/$userId/Items")
+            .addQueryParameter("Recursive", "true")
+            .addQueryParameter("StartIndex", query.startIndex.toString())
+            .addQueryParameter("Limit", query.limit.toString())
+            .addQueryParameter("EnableTotalRecordCount", "true")
+
+        query.parentId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("ParentId", it)
+        }
+        if (query.includeItemTypes.isNotEmpty()) {
+            builder.addQueryParameter("IncludeItemTypes", query.includeItemTypes.joinToString(","))
+        }
+        if (query.filters.isNotEmpty()) {
+            builder.addQueryParameter("Filters", query.filters.joinToString(","))
+        }
+        if (query.genres.isNotEmpty()) {
+            // Jellyfin Genres 查询参数以 '|' 分隔
+            builder.addQueryParameter("Genres", query.genres.joinToString("|"))
+        }
+        if (query.years.isNotEmpty()) {
+            builder.addQueryParameter("Years", query.years.joinToString(","))
+        }
+        query.minCommunityRating?.let {
+            builder.addQueryParameter("MinCommunityRating", it.toString())
+        }
+        query.sortBy?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("SortBy", it)
+        }
+        query.sortOrder?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("SortOrder", it)
+        }
+        query.searchTerm?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("SearchTerm", it)
+        }
+        if (query.fields.isNotEmpty()) {
+            builder.addQueryParameter("Fields", query.fields.joinToString(","))
+        }
+        return builder.build().toString()
+    }
+
+    fun itemDetail(serverUrl: String, userId: String, itemId: String): String =
+        baseBuilder(serverUrl, "Users/$userId/Items/$itemId")
+            .addQueryParameter("Fields", DETAIL_FIELDS)
+            .build()
+            .toString()
+
+    fun seasons(serverUrl: String, seriesId: String, userId: String): String =
+        baseBuilder(serverUrl, "Shows/$seriesId/Seasons")
+            .addQueryParameter("UserId", userId)
+            .build()
+            .toString()
+
+    fun episodes(
+        serverUrl: String,
+        seriesId: String,
+        userId: String,
+        seasonId: String? = null
+    ): String {
+        val builder = baseBuilder(serverUrl, "Shows/$seriesId/Episodes")
+            .addQueryParameter("UserId", userId)
+            .addQueryParameter("Fields", EPISODE_FIELDS)
+        seasonId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("SeasonId", it)
+        }
+        return builder.build().toString()
+    }
+
+    // ---- D. 直放流、外挂字幕、进度上报 ----
+
+    fun videoStream(serverUrl: String, itemId: String, mediaSourceId: String? = null): String {
+        val builder = baseBuilder(serverUrl, "Videos/$itemId/stream")
+            .addQueryParameter("static", "true")
+        mediaSourceId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("mediaSourceId", it)
+        }
+        return builder.build().toString()
+    }
+
+    fun subtitle(
+        serverUrl: String,
+        itemId: String,
+        mediaSourceId: String,
+        index: Int,
+        ext: String
+    ): String = baseBuilder(
+        serverUrl,
+        "Videos/$itemId/$mediaSourceId/Subtitles/$index/Stream.${ext.trimStart('.')}"
+    ).build().toString()
+
+    fun trickplayTile(
+        serverUrl: String,
+        itemId: String,
+        width: Int,
+        tileIndex: Int,
+        mediaSourceId: String? = null
+    ): String {
+        val builder = baseBuilder(serverUrl, "Videos/$itemId/Trickplay/$width/$tileIndex.jpg")
+        mediaSourceId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("mediaSourceId", it)
+        }
+        return builder.build().toString()
+    }
+
+    fun sessionsPlaying(serverUrl: String): String =
+        baseBuilder(serverUrl, "Sessions/Playing").build().toString()
+
+    fun sessionsProgress(serverUrl: String): String =
+        baseBuilder(serverUrl, "Sessions/Playing/Progress").build().toString()
+
+    fun sessionsStopped(serverUrl: String): String =
+        baseBuilder(serverUrl, "Sessions/Playing/Stopped").build().toString()
+}

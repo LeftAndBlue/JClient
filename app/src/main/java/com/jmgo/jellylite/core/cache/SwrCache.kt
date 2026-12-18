@@ -1,45 +1,87 @@
 package com.jmgo.jellylite.core.cache
 
-import android.util.LruCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
- * 内存级 SWR（Stale-While-Revalidate）缓存（DESIGN §1.2 & §2）。
- * 切库先出缓存再静默刷新。
+ * 纯 JVM 内存级 SWR（Stale-While-Revalidate）缓存（DESIGN §1.2 & §2）。
+ * 基于 LinkedHashMap 访问序实现 LRU 淘汰；命中过期条目先返回旧值再后台静默刷新。
  */
 class SwrCache<K : Any, V : Any>(
-    maxEntries: Int = 64
+    private val maxEntries: Int = 64,
+    private val nowMs: () -> Long = System::currentTimeMillis
 ) {
 
     data class Entry<V>(
         val value: V,
         val cachedAtMs: Long,
         val ttlMs: Long
-    )
-
-    private val lru = LruCache<K, Entry<V>>(maxEntries)
-
-    fun get(key: K): Entry<V>? {
-        TODO("M1: 读取缓存条目并标记是否过期")
+    ) {
+        fun isStale(now: Long): Boolean = (now - cachedAtMs) >= ttlMs
     }
 
+    private val map = object : LinkedHashMap<K, Entry<V>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Entry<V>>?): Boolean {
+            return size > maxEntries
+        }
+    }
+    private val refreshingKeys = HashSet<K>()
+
+    @Synchronized
+    fun get(key: K): Entry<V>? = map[key]
+
+    @Synchronized
     fun put(key: K, value: V, ttlMs: Long) {
-        TODO("M1: 写入缓存条目")
+        map[key] = Entry(
+            value = value,
+            cachedAtMs = nowMs(),
+            ttlMs = ttlMs
+        )
     }
 
+    @Synchronized
     fun invalidate(key: K) {
-        TODO("M1: 移除指定缓存键")
+        map.remove(key)
     }
 
+    @Synchronized
     fun clear() {
-        TODO("M1: 清空全部缓存")
+        map.clear()
+        refreshingKeys.clear()
     }
 
     suspend fun getOrFetch(
         key: K,
         ttlMs: Long,
+        scope: CoroutineScope,
         fetch: suspend () -> V,
         onRefreshed: ((V) -> Unit)? = null
     ): V {
-        TODO("M1: 命中缓存先返回旧值，过期则静默拉新并回调 onRefreshed")
+        val cached = get(key)
+        if (cached != null) {
+            if (cached.isStale(nowMs())) {
+                val shouldLaunch = synchronized(this) { refreshingKeys.add(key) }
+                if (shouldLaunch) {
+                    scope.launch {
+                        try {
+                            val fresh = fetch()
+                            put(key, fresh, ttlMs)
+                            onRefreshed?.invoke(fresh)
+                        } catch (_: Throwable) {
+                            // 后台静默刷新失败不打断界面展示旧值
+                        } finally {
+                            synchronized(this@SwrCache) {
+                                refreshingKeys.remove(key)
+                            }
+                        }
+                    }
+                }
+            }
+            return cached.value
+        }
+
+        val fresh = fetch()
+        put(key, fresh, ttlMs)
+        return fresh
     }
 }

@@ -136,4 +136,5 @@ dependencies {
     implementation(libs.androidx.media3.datasource.okhttp)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

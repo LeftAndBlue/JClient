@@ -4,6 +4,7 @@ import android.content.Context
 import com.jmgo.jellylite.core.auth.AuthRepository
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.FilterDictionaryCache
+import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.network.AuthInterceptor
 import com.jmgo.jellylite.core.network.HttpClientProvider
 import com.jmgo.jellylite.core.network.JellyfinApiClient
@@ -24,6 +25,9 @@ import com.jmgo.jellylite.player.music.MusicPlayer
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.player.video.VideoPlaybackController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * 轻量手写依赖容器（DESIGN §1.2），所有依赖均为懒加载，避免冷启动阻塞。
@@ -31,6 +35,8 @@ import com.jmgo.jellylite.player.video.VideoPlaybackController
 class AppContainer(context: Context) {
 
     private val appContext: Context = context.applicationContext
+
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val authStore: AuthStore by lazy { AuthStore(appContext) }
 
@@ -73,6 +79,8 @@ class AppContainer(context: Context) {
     }
 
     val filterDictionaryCache: FilterDictionaryCache by lazy { FilterDictionaryCache() }
+
+    val swrCache: SwrCache<String, Any> by lazy { SwrCache(maxEntries = 64) }
 
     val deviceMediaCapabilities: DeviceMediaCapabilities by lazy {
         DeviceMediaCapabilities(appContext)

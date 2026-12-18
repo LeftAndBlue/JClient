@@ -1,25 +1,51 @@
 package com.jmgo.jellylite.core.settings
 
 import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsDataStore by preferencesDataStore(name = "jellylite_settings")
 
 /**
  * 播放设置持久化仓库（DESIGN §1.2 & §4.3/§4.4）。
- * 基于 DataStore 存储音频直通与杜比视界内核覆写模式；Flow 属性通过 getter 定义，避免构造即触发 TODO。
  */
 class PlaybackSettings(private val context: Context) {
 
     val audioPassthroughMode: Flow<AudioPassthroughMode>
-        get() = TODO("M1: 从 DataStore 读取 AudioPassthroughMode，默认 AUTO (DESIGN §4.4)")
+        get() = context.settingsDataStore.data.map { prefs ->
+            val raw = prefs[KEY_AUDIO_PASSTHROUGH]
+            runCatching {
+                if (raw.isNullOrBlank()) AudioPassthroughMode.AUTO
+                else AudioPassthroughMode.valueOf(raw)
+            }.getOrDefault(AudioPassthroughMode.AUTO)
+        }
 
     val dolbyVisionEngineMode: Flow<DolbyVisionEngineMode>
-        get() = TODO("M1: 从 DataStore 读取 DolbyVisionEngineMode，默认 AUTO (DESIGN §4.3)")
+        get() = context.settingsDataStore.data.map { prefs ->
+            val raw = prefs[KEY_DV_ENGINE_MODE]
+            runCatching {
+                if (raw.isNullOrBlank()) DolbyVisionEngineMode.AUTO
+                else DolbyVisionEngineMode.valueOf(raw)
+            }.getOrDefault(DolbyVisionEngineMode.AUTO)
+        }
 
     suspend fun setAudioPassthroughMode(mode: AudioPassthroughMode) {
-        TODO("M1: 持久化 AudioPassthroughMode 到 DataStore (DESIGN §4.4)")
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_AUDIO_PASSTHROUGH] = mode.name
+        }
     }
 
     suspend fun setDolbyVisionEngineMode(mode: DolbyVisionEngineMode) {
-        TODO("M1: 持久化 DolbyVisionEngineMode 到 DataStore (DESIGN §4.3)")
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_DV_ENGINE_MODE] = mode.name
+        }
+    }
+
+    companion object {
+        private val KEY_AUDIO_PASSTHROUGH = stringPreferencesKey("audio_passthrough_mode")
+        private val KEY_DV_ENGINE_MODE = stringPreferencesKey("dolby_vision_engine_mode")
     }
 }
