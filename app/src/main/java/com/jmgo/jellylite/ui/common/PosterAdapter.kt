@@ -167,7 +167,7 @@ internal fun TextView.bindResolutionBadge(badge: String?) {
     val colorRes = if (badge == "4K" || badge == "8K") {
         R.color.accent_primary
     } else {
-        R.color.text_primary
+        R.color.media_text_primary
     }
     setTextColor(ContextCompat.getColor(context, colorRes))
 }

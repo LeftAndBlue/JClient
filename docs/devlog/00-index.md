@@ -24,6 +24,7 @@
 | 15 | M2 业务实现（筛选排序 / 收藏已看 / 搜索 / 按键节流） | **已完成并验证** | [15-m2-filter-favorite-search.md](file:///c:/Job/Code/JClient/docs/devlog/15-m2-filter-favorite-search.md) |
 | 16 | M3 Core & Player 层实现（音乐队列 / Live TV 会话 / 互斥协调） | **已完成并验证** | [16-m3-music-livetv-player.md](file:///c:/Job/Code/JClient/docs/devlog/16-m3-music-livetv-player.md) |
 | 17 | M3 UI 层实现（音乐库 / 歌词播放页 / 迷你栏 / Live TV EPG 与切台） | **已完成并验证** | [17-m3-music-livetv-ui.md](file:///c:/Job/Code/JClient/docs/devlog/17-m3-music-livetv-ui.md) |
+| 18 | UI 改版：B 站风格（浅色/深色跟随系统、首页分类 Tab、去左侧栏） | **已完成并验证** | [18-ui-redesign-bilibili.md](file:///c:/Job/Code/JClient/docs/devlog/18-ui-redesign-bilibili.md) |
 
 ## 全量模块状态与剩余 TODO 分布
 

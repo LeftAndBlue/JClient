@@ -58,7 +58,6 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_btn_outlined"
             android:clickable="true"
-            android:elevation="3dp"
             android:focusable="true"
             android:paddingHorizontal="14dp"
             android:paddingVertical="6dp"
@@ -129,11 +128,12 @@
                 android:orientation="horizontal">
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_filter_genre"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_filter_pill"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="14dp"
@@ -142,12 +142,13 @@
                     android:textSize="12sp" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_filter_year"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_filter_pill"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="14dp"
@@ -156,12 +157,13 @@
                     android:textSize="12sp" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_filter_rating"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_filter_pill"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="14dp"
@@ -170,12 +172,13 @@
                     android:textSize="12sp" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_filter_status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_filter_pill"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="14dp"
@@ -184,12 +187,13 @@
                     android:textSize="12sp" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_sort_by"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_filter_pill"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="14dp"
@@ -198,12 +202,13 @@
                     android:textSize="12sp" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_sort_order"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_filter_pill"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="14dp"

@@ -16,7 +16,7 @@
             android:id="@+id/card_login"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/bg_surface"
+            android:background="@drawable/bg_card"
             android:elevation="6dp"
             android:orientation="vertical"
             android:padding="24dp">
@@ -96,6 +96,8 @@
                 android:orientation="horizontal">
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_login"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -107,18 +109,19 @@
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="10dp"
                     android:text="@string/login_btn_submit"
-                    android:textColor="#FF14181D"
+                    android:textColor="@color/on_accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_quick_connect"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_btn_outlined"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="8dp"
@@ -128,12 +131,13 @@
                     android:textSize="13sp" />
 
                 <Button
+
+                    android:stateListAnimator="@null"
                     android:id="@+id/btn_settings"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_btn_outlined"
-                    android:elevation="3dp"
                     android:focusable="true"
                     android:minHeight="0dp"
                     android:paddingHorizontal="12dp"

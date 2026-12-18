@@ -1,376 +1,250 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- B 站风格首页：顶部头像 + 搜索 + 图标按钮，下方分类 Tab，内容区在「推荐货架」与「分类海报网格」之间切换 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_window"
     android:orientation="vertical">
 
-    <!-- 顶部全局导航栏 (电视 + 手机自适应) -->
+    <!-- 顶部栏 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="56dp"
         android:background="@color/bg_topbar"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="14dp">
+        android:paddingHorizontal="@dimen/screen_padding">
 
-        <ImageView
-            android:id="@+id/btn_toggle_sidebar"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_icon_btn"
+        <TextView
+            android:id="@+id/tv_user_avatar"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_avatar_circle"
             android:clickable="true"
-            android:contentDescription="@string/home_toggle_sidebar"
+            android:contentDescription="@string/home_account_menu"
             android:focusable="true"
-            android:padding="7dp"
-            android:src="@drawable/ic_menu_hamburger" />
+            android:gravity="center"
+            android:text="J"
+            android:textColor="@color/on_accent"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/nav_search"
             android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_marginStart="2dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="12dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:background="@drawable/bg_search_pill"
             android:clickable="true"
-            android:drawablePadding="6dp"
+            android:drawablePadding="8dp"
             android:drawableStart="@drawable/ic_search"
-            android:elevation="2dp"
             android:ellipsize="end"
             android:focusable="true"
             android:gravity="center_vertical"
             android:maxLines="1"
             android:paddingHorizontal="12dp"
             android:text="@string/home_search_hint"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:textColor="@color/text_tertiary"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/nav_now_playing_top"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_btn_outlined"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_icon_btn"
             android:clickable="true"
-            android:elevation="3dp"
+            android:contentDescription="@string/nav_now_playing"
             android:focusable="true"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="6dp"
+            android:gravity="center"
             android:text="♪"
             android:textColor="@color/accent_primary"
-            android:textSize="15sp"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <TextView
+        <ImageView
+            android:id="@+id/btn_home_poster_wall"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_icon_btn"
+            android:clickable="true"
+            android:contentDescription="@string/nav_poster_wall"
+            android:focusable="true"
+            android:padding="9dp"
+            android:src="@drawable/ic_grid" />
+
+        <ImageView
             android:id="@+id/nav_settings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_btn_outlined"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/bg_icon_btn"
             android:clickable="true"
-            android:elevation="3dp"
+            android:contentDescription="@string/nav_settings"
             android:focusable="true"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="6dp"
-            android:text="@string/nav_settings"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/nav_logout"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_btn_outlined"
-            android:clickable="true"
-            android:elevation="3dp"
-            android:focusable="true"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="6dp"
-            android:text="@string/nav_logout"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/tv_user_avatar"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_avatar_circle"
-            android:elevation="3dp"
-            android:gravity="center"
-            android:text="J"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:padding="9dp"
+            android:src="@drawable/ic_settings" />
 
     </LinearLayout>
 
-    <!-- 主体：大屏显示左侧媒体库导航栏，手机窄屏切换为顶部横向胶囊 -->
-    <LinearLayout
-        android:id="@+id/layout_home_body"
+    <!-- 分类 Tab -->
+    <HorizontalScrollView
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal">
+        android:layout_height="wrap_content"
+        android:background="@color/bg_topbar"
+        android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/layout_rail"
-            android:layout_width="210dp"
+            android:id="@+id/layout_home_tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp">
+
+            <TextView
+                android:id="@+id/tab_recommended"
+                style="@style/Widget.JellyLite.CategoryTab"
+                android:text="@string/home_tab_recommended" />
+
+            <TextView
+                android:id="@+id/tab_movies"
+                style="@style/Widget.JellyLite.CategoryTab"
+                android:text="@string/home_tab_movies" />
+
+            <TextView
+                android:id="@+id/tab_series"
+                style="@style/Widget.JellyLite.CategoryTab"
+                android:text="@string/home_tab_series" />
+
+            <TextView
+                android:id="@+id/tab_music"
+                style="@style/Widget.JellyLite.CategoryTab"
+                android:text="@string/home_tab_music" />
+
+        </LinearLayout>
+
+    </HorizontalScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:background="@color/divider" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- 推荐：媒体库入口 + 多排货架 -->
+        <ScrollView
+            android:id="@+id/scroll_recommended"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/bg_sidebar"
-            android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="12dp">
+            android:scrollbars="none">
 
-            <TextView
-                android:id="@+id/nav_home"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_sidebar_item"
-                android:clickable="true"
-                android:elevation="3dp"
-                android:focusable="true"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:text="@string/nav_home"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/screen_padding"
+                android:paddingTop="12dp"
+                android:paddingBottom="56dp">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_top_libraries"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:clipToPadding="false"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_resume_title"
+                    style="@style/TextAppearance.JellyLite.SectionTitle"
+                    android:text="@string/home_section_resume"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_resume"
+                    style="@style/Widget.JellyLite.Shelf"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_next_up_title"
+                    style="@style/TextAppearance.JellyLite.SectionTitle"
+                    android:text="@string/home_section_next_up"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_next_up"
+                    style="@style/Widget.JellyLite.Shelf"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_recent_title"
+                    style="@style/TextAppearance.JellyLite.SectionTitle"
+                    android:text="@string/home_section_recently_added"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_recently_added"
+                    style="@style/Widget.JellyLite.Shelf"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_top_rated_title"
+                    style="@style/TextAppearance.JellyLite.SectionTitle"
+                    android:text="@string/home_section_top_rated"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_top_rated"
+                    style="@style/Widget.JellyLite.Shelf"
+                    android:visibility="gone" />
+
+            </LinearLayout>
+
+        </ScrollView>
+
+        <!-- 电影 / 剧集 / 音乐：全宽海报网格 -->
+        <FrameLayout
+            android:id="@+id/layout_category"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_category"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingHorizontal="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="56dp" />
 
             <TextView
-                android:id="@+id/nav_poster_wall"
-                android:layout_width="match_parent"
+                android:id="@+id/tv_category_status"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_sidebar_item"
-                android:clickable="true"
-                android:elevation="3dp"
-                android:focusable="true"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:text="@string/nav_poster_wall"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/nav_now_playing"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_sidebar_item"
-                android:clickable="true"
-                android:elevation="3dp"
-                android:focusable="true"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:text="@string/nav_now_playing"
-                android:textColor="@color/accent_primary"
+                android:layout_gravity="center"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp"
                 android:visibility="gone" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginVertical="10dp"
-                android:background="#1FFFFFFF" />
+        </FrameLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginBottom="6dp"
-                android:text="@string/home_sidebar_libraries"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_sidebar_views"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-        </LinearLayout>
-
-        <!-- 右侧内容画布 -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@drawable/bg_canvas_gradient"
-            android:orientation="vertical"
-            android:paddingHorizontal="@dimen/screen_padding"
-            android:paddingTop="12dp">
-
-            <!-- 子顶栏：当前页面标题 + 推荐 标签 -->
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="start|center_vertical"
-                    android:text="@string/nav_home"
-                    android:textColor="@color/text_primary"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="end|center_vertical"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tv_home_tab_recommended"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_tab_pill"
-                        android:elevation="3dp"
-                        android:paddingHorizontal="16dp"
-                        android:paddingVertical="6dp"
-                        android:text="@string/home_tab_recommended"
-                        android:textColor="@color/accent_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btn_home_poster_wall"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_btn_outlined"
-                        android:clickable="true"
-                        android:elevation="3dp"
-                        android:focusable="true"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="6dp"
-                        android:text="@string/nav_poster_wall"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                </LinearLayout>
-
-            </FrameLayout>
-
-            <!-- 手机窄屏时显示的横向媒体库入口栏 -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_top_libraries"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:clipToPadding="false"
-                android:visibility="gone" />
-
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingBottom="56dp">
-
-                    <TextView
-                        android:id="@+id/tv_status"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="12dp"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/tv_resume_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/home_section_resume"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rv_resume"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:clipToPadding="false"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/tv_next_up_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="@string/home_section_next_up"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rv_next_up"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:clipToPadding="false"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/tv_recent_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="@string/home_section_recently_added"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rv_recently_added"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:clipToPadding="false"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/tv_top_rated_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="@string/home_section_top_rated"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rv_top_rated"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:clipToPadding="false"
-                        android:visibility="gone" />
-
-                </LinearLayout>
-
-            </ScrollView>
-
-        </LinearLayout>
-
-    </LinearLayout>
+    </FrameLayout>
 
 </LinearLayout>

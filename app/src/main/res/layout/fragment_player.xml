@@ -33,7 +33,7 @@
         android:paddingHorizontal="20dp"
         android:paddingVertical="10dp"
         android:text="@string/player_loading"
-        android:textColor="@color/text_primary"
+        android:textColor="@color/media_text_primary"
         android:textSize="16sp" />
 
     <!-- 顶部渐变控制栏（点击画面呼出） -->
@@ -53,12 +53,13 @@
             android:id="@+id/btn_player_back"
             android:layout_width="38dp"
             android:layout_height="38dp"
-            android:background="@drawable/bg_icon_btn"
+            android:background="@drawable/bg_player_icon_btn"
             android:clickable="true"
             android:contentDescription="@string/action_back"
             android:focusable="true"
             android:padding="7dp"
-            android:src="@drawable/ic_back" />
+            android:src="@drawable/ic_back"
+            android:tint="@color/media_text_primary" />
 
         <TextView
             android:id="@+id/tv_hud_title"
@@ -76,12 +77,13 @@
             android:id="@+id/btn_player_menu"
             android:layout_width="38dp"
             android:layout_height="38dp"
-            android:background="@drawable/bg_icon_btn"
+            android:background="@drawable/bg_player_icon_btn"
             android:clickable="true"
             android:contentDescription="@string/player_hud_menu"
             android:focusable="true"
             android:padding="7dp"
-            android:src="@drawable/ic_more_vert" />
+            android:src="@drawable/ic_more_vert"
+            android:tint="@color/media_text_primary" />
 
     </LinearLayout>
 
@@ -132,7 +134,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/media_text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -184,7 +186,7 @@
                 android:gravity="center"
                 android:paddingVertical="8dp"
                 android:text="@string/player_aspect_fit"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/media_text_primary"
                 android:textSize="13sp" />
 
             <TextView
@@ -199,7 +201,7 @@
                 android:gravity="center"
                 android:paddingVertical="8dp"
                 android:text="@string/player_aspect_16_9"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/media_text_primary"
                 android:textSize="13sp" />
 
             <TextView
@@ -214,7 +216,7 @@
                 android:gravity="center"
                 android:paddingVertical="8dp"
                 android:text="@string/player_aspect_fill"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/media_text_primary"
                 android:textSize="13sp" />
 
         </LinearLayout>
@@ -280,7 +282,7 @@
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/player_hud_rew"
                 android:focusable="true"
@@ -292,7 +294,7 @@
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/player_hud_fwd"
                 android:focusable="true"
@@ -304,7 +306,7 @@
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/player_hud_next"
                 android:focusable="true"
@@ -345,7 +347,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_speed"
-                        android:textColor="@color/text_primary"
+                        android:textColor="@color/media_text_primary"
                         android:textSize="13sp" />
 
                     <TextView
@@ -362,7 +364,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_subtitle"
-                        android:textColor="@color/text_primary"
+                        android:textColor="@color/media_text_primary"
                         android:textSize="13sp" />
 
                     <TextView
@@ -379,7 +381,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_av"
-                        android:textColor="@color/text_primary"
+                        android:textColor="@color/media_text_primary"
                         android:textSize="13sp" />
 
                     <TextView
@@ -393,7 +395,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_episodes"
-                        android:textColor="@color/text_primary"
+                        android:textColor="@color/media_text_primary"
                         android:textSize="13sp"
                         android:visibility="gone" />
 
@@ -408,7 +410,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="6dp"
                         android:text="@string/player_hud_chapters"
-                        android:textColor="@color/text_primary"
+                        android:textColor="@color/media_text_primary"
                         android:textSize="13sp"
                         android:visibility="gone" />
 

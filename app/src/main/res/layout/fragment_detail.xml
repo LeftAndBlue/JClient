@@ -33,7 +33,6 @@
                 android:background="@drawable/bg_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/action_back"
-                android:elevation="3dp"
                 android:focusable="true"
                 android:padding="6dp"
                 android:src="@drawable/ic_back"
@@ -49,7 +48,7 @@
                     android:id="@+id/iv_poster"
                     android:layout_width="150dp"
                     android:layout_height="225dp"
-                    android:background="@color/bg_surface"
+                    android:background="@drawable/bg_card"
                     android:contentDescription="@null"
                     android:scaleType="centerCrop" />
 
@@ -118,6 +117,8 @@
                             android:orientation="horizontal">
 
                             <Button
+
+                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_play"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -128,17 +129,18 @@
                                 android:paddingHorizontal="22dp"
                                 android:paddingVertical="10dp"
                                 android:text="@string/detail_play"
-                                android:textColor="#FF14181D"
+                                android:textColor="@color/on_accent"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <Button
+
+                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_play_restart"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:background="@drawable/bg_btn_outlined"
-                                android:elevation="3dp"
                                 android:focusable="true"
                                 android:minHeight="0dp"
                                 android:paddingHorizontal="18dp"
@@ -149,12 +151,13 @@
                                 android:visibility="gone" />
 
                             <Button
+
+                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_favorite"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:background="@drawable/bg_btn_outlined"
-                                android:elevation="3dp"
                                 android:focusable="true"
                                 android:minHeight="0dp"
                                 android:paddingHorizontal="16dp"
@@ -164,12 +167,13 @@
                                 android:textSize="14sp" />
 
                             <Button
+
+                                android:stateListAnimator="@null"
                                 android:id="@+id/btn_played"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:background="@drawable/bg_btn_outlined"
-                                android:elevation="3dp"
                                 android:focusable="true"
                                 android:minHeight="0dp"
                                 android:paddingHorizontal="16dp"

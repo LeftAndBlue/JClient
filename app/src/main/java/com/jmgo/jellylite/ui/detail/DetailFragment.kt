@@ -55,6 +55,8 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        // 海报按 bg_card 圆角裁切
+        binding.ivPoster.clipToOutline = true
 
         seasonAdapter = SeasonAdapter { season ->
             viewModel.selectSeason(season.id)
@@ -252,21 +254,23 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         }
         binding.llBadges.visibility = View.VISIBLE
         val ctx = requireContext()
-        val bgColor = ContextCompat.getColor(ctx, R.color.bg_surface)
         val textColor = ContextCompat.getColor(ctx, R.color.accent_primary)
+        val density = resources.displayMetrics.density
+        val padH = (8 * density).toInt()
+        val padV = (3 * density).toInt()
         for (badge in badges) {
             val tv = TextView(ctx).apply {
                 text = badgeLabel(badge)
                 textSize = 12f
                 setTextColor(textColor)
-                setBackgroundColor(bgColor)
-                setPadding(12, 4, 12, 4)
+                setBackgroundResource(R.drawable.bg_spec_badge)
+                setPadding(padH, padV, padH, padV)
             }
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = 8
+                marginEnd = (6 * density).toInt()
             }
             binding.llBadges.addView(tv, lp)
         }

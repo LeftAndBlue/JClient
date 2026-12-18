@@ -67,7 +67,7 @@ class HomeViewModel(
 ) : ViewModel() {
 
     val focusMemory = FocusMemory()
-    var userSidebarExpanded: Boolean? = null
+    var selectedTab: Int = 0
 
     private val _uiState = MutableStateFlow(HomeUiState(loading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()

@@ -83,9 +83,9 @@
             android:minHeight="3dp"
             android:paddingStart="6dp"
             android:paddingEnd="6dp"
-            android:progressDrawable="@drawable/bg_bili_seekbar"
+            android:progressDrawable="@drawable/bg_seekbar_themed"
             android:splitTrack="false"
-            android:thumb="@drawable/bg_bili_seekbar_thumb" />
+            android:thumb="@drawable/bg_seekbar_thumb_themed" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -125,7 +125,6 @@
                 android:background="@drawable/bg_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/music_player_prev"
-                android:elevation="3dp"
                 android:focusable="true"
                 android:padding="9dp"
                 android:src="@drawable/ic_skip_prev" />
@@ -142,7 +141,7 @@
                 android:focusable="true"
                 android:padding="13dp"
                 android:src="@drawable/ic_pause"
-                android:tint="#FF14181D" />
+                android:tint="@color/on_accent" />
 
             <ImageView
                 android:id="@+id/btn_next"
@@ -151,7 +150,6 @@
                 android:background="@drawable/bg_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/music_player_next"
-                android:elevation="3dp"
                 android:focusable="true"
                 android:padding="9dp"
                 android:src="@drawable/ic_skip_next" />
@@ -170,7 +168,6 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
-                android:elevation="3dp"
                 android:focusable="true"
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="6dp"
@@ -185,7 +182,6 @@
                 android:layout_marginStart="10dp"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
-                android:elevation="3dp"
                 android:focusable="true"
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="6dp"
@@ -202,7 +198,7 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:background="@color/bg_surface"
+        android:background="@drawable/bg_card"
         android:padding="16dp">
 
         <androidx.recyclerview.widget.RecyclerView

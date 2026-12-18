@@ -19,7 +19,7 @@
         android:paddingHorizontal="20dp"
         android:paddingVertical="10dp"
         android:text="@string/livetv_loading_channels"
-        android:textColor="@color/text_primary"
+        android:textColor="@color/media_text_primary"
         android:textSize="16sp"
         android:visibility="gone" />
 
@@ -52,7 +52,7 @@
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/media_text_primary"
             android:textSize="14sp" />
 
         <TextView
@@ -62,7 +62,7 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/media_text_secondary"
             android:textSize="12sp"
             android:visibility="gone" />
 
@@ -72,7 +72,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="@string/livetv_osd_hint"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/media_text_secondary"
             android:textSize="11sp" />
 
         <LinearLayout
@@ -88,19 +88,20 @@
                 android:id="@+id/btn_livetv_back"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/action_back"
                 android:focusable="true"
                 android:padding="6dp"
-                android:src="@drawable/ic_back" />
+                android:src="@drawable/ic_back"
+                android:tint="@color/media_text_primary" />
 
             <ImageView
                 android:id="@+id/btn_livetv_guide"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/livetv_touch_guide"
                 android:focusable="true"
@@ -112,24 +113,26 @@
                 android:layout_width="34dp"
                 android:layout_height="34dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/livetv_touch_prev"
                 android:focusable="true"
                 android:padding="6dp"
-                android:src="@drawable/ic_skip_prev" />
+                android:src="@drawable/ic_skip_prev"
+                android:tint="@color/media_text_primary" />
 
             <ImageView
                 android:id="@+id/btn_livetv_next"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_icon_btn"
+                android:background="@drawable/bg_player_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/livetv_touch_next"
                 android:focusable="true"
                 android:padding="6dp"
-                android:src="@drawable/ic_skip_next" />
+                android:src="@drawable/ic_skip_next"
+                android:tint="@color/media_text_primary" />
         </LinearLayout>
     </LinearLayout>
 
@@ -148,7 +151,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
             android:text="@string/livetv_guide_title"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/media_text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -157,7 +160,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/livetv_empty_channels"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/media_text_secondary"
             android:textSize="15sp"
             android:visibility="gone" />
 

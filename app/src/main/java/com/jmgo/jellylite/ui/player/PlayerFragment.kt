@@ -513,7 +513,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     }
 
     private fun updateAspectButtonColor(view: TextView, selected: Boolean) {
-        val colorRes = if (selected) R.color.accent_primary else R.color.text_primary
+        val colorRes = if (selected) R.color.accent_primary else R.color.media_text_primary
         view.setTextColor(ContextCompat.getColor(requireContext(), colorRes))
     }
 
@@ -558,9 +558,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 ContextCompat.getColor(
                     ctx,
                     when {
-                        onClick == null -> R.color.text_secondary
+                        onClick == null -> R.color.media_text_secondary
                         selected -> R.color.accent_primary
-                        else -> R.color.text_primary
+                        else -> R.color.media_text_primary
                     }
                 )
             )

@@ -1,18 +1,22 @@
 package com.jmgo.jellylite.ui.home
 
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.os.Bundle
-import android.transition.AutoTransition
-import android.transition.TransitionManager
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.PopupMenu
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
@@ -31,18 +35,28 @@ import com.jmgo.jellylite.ui.login.LoginFragment
 import com.jmgo.jellylite.ui.music.MusicFragment
 import com.jmgo.jellylite.ui.music.MusicPlayerFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
+import com.jmgo.jellylite.ui.posterwall.PosterWallAdapter
+import com.jmgo.jellylite.ui.posterwall.PosterWallFilter
 import com.jmgo.jellylite.ui.posterwall.PosterWallFragment
+import com.jmgo.jellylite.ui.posterwall.PosterWallItemUi
+import com.jmgo.jellylite.ui.posterwall.PosterWallUiState
+import com.jmgo.jellylite.ui.posterwall.PosterWallViewModel
 import com.jmgo.jellylite.ui.search.GlobalSearchDialogFragment
 import com.jmgo.jellylite.ui.settings.SettingsFragment
 import kotlinx.coroutines.launch
 
 /**
- * Plex 风格首页（顶部搜索与用户栏 + 左侧媒体库导航 + 右侧多排海报墙，DESIGN §1.2 & §5）。
+ * B 站风格首页：顶部头像/搜索/图标按钮 + 分类 Tab（推荐 / 电影 / 剧集 / 音乐）。
+ * 推荐 Tab 展示媒体库入口与多排货架；其余 Tab 展示全宽分类海报网格。
  */
 class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     private val viewModel: HomeViewModel by viewModels {
         ViewModelFactories.home(appContainer())
+    }
+
+    private val categoryViewModel: PosterWallViewModel by viewModels {
+        ViewModelFactories.posterWall(appContainer())
     }
 
     private var resumeCards: List<HomeCardUi> = emptyList()
@@ -54,11 +68,13 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     private lateinit var nextUpAdapter: PosterAdapter
     private lateinit var recentAdapter: PosterAdapter
     private lateinit var topRatedAdapter: PosterAdapter
-    private lateinit var sidebarAdapter: SidebarLibraryAdapter
     private lateinit var libraryChipAdapter: LibraryChipAdapter
-    private var hasLibraries: Boolean = false
+    private lateinit var categoryAdapter: PosterWallAdapter
+    private lateinit var categoryLayoutManager: GridLayoutManager
     private var pendingFocusRestore: Boolean = false
-    private var lastCompact: Boolean = false
+
+    private val tabViews: List<TextView>
+        get() = listOf(binding.tabRecommended, binding.tabMovies, binding.tabSeries, binding.tabMusic)
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -67,9 +83,6 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        binding.navHome.isSelected = true
-        binding.tvHomeTabRecommended.isSelected = true
 
         resumeAdapter = PosterAdapter { poster ->
             val card = resumeCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
@@ -87,33 +100,42 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             val card = topRatedCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
             openPlayableOrDetail(card)
         }
-        sidebarAdapter = SidebarLibraryAdapter { card -> openLibrary(card) }
         libraryChipAdapter = LibraryChipAdapter { card -> openLibrary(card) }
+        categoryAdapter = PosterWallAdapter(
+            onLongClick = { entry -> showCategoryContextDialog(entry) },
+            onClick = { entry -> openCategoryItem(entry) }
+        )
 
         setupHorizontalRow(binding.rvResume, resumeAdapter)
         setupHorizontalRow(binding.rvNextUp, nextUpAdapter)
         setupHorizontalRow(binding.rvRecentlyAdded, recentAdapter)
         setupHorizontalRow(binding.rvTopRated, topRatedAdapter)
-        binding.rvSidebarViews.layoutManager = LinearLayoutManager(requireContext())
-        binding.rvSidebarViews.adapter = sidebarAdapter
         binding.rvTopLibraries.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvTopLibraries.adapter = libraryChipAdapter
 
-        binding.navHome.setOnClickListener { viewModel.loadHome() }
-        binding.btnToggleSidebar.setOnClickListener {
-            setSidebarExpanded(!isSidebarExpanded(), animate = true)
+        categoryLayoutManager = GridLayoutManager(requireContext(), categorySpan())
+        binding.rvCategory.layoutManager = categoryLayoutManager
+        binding.rvCategory.adapter = categoryAdapter
+        binding.rvCategory.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val lastVisible = categoryLayoutManager.findLastVisibleItemPosition()
+                val total = categoryAdapter.itemCount
+                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
+                    categoryViewModel.loadNextPage()
+                }
+            }
+        })
+
+        tabViews.forEachIndexed { index, tab ->
+            tab.setOnClickListener { selectTab(index) }
         }
-        val openPosterWall = View.OnClickListener {
-            Navigator.push(parentFragmentManager, PosterWallFragment())
-        }
-        binding.navPosterWall.setOnClickListener(openPosterWall)
-        binding.btnHomePosterWall.setOnClickListener(openPosterWall)
+
         binding.navSearch.setOnClickListener {
             GlobalSearchDialogFragment.show(parentFragmentManager)
         }
-        binding.navNowPlaying.setOnClickListener {
-            Navigator.push(parentFragmentManager, MusicPlayerFragment())
+        binding.btnHomePosterWall.setOnClickListener {
+            Navigator.push(parentFragmentManager, PosterWallFragment())
         }
         binding.navNowPlayingTop.setOnClickListener {
             Navigator.push(parentFragmentManager, MusicPlayerFragment())
@@ -121,22 +143,24 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.navSettings.setOnClickListener {
             Navigator.push(parentFragmentManager, SettingsFragment())
         }
-        binding.navLogout.setOnClickListener {
-            viewModel.logout {
-                Navigator.replaceRoot(parentFragmentManager, LoginFragment())
-            }
-        }
+        binding.tvUserAvatar.setOnClickListener { anchor -> showAccountMenu(anchor) }
 
-        lastCompact = DeviceFormFactor.isCompactWidth(requireContext())
-        applyResponsiveLayout()
+        selectTab(viewModel.selectedTab, initial = true)
 
         val musicPlayer = appContainer().musicPlayer
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.uiState.collect { state -> render(state) } }
+                launch { categoryViewModel.uiState.collect { state -> renderCategory(state) } }
                 launch {
-                    musicPlayer.nowPlaying.collect {
-                        applyResponsiveLayout()
+                    categoryViewModel.toastEvents.collect { msg ->
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                launch {
+                    musicPlayer.nowPlaying.collect { track ->
+                        binding.navNowPlayingTop.visibility =
+                            if (track != null) View.VISIBLE else View.GONE
                     }
                 }
             }
@@ -147,55 +171,55 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val compact = DeviceFormFactor.isCompactWidth(requireContext())
-        if (compact != lastCompact) {
-            lastCompact = compact
-            viewModel.userSidebarExpanded = null
-        }
-        applyResponsiveLayout()
+        categoryLayoutManager.spanCount = categorySpan()
     }
 
-    private fun isSidebarExpanded(): Boolean =
-        viewModel.userSidebarExpanded ?: !DeviceFormFactor.isCompactWidth(requireContext())
+    private fun categorySpan(): Int =
+        PosterWallViewModel.calculateWallSpan(resources.configuration.screenWidthDp)
 
-    private fun setSidebarExpanded(expanded: Boolean, animate: Boolean = true) {
-        viewModel.userSidebarExpanded = expanded
-        if (animate && view != null) {
-            TransitionManager.beginDelayedTransition(
-                binding.layoutHomeBody,
-                AutoTransition().setDuration(160L)
-            )
+    private fun selectTab(index: Int, initial: Boolean = false) {
+        val safeIndex = index.coerceIn(0, TAB_FILTERS.size)
+        viewModel.selectedTab = safeIndex
+        val selectedColor = ContextCompat.getColor(requireContext(), R.color.text_primary)
+        val normalColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        tabViews.forEachIndexed { i, tab ->
+            val selected = i == safeIndex
+            tab.isSelected = selected
+            tab.setTextColor(if (selected) selectedColor else normalColor)
+            tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            tab.textSize = if (selected) 16f else 15f
         }
-        applyResponsiveLayout()
-        if (!expanded) {
-            val focused = view?.findFocus()
-            if (focused != null && isInsideView(focused, binding.layoutRail)) {
-                binding.btnToggleSidebar.requestFocus()
+
+        val isRecommended = safeIndex == 0
+        binding.scrollRecommended.visibility = if (isRecommended) View.VISIBLE else View.GONE
+        binding.layoutCategory.visibility = if (isRecommended) View.GONE else View.VISIBLE
+        if (!isRecommended) {
+            val filter = TAB_FILTERS[safeIndex - 1]
+            if (!initial || categoryViewModel.uiState.value.filter != filter ||
+                categoryViewModel.uiState.value.items.isEmpty()
+            ) {
+                categoryViewModel.selectFilter(filter)
             }
         }
     }
 
-    private fun applyResponsiveLayout() {
-        val compact = DeviceFormFactor.isCompactWidth(requireContext())
-        val expanded = isSidebarExpanded()
-        val railWidth = dp(if (compact) 176 else 210)
-        if (binding.layoutRail.layoutParams.width != railWidth) {
-            binding.layoutRail.layoutParams = binding.layoutRail.layoutParams.apply {
-                width = railWidth
+    private fun showAccountMenu(anchor: View) {
+        val userName = viewModel.uiState.value.userName.ifBlank { getString(R.string.home_account_menu) }
+        PopupMenu(requireContext(), anchor).apply {
+            menu.add(0, MENU_USER, 0, userName).isEnabled = false
+            menu.add(0, MENU_LOGOUT, 1, R.string.nav_logout)
+            setOnMenuItemClickListener { item ->
+                if (item.itemId == MENU_LOGOUT) {
+                    viewModel.logout {
+                        Navigator.replaceRoot(parentFragmentManager, LoginFragment())
+                    }
+                    true
+                } else {
+                    false
+                }
             }
-        }
-        binding.layoutRail.visibility = if (expanded) View.VISIBLE else View.GONE
-        binding.btnToggleSidebar.isSelected = expanded
-        binding.rvTopLibraries.visibility =
-            if (!expanded && compact && hasLibraries) View.VISIBLE else View.GONE
-        val track = appContainer().musicPlayer.nowPlaying.value
-        binding.navNowPlaying.visibility =
-            if (track != null && expanded) View.VISIBLE else View.GONE
-        binding.navNowPlayingTop.visibility =
-            if (track != null && !expanded) View.VISIBLE else View.GONE
+        }.show()
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun setupHorizontalRow(rv: RecyclerView, adapter: PosterAdapter) {
         rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
@@ -212,10 +236,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         val initial = state.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "J"
         binding.tvUserAvatar.text = initial
 
-        hasLibraries = state.views.isNotEmpty()
-        sidebarAdapter.submitList(state.views)
         libraryChipAdapter.submitList(state.views)
-        applyResponsiveLayout()
+        binding.rvTopLibraries.visibility = if (state.views.isNotEmpty()) View.VISIBLE else View.GONE
         resumeAdapter.submitList(state.resume.map { it.poster })
         nextUpAdapter.submitList(state.nextUp.map { it.poster })
         recentAdapter.submitList(state.recentlyAdded.map { it.poster })
@@ -260,6 +282,25 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
+    private fun renderCategory(state: PosterWallUiState) {
+        categoryAdapter.submitList(state.items)
+        when {
+            state.loading && state.items.isEmpty() -> {
+                binding.tvCategoryStatus.visibility = View.VISIBLE
+                binding.tvCategoryStatus.setText(R.string.player_loading)
+            }
+            state.error != null && state.items.isEmpty() -> {
+                binding.tvCategoryStatus.visibility = View.VISIBLE
+                binding.tvCategoryStatus.text = state.error
+            }
+            !state.loading && state.items.isEmpty() -> {
+                binding.tvCategoryStatus.visibility = View.VISIBLE
+                binding.tvCategoryStatus.setText(R.string.poster_wall_empty)
+            }
+            else -> binding.tvCategoryStatus.visibility = View.GONE
+        }
+    }
+
     private fun openPlayableOrDetail(card: HomeCardUi) {
         val type = card.item.type
         if (type.equals("Movie", true) || type.equals("Episode", true)) {
@@ -273,6 +314,40 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         } else {
             Navigator.push(parentFragmentManager, DetailFragment.newInstance(card.item.id))
         }
+    }
+
+    private fun openCategoryItem(entry: PosterWallItemUi) {
+        if (entry.itemType.equals("MusicAlbum", ignoreCase = true)) {
+            Navigator.push(
+                parentFragmentManager,
+                MusicFragment.newInstance(
+                    libraryId = "",
+                    title = entry.poster.title,
+                    initialAlbumId = entry.poster.id
+                )
+            )
+        } else {
+            Navigator.push(parentFragmentManager, DetailFragment.newInstance(entry.poster.id))
+        }
+    }
+
+    private fun showCategoryContextDialog(entry: PosterWallItemUi) {
+        val poster = entry.poster
+        val favLabel = getString(
+            if (poster.isFavorite) R.string.action_unfavorite else R.string.action_favorite
+        )
+        val playedLabel = getString(
+            if (poster.played) R.string.action_mark_unplayed else R.string.action_mark_played
+        )
+        AlertDialog.Builder(requireContext())
+            .setTitle(poster.title)
+            .setItems(arrayOf(favLabel, playedLabel)) { _, which ->
+                when (which) {
+                    0 -> categoryViewModel.toggleFavorite(poster.id)
+                    1 -> categoryViewModel.togglePlayed(poster.id)
+                }
+            }
+            .show()
     }
 
     private fun openLibrary(card: HomeCardUi) {
@@ -309,123 +384,27 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onKey(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        val b = bindingOrNull ?: return false
-        val focused = view?.findFocus() ?: return false
-
-        // 遥控器左右键在左侧导航栏与右侧海报行之间切换时记忆各自最后焦点（DESIGN §5）
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT &&
-            b.layoutRail.visibility == View.VISIBLE &&
-            isInsideView(focused, b.layoutRail)
-        ) {
-            if (focused.id == R.id.nav_home ||
-                focused.id == R.id.nav_poster_wall ||
-                focused.id == R.id.nav_now_playing
-            ) {
-                viewModel.focusMemory.save(SCOPE_RAIL_Area, FOCUS_RAIL)
-                viewModel.focusMemory.save(SCOPE_RAIL_ID, focused.id)
-            } else if (saveRowFocus(focused, b.rvSidebarViews, FOCUS_SIDEBAR)) {
-                viewModel.focusMemory.save(SCOPE_RAIL_Area, FOCUS_SIDEBAR)
-            }
-            return focusLastContentShelf()
-        }
-
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-            val contentRows = listOf(
-                b.rvResume to FOCUS_RESUME,
-                b.rvNextUp to FOCUS_NEXT_UP,
-                b.rvRecentlyAdded to FOCUS_RECENT,
-                b.rvTopRated to FOCUS_TOP
-            )
-            for ((rv, rowId) in contentRows) {
-                val holder = rv.findContainingViewHolder(focused) ?: continue
-                if (holder.bindingAdapterPosition == 0) {
-                    viewModel.focusMemory.save(SCOPE_CONTENT_ROW, rowId)
-                    viewModel.focusMemory.save("row_$rowId", 0)
-                    if (!isSidebarExpanded()) {
-                        setSidebarExpanded(true, animate = true)
-                        b.layoutRail.post { focusLastRailItem() }
-                        return true
-                    }
-                    return focusLastRailItem()
-                }
-            }
+        // 遥控器菜单键：快速回到当前分类 Tab
+        if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+            val b = bindingOrNull ?: return false
+            return tabViews.getOrNull(viewModel.selectedTab)?.requestFocus() ?: b.tabRecommended.requestFocus()
         }
         return false
-    }
-
-    private fun isInsideView(target: View, container: View): Boolean {
-        var cur: View? = target
-        while (cur != null) {
-            if (cur === container) return true
-            cur = cur.parent as? View
-        }
-        return false
-    }
-
-    private fun focusLastRailItem(): Boolean {
-        val b = bindingOrNull ?: return false
-        val railArea = viewModel.focusMemory.restore(SCOPE_RAIL_Area)
-        if (railArea == FOCUS_SIDEBAR && b.rvSidebarViews.adapter?.itemCount ?: 0 > 0) {
-            val pos = viewModel.focusMemory.restore("row_$FOCUS_SIDEBAR") ?: 0
-            b.rvSidebarViews.findViewHolderForAdapterPosition(pos)?.itemView?.let {
-                return it.requestFocus()
-            }
-        }
-        val railId = viewModel.focusMemory.restore(SCOPE_RAIL_ID) ?: R.id.nav_home
-        val target = view?.findViewById<View>(railId)?.takeIf { it.visibility == View.VISIBLE }
-            ?: b.navHome
-        return target.requestFocus()
-    }
-
-    private fun focusLastContentShelf(): Boolean {
-        val b = bindingOrNull ?: return false
-        val rememberedRow = viewModel.focusMemory.restore(SCOPE_CONTENT_ROW)
-        val candidates = listOf(
-            FOCUS_RESUME to b.rvResume,
-            FOCUS_NEXT_UP to b.rvNextUp,
-            FOCUS_RECENT to b.rvRecentlyAdded,
-            FOCUS_TOP to b.rvTopRated
-        )
-        if (rememberedRow != null) {
-            val rv = candidates.firstOrNull { it.first == rememberedRow }?.second
-            if (rv != null && rv.visibility == View.VISIBLE && (rv.adapter?.itemCount ?: 0) > 0) {
-                restoreRowFocus(rv, rememberedRow)
-                return true
-            }
-        }
-        val firstVisible = candidates.firstOrNull { (_, rv) ->
-            rv.visibility == View.VISIBLE && (rv.adapter?.itemCount ?: 0) > 0
-        } ?: return false
-        restoreRowFocus(firstVisible.second, firstVisible.first)
-        return true
     }
 
     override fun onPause() {
         val b = bindingOrNull
         val focused = view?.findFocus()
         if (b != null && focused != null) {
-            when (focused.id) {
-                R.id.btn_toggle_sidebar,
-                R.id.nav_home,
-                R.id.nav_poster_wall,
-                R.id.nav_search,
-                R.id.nav_now_playing,
-                R.id.nav_now_playing_top,
-                R.id.nav_settings,
-                R.id.nav_logout -> {
-                    viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_RAIL)
-                    viewModel.focusMemory.save(SCOPE_RAIL_ID, focused.id)
-                }
-                else -> {
-                    val saved = saveRowFocus(focused, b.rvSidebarViews, FOCUS_SIDEBAR) ||
-                        saveRowFocus(focused, b.rvResume, FOCUS_RESUME) ||
-                        saveRowFocus(focused, b.rvNextUp, FOCUS_NEXT_UP) ||
-                        saveRowFocus(focused, b.rvRecentlyAdded, FOCUS_RECENT) ||
-                        saveRowFocus(focused, b.rvTopRated, FOCUS_TOP)
-                    if (!saved) {
-                        viewModel.focusMemory.clear(SCOPE_TARGET)
-                    }
-                }
+            val saved = saveRowFocus(focused, b.rvResume, FOCUS_RESUME) ||
+                saveRowFocus(focused, b.rvNextUp, FOCUS_NEXT_UP) ||
+                saveRowFocus(focused, b.rvRecentlyAdded, FOCUS_RECENT) ||
+                saveRowFocus(focused, b.rvTopRated, FOCUS_TOP) ||
+                saveRowFocus(focused, b.rvTopLibraries, FOCUS_LIBRARIES) ||
+                saveRowFocus(focused, b.rvCategory, FOCUS_CATEGORY)
+            if (!saved) {
+                viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_TOPBAR)
+                viewModel.focusMemory.save(SCOPE_TOPBAR_ID, focused.id)
             }
         }
         super.onPause()
@@ -446,14 +425,15 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             val b = bindingOrNull ?: return@post
             val root = view ?: return@post
             when (target) {
-                FOCUS_SIDEBAR -> restoreRowFocus(b.rvSidebarViews, FOCUS_SIDEBAR)
                 FOCUS_RESUME -> restoreRowFocus(b.rvResume, FOCUS_RESUME)
                 FOCUS_NEXT_UP -> restoreRowFocus(b.rvNextUp, FOCUS_NEXT_UP)
                 FOCUS_RECENT -> restoreRowFocus(b.rvRecentlyAdded, FOCUS_RECENT)
                 FOCUS_TOP -> restoreRowFocus(b.rvTopRated, FOCUS_TOP)
-                FOCUS_RAIL -> {
-                    val railId = viewModel.focusMemory.restore(SCOPE_RAIL_ID) ?: R.id.nav_home
-                    root.findViewById<View>(railId)?.takeIf { it.visibility == View.VISIBLE }?.requestFocus()
+                FOCUS_LIBRARIES -> restoreRowFocus(b.rvTopLibraries, FOCUS_LIBRARIES)
+                FOCUS_CATEGORY -> restoreRowFocus(b.rvCategory, FOCUS_CATEGORY)
+                FOCUS_TOPBAR -> {
+                    val id = viewModel.focusMemory.restore(SCOPE_TOPBAR_ID) ?: View.NO_ID
+                    root.findViewById<View>(id)?.takeIf { it.visibility == View.VISIBLE }?.requestFocus()
                         ?: requestFallbackFocus()
                 }
                 else -> requestFallbackFocus()
@@ -463,11 +443,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     private fun requestFallbackFocus() {
         val b = bindingOrNull ?: return
-        if (isSidebarExpanded()) {
-            b.navHome.requestFocus()
-        } else if (!focusLastContentShelf()) {
-            b.btnToggleSidebar.requestFocus()
-        }
+        tabViews.getOrNull(viewModel.selectedTab)?.requestFocus() ?: b.tabRecommended.requestFocus()
     }
 
     private fun saveRowFocus(focused: View, rv: RecyclerView, rowId: Int): Boolean {
@@ -475,16 +451,13 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         val pos = holder.bindingAdapterPosition
         if (pos == RecyclerView.NO_POSITION) return false
         viewModel.focusMemory.save(SCOPE_TARGET, rowId)
-        if (rowId != FOCUS_SIDEBAR) {
-            viewModel.focusMemory.save(SCOPE_CONTENT_ROW, rowId)
-        }
         viewModel.focusMemory.save("row_$rowId", pos)
         return true
     }
 
     private fun restoreRowFocus(rv: RecyclerView, rowId: Int) {
         val count = rv.adapter?.itemCount ?: 0
-        if (count <= 0) {
+        if (count <= 0 || rv.visibility != View.VISIBLE) {
             pendingFocusRestore = true
             requestFallbackFocus()
             return
@@ -492,23 +465,29 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         val pos = (viewModel.focusMemory.restore("row_$rowId") ?: 0).coerceIn(0, count - 1)
         rv.scrollToPosition(pos)
         rv.post {
-            val b = bindingOrNull ?: return@post
             if (!isAdded || view == null) return@post
             rv.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                ?: if (isSidebarExpanded()) b.navHome.requestFocus() else b.btnToggleSidebar.requestFocus()
+                ?: requestFallbackFocus()
         }
     }
 
     companion object {
+        private val TAB_FILTERS = listOf(
+            PosterWallFilter.MOVIES,
+            PosterWallFilter.SERIES,
+            PosterWallFilter.MUSIC
+        )
+        private const val PREFETCH_THRESHOLD = 12
+        private const val MENU_USER = 1
+        private const val MENU_LOGOUT = 2
         private const val SCOPE_TARGET = "home_target"
-        private const val SCOPE_RAIL_ID = "home_rail_id"
-        private const val SCOPE_RAIL_Area = "home_rail_area"
-        private const val SCOPE_CONTENT_ROW = "home_content_row"
-        private const val FOCUS_RAIL = 1
+        private const val SCOPE_TOPBAR_ID = "home_topbar_id"
+        private const val FOCUS_TOPBAR = 1
         private const val FOCUS_RESUME = 2
         private const val FOCUS_NEXT_UP = 3
         private const val FOCUS_RECENT = 4
         private const val FOCUS_TOP = 5
-        private const val FOCUS_SIDEBAR = 6
+        private const val FOCUS_LIBRARIES = 6
+        private const val FOCUS_CATEGORY = 7
     }
 }

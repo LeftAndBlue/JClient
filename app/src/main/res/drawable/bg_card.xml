@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通用内容卡片：浅灰（深色模式为深灰）圆角底，无描边无投影 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/bg_surface" />
+    <corners android:radius="@dimen/card_corner_radius" />
+</shape>

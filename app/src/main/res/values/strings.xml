@@ -140,7 +140,6 @@
     <string name="home_tab_library">媒体库</string>
     <string name="home_section_recently_added">最近添加</string>
     <string name="home_section_top_rated">高分推荐</string>
-    <string name="home_sidebar_libraries">媒体库</string>
     <string name="action_back">返回</string>
     <string name="player_hud_rew">-15s</string>
     <string name="player_hud_fwd">+15s</string>
@@ -184,5 +183,8 @@
     <string name="poster_wall_filter_music">音乐</string>
     <string name="poster_wall_count_fmt">%1$d 项</string>
     <string name="poster_wall_empty">暂无可展示的资源海报</string>
-    <string name="home_toggle_sidebar">折叠/展开侧边栏</string>
+    <string name="home_tab_movies">电影</string>
+    <string name="home_tab_series">剧集</string>
+    <string name="home_tab_music">音乐</string>
+    <string name="home_account_menu">账户菜单</string>
 </resources>
