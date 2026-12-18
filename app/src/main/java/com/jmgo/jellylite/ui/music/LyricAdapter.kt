@@ -13,7 +13,9 @@ import com.jmgo.jellylite.databinding.ItemLyricBinding
 /**
  * 歌词滚动高亮适配器（DESIGN §2 & §5）。
  */
-class LyricAdapter : RecyclerView.Adapter<LyricAdapter.Holder>() {
+class LyricAdapter(
+    private val onLineClick: ((LyricLine) -> Unit)? = null
+) : RecyclerView.Adapter<LyricAdapter.Holder>() {
 
     private var lines: List<LyricLine> = emptyList()
     private var activeIndex: Int = -1
@@ -42,7 +44,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.Holder>() {
             parent,
             false
         )
-        return Holder(binding)
+        return Holder(binding, onLineClick)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -52,10 +54,21 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.Holder>() {
 
     override fun getItemCount(): Int = lines.size
 
-    class Holder(private val binding: ItemLyricBinding) : RecyclerView.ViewHolder(binding.root) {
+    class Holder(
+        private val binding: ItemLyricBinding,
+        private val onLineClick: ((LyricLine) -> Unit)?
+    ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(line: LyricLine, distanceFromActive: Int) {
             binding.tvLyricLine.text = line.text.orEmpty()
+            val listener = onLineClick
+            val canSeek = listener != null && line.start != null
+            binding.tvLyricLine.isClickable = canSeek
+            if (canSeek) {
+                binding.tvLyricLine.setOnClickListener { listener.invoke(line) }
+            } else {
+                binding.tvLyricLine.setOnClickListener(null)
+            }
             val ctx = binding.root.context
             when (distanceFromActive) {
                 0 -> {

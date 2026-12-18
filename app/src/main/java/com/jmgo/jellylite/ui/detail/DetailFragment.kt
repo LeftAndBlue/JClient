@@ -16,12 +16,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import coil3.load
+import coil3.request.allowRgb565
 import coil3.request.crossfade
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentDetailBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
+import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
@@ -185,7 +187,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private fun render(state: DetailUiState) {
         val item = state.item ?: return
 
-        binding.tvTitle.text = item.name.orEmpty()
+        binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.name)
         binding.tvMeta.text = buildMetaText(item)
         val tagline = item.taglines?.firstOrNull().orEmpty()
         binding.tvTagline.text = tagline
@@ -221,14 +223,20 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         if (!backdropLoaded && !state.backdropUrl.isNullOrBlank()) {
             backdropLoaded = true
             binding.ivBackdrop.visibility = View.VISIBLE
-            binding.ivBackdrop.load(state.backdropUrl) { crossfade(false) }
+            binding.ivBackdrop.load(state.backdropUrl) {
+                crossfade(false)
+                allowRgb565(false)
+            }
         }
         if (state.posterUrl != renderedPosterUrl) {
             renderedPosterUrl = state.posterUrl
             if (state.posterUrl.isNullOrBlank()) {
                 binding.ivPoster.setImageDrawable(null)
             } else {
-                binding.ivPoster.load(state.posterUrl) { crossfade(false) }
+                binding.ivPoster.load(state.posterUrl) {
+                    crossfade(false)
+                    allowRgb565(false)
+                }
             }
         }
 

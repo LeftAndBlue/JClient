@@ -64,13 +64,15 @@ class DetailViewModel(
 
                 val detail = apiClient.getItemDetail(session.userId, itemId)
                 val posterUrl = detail.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }?.let { tag ->
-                    ImageUrlBuilder.primary(session.serverUrl, detail.id, tag)
+                    ImageUrlBuilder.primary(session.serverUrl, detail.id, tag, fillWidth = 480, quality = 85)
                 }
                 val backdropUrl = detail.backdropImageTags?.firstOrNull()?.let { tag ->
-                    ImageUrlBuilder.backdrop(session.serverUrl, detail.id, tag)
+                    ImageUrlBuilder.backdrop(session.serverUrl, detail.id, tag, fillWidth = 1440, quality = 75)
                 } ?: detail.parentBackdropImageTags?.firstOrNull()?.let { tag ->
                     val parentId = detail.parentBackdropItemId ?: detail.seriesId
-                    parentId?.let { ImageUrlBuilder.backdrop(session.serverUrl, it, tag) }
+                    parentId?.let {
+                        ImageUrlBuilder.backdrop(session.serverUrl, it, tag, fillWidth = 1440, quality = 75)
+                    }
                 }
 
                 val people = mapPeople(detail, session.serverUrl)

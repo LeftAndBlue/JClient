@@ -46,8 +46,8 @@ data class ItemQuery(
 )
 
 /**
- * Jellyfin 10.10.x REST API 客户端接口与直放 URL 构造（DESIGN §3.2）。
- * M1 已实现 A/B(基础浏览与详情)/D/H；M2 与 M3 接口仍保留 TODO 占位。
+ * Jellyfin 10.10.x REST API 客户端与直放/转码 URL 构造（DESIGN §3.2）。
+ * 覆盖认证、媒体库浏览/筛选/详情、收藏与已看、影剧播放、音乐与歌词、Live TV 频道与 EPG 全量接口。
  */
 class JellyfinApiClient(
     private val okHttpClient: OkHttpClient,

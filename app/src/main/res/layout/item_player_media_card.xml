@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 播放器选集 / 章节横向预览卡片：16:9 缩略图 + 集数/章节角标 + 时长/时间点 + 标题副标题 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="196dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="10dp"
+    android:background="@drawable/bg_player_media_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:padding="7dp">
+
+    <FrameLayout
+        android:id="@+id/thumb_container"
+        android:layout_width="match_parent"
+        android:layout_height="102dp"
+        android:background="@drawable/bg_player_thumb_placeholder">
+
+        <ImageView
+            android:id="@+id/iv_thumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/tv_placeholder_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:letterSpacing="0.06"
+            android:textColor="#66FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_player_thumb_scrim" />
+
+        <!-- 左上角：集数 / 章节号角标（当前播放项自动切换为暖金高亮） -->
+        <TextView
+            android:id="@+id/tv_index_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_player_card_badge"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/media_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <!-- 右上角：已看标记 -->
+        <ImageView
+            android:id="@+id/iv_played_badge"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="6dp"
+            android:contentDescription="@string/detail_played"
+            android:src="@drawable/ic_check_circle_filled"
+            android:visibility="gone" />
+
+        <!-- 右下角：时长或章节起止时间点 -->
+        <TextView
+            android:id="@+id/tv_time_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="6dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_player_card_badge"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:textColor="@color/media_text_primary"
+            android:textSize="10sp"
+            android:visibility="gone" />
+
+        <!-- 底部播放进度条 -->
+        <ProgressBar
+            android:id="@+id/progress_played"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_bili_seekbar"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_card_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:textColor="@color/media_text_primary"
+        android:textSize="13.5sp" />
+
+    <TextView
+        android:id="@+id/tv_card_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:textColor="@color/media_text_secondary"
+        android:textSize="11.5sp" />
+
+</LinearLayout>

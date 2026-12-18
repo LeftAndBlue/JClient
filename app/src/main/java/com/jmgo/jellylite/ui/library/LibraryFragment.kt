@@ -7,7 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import com.jmgo.jellylite.ui.common.GlassDialogs
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -257,63 +257,56 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
     private fun showGenreDialog() {
         val genres = viewModel.filters.value?.genres.orEmpty()
         val labels = listOf(getString(R.string.filter_all)) + genres
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.filter_dialog_genre)
-            .setItems(labels.toTypedArray()) { _, which ->
-                val selected = if (which == 0) null else genres[which - 1]
-                viewModel.updateFilter { it.copy(genre = selected) }
-            }
-            .show()
+        val cur = viewModel.filterState.value.genre
+        val selectedIdx = if (cur == null) 0 else (genres.indexOf(cur).takeIf { it >= 0 }?.plus(1) ?: 0)
+        GlassDialogs.showList(requireContext(), R.string.filter_dialog_genre, labels, selectedIdx) { which ->
+            val selected = if (which == 0) null else genres[which - 1]
+            viewModel.updateFilter { it.copy(genre = selected) }
+        }
     }
 
     private fun showYearDialog() {
         val years = viewModel.filters.value?.years.orEmpty().sortedDescending()
         val labels = listOf(getString(R.string.filter_all)) + years.map { it.toString() }
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.filter_dialog_year)
-            .setItems(labels.toTypedArray()) { _, which ->
-                val selected = if (which == 0) null else years[which - 1]
-                viewModel.updateFilter { it.copy(year = selected) }
-            }
-            .show()
+        val cur = viewModel.filterState.value.year
+        val selectedIdx = if (cur == null) 0 else (years.indexOf(cur).takeIf { it >= 0 }?.plus(1) ?: 0)
+        GlassDialogs.showList(requireContext(), R.string.filter_dialog_year, labels, selectedIdx) { which ->
+            val selected = if (which == 0) null else years[which - 1]
+            viewModel.updateFilter { it.copy(year = selected) }
+        }
     }
 
     private fun showRatingDialog() {
         val ratings = listOf<Double?>(null, 7.0, 8.0, 8.5)
-        val labels = arrayOf(
+        val labels = listOf(
             getString(R.string.filter_unlimited),
             "7.0+",
             "8.0+",
             "8.5+"
         )
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.filter_dialog_rating)
-            .setItems(labels) { _, which ->
-                viewModel.updateFilter { it.copy(minRating = ratings[which]) }
-            }
-            .show()
+        val cur = viewModel.filterState.value.minRating
+        val selectedIdx = ratings.indexOfFirst { it == cur }.coerceAtLeast(0)
+        GlassDialogs.showList(requireContext(), R.string.filter_dialog_rating, labels, selectedIdx) { which ->
+            viewModel.updateFilter { it.copy(minRating = ratings[which]) }
+        }
     }
 
     private fun showStatusDialog() {
         val entries = LibraryStatusFilter.entries
-        val labels = entries.map { it.label }.toTypedArray()
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.filter_dialog_status)
-            .setItems(labels) { _, which ->
-                viewModel.updateFilter { it.copy(status = entries[which]) }
-            }
-            .show()
+        val labels = entries.map { it.label }
+        val selectedIdx = entries.indexOf(viewModel.filterState.value.status).coerceAtLeast(0)
+        GlassDialogs.showList(requireContext(), R.string.filter_dialog_status, labels, selectedIdx) { which ->
+            viewModel.updateFilter { it.copy(status = entries[which]) }
+        }
     }
 
     private fun showSortByDialog() {
         val entries = LibrarySortBy.entries
-        val labels = entries.map { it.label }.toTypedArray()
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.sort_dialog_title)
-            .setItems(labels) { _, which ->
-                viewModel.updateFilter { it.copy(sortBy = entries[which]) }
-            }
-            .show()
+        val labels = entries.map { it.label }
+        val selectedIdx = entries.indexOf(viewModel.filterState.value.sortBy).coerceAtLeast(0)
+        GlassDialogs.showList(requireContext(), R.string.sort_dialog_title, labels, selectedIdx) { which ->
+            viewModel.updateFilter { it.copy(sortBy = entries[which]) }
+        }
     }
 
     private fun showPosterContextDialog(poster: PosterItemUi) {
@@ -323,15 +316,16 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         val playedLabel = getString(
             if (poster.played) R.string.action_mark_unplayed else R.string.action_mark_played
         )
-        AlertDialog.Builder(requireContext())
-            .setTitle(poster.title)
-            .setItems(arrayOf(favLabel, playedLabel)) { _, which ->
-                when (which) {
-                    0 -> viewModel.toggleFavorite(poster.id)
-                    1 -> viewModel.togglePlayed(poster.id)
-                }
+        GlassDialogs.showList(
+            context = requireContext(),
+            title = poster.title,
+            items = listOf(favLabel, playedLabel)
+        ) { which ->
+            when (which) {
+                0 -> viewModel.toggleFavorite(poster.id)
+                1 -> viewModel.togglePlayed(poster.id)
             }
-            .show()
+        }
     }
 
     override fun onPause() {

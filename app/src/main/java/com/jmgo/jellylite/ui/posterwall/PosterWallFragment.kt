@@ -7,7 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import com.jmgo.jellylite.ui.common.GlassDialogs
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -200,15 +200,16 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
         val playedLabel = getString(
             if (poster.played) R.string.action_mark_unplayed else R.string.action_mark_played
         )
-        AlertDialog.Builder(requireContext())
-            .setTitle(poster.title)
-            .setItems(arrayOf(favLabel, playedLabel)) { _, which ->
-                when (which) {
-                    0 -> viewModel.toggleFavorite(poster.id)
-                    1 -> viewModel.togglePlayed(poster.id)
-                }
+        GlassDialogs.showList(
+            context = requireContext(),
+            title = poster.title,
+            items = listOf(favLabel, playedLabel)
+        ) { which ->
+            when (which) {
+                0 -> viewModel.toggleFavorite(poster.id)
+                1 -> viewModel.togglePlayed(poster.id)
             }
-            .show()
+        }
     }
 
     companion object {

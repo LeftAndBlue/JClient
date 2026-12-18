@@ -11,8 +11,10 @@ import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
 import com.jmgo.jellylite.databinding.ItemPosterWallBinding
+import com.jmgo.jellylite.ui.common.MediaTitleFormatter
+import com.jmgo.jellylite.ui.common.UiAnimations
 import com.jmgo.jellylite.ui.common.bindResolutionBadge
-import java.util.Locale
+import com.jmgo.jellylite.ui.common.highlightRatingSpan
 
 /**
  * 全宽自适应海报墙适配器：按列宽等比撑满 2:3 海报卡片，支持点击进入与长按快捷操作。
@@ -51,22 +53,21 @@ class PosterWallAdapter(
                 }
             }
             binding.posterContainer.clipToOutline = true
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.04f)
         }
 
         fun bind(entry: PosterWallItemUi) {
             val item = entry.poster
             boundId = item.id
 
-            binding.tvTitle.text = item.title
-            val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() } ?: buildList {
-                if (item.year != null) add(item.year.toString())
-                if (item.rating != null) add(String.format(Locale.US, "★ %.1f", item.rating))
-            }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.title)
+            val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() }
+                ?: MediaTitleFormatter.formatPosterMeta(item.year, item.rating)
             if (subtitleText.isNullOrBlank()) {
                 binding.tvSubtitle.visibility = View.GONE
             } else {
                 binding.tvSubtitle.visibility = View.VISIBLE
-                binding.tvSubtitle.text = subtitleText
+                binding.tvSubtitle.text = highlightRatingSpan(binding.root.context, subtitleText)
             }
 
             val url = item.imageUrl

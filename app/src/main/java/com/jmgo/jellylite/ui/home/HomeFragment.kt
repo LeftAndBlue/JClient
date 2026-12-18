@@ -10,7 +10,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import com.jmgo.jellylite.ui.common.GlassDialogs
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
@@ -469,15 +469,16 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         val playedLabel = getString(
             if (poster.played) R.string.action_mark_unplayed else R.string.action_mark_played
         )
-        AlertDialog.Builder(requireContext())
-            .setTitle(poster.title)
-            .setItems(arrayOf(favLabel, playedLabel)) { _, which ->
-                when (which) {
-                    0 -> categoryViewModel.toggleFavorite(poster.id)
-                    1 -> categoryViewModel.togglePlayed(poster.id)
-                }
+        GlassDialogs.showList(
+            context = requireContext(),
+            title = poster.title,
+            items = listOf(favLabel, playedLabel)
+        ) { which ->
+            when (which) {
+                0 -> categoryViewModel.toggleFavorite(poster.id)
+                1 -> categoryViewModel.togglePlayed(poster.id)
             }
-            .show()
+        }
     }
 
     override fun onKey(event: KeyEvent): Boolean {

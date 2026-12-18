@@ -62,10 +62,16 @@
 
                     <TextView
                         android:id="@+id/tv_title"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="-0.01"
+                        android:lineSpacingExtra="3dp"
+                        android:shadowColor="#80000000"
+                        android:shadowDy="2"
+                        android:shadowRadius="6"
                         android:textColor="@color/text_primary"
-                        android:textSize="24sp"
+                        android:textSize="25sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -101,7 +107,8 @@
                         android:id="@+id/tv_overview"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="4dp"
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 

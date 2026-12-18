@@ -1,9 +1,7 @@
 package com.jmgo.jellylite.ui.update
 
-import android.content.DialogInterface
 import android.view.LayoutInflater
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -14,6 +12,7 @@ import com.jmgo.jellylite.core.update.UpdateCheckResult
 import com.jmgo.jellylite.core.update.UpdateChecker
 import com.jmgo.jellylite.core.update.UpdatePreferences
 import com.jmgo.jellylite.databinding.DialogUpdateProgressBinding
+import com.jmgo.jellylite.ui.common.GlassDialogs
 import com.jmgo.jellylite.ui.livetv.LiveTvFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
 import kotlinx.coroutines.CancellationException
@@ -115,17 +114,16 @@ class UpdateUiController(
         val changelog = result.manifest.changelog?.takeIf { it.isNotBlank() }
             ?: activity.getString(R.string.update_default_changelog)
 
-        AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.update_found_title_fmt, result.manifest.versionName))
-            .setMessage(changelog)
-            .setPositiveButton(R.string.update_action_now) { _, _ ->
-                startDownloadAndInstall(result)
-            }
-            .setNeutralButton(R.string.update_action_later, null)
-            .setNegativeButton(R.string.update_action_ignore) { _, _ ->
-                prefs.ignoredVersionCode = result.manifest.versionCode
-            }
-            .show()
+        GlassDialogs.showMessage(
+            context = activity,
+            title = activity.getString(R.string.update_found_title_fmt, result.manifest.versionName),
+            message = changelog,
+            positiveTextRes = R.string.update_action_now,
+            onPositive = { startDownloadAndInstall(result) },
+            neutralTextRes = R.string.update_action_later,
+            negativeTextRes = R.string.update_action_ignore,
+            onNegative = { prefs.ignoredVersionCode = result.manifest.versionCode }
+        )
     }
 
     private fun startDownloadAndInstall(result: UpdateCheckResult.Available) {
@@ -133,19 +131,14 @@ class UpdateUiController(
         isDownloading = true
 
         val progressBinding = DialogUpdateProgressBinding.inflate(LayoutInflater.from(activity))
-        val progressDialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.update_downloading_title)
-            .setView(progressBinding.root)
-            .setCancelable(true)
-            .setNegativeButton(R.string.update_action_cancel) { _, _ ->
-                downloadJob?.cancel()
-            }
-            .setOnCancelListener {
-                downloadJob?.cancel()
-            }
-            .create()
-        progressDialog.show()
-        progressDialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.requestFocus()
+        val progressDialog = GlassDialogs.showCustomView(
+            context = activity,
+            titleRes = R.string.update_downloading_title,
+            contentView = progressBinding.root,
+            negativeTextRes = R.string.update_action_cancel,
+            cancelable = true,
+            onCancel = { downloadJob?.cancel() }
+        )
 
         downloadJob = activity.lifecycleScope.launch {
             var lastPercent = -1

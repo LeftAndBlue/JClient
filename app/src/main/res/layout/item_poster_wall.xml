@@ -33,7 +33,7 @@
             android:paddingHorizontal="5dp"
             android:paddingVertical="1dp"
             android:text="♥"
-            android:textColor="#FFFF6B81"
+            android:textColor="@color/badge_favorite"
             android:textSize="11sp"
             android:visibility="gone" />
 
@@ -57,7 +57,7 @@
             android:layout_width="match_parent"
             android:layout_height="3dp"
             android:layout_gravity="bottom"
-            android:background="#66000000"
+            android:background="@color/progress_track"
             android:visibility="gone">
 
             <View
@@ -73,20 +73,26 @@
         android:id="@+id/tv_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="7dp"
         android:ellipsize="end"
-        android:maxLines="1"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:lineSpacingExtra="2dp"
+        android:maxLines="2"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/text_primary"
-        android:textSize="12sp" />
+        android:textSize="13.5sp" />
 
     <TextView
         android:id="@+id/tv_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/text_secondary"
-        android:textSize="11sp" />
+        android:textSize="11.5sp" />
 
 </LinearLayout>

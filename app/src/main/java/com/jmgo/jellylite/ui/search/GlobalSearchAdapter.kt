@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
 import com.jmgo.jellylite.databinding.ItemGlobalSearchResultBinding
+import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 
 /**
  * 全局搜索下拉列表适配器：圆角缩略图 + 标题 + 年份/类型/规格 + 金色评分。
@@ -48,7 +49,7 @@ class GlobalSearchAdapter(
         }
 
         fun bind(entry: SearchResultUi) {
-            binding.tvTitle.text = entry.poster.title
+            binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(entry.poster.title)
 
             if (entry.metaLine.isBlank()) {
                 binding.tvMeta.visibility = View.GONE

@@ -35,16 +35,11 @@ data class PosterItemUi(
             seasonNumber: Int?,
             episodeNumber: Int?,
             episodeName: String?
-        ): String? {
-            val code = formatEpisodeBadge(seasonNumber, episodeNumber)
-            val epTitle = episodeName?.trim()?.takeIf { it.isNotBlank() }
-            return when {
-                code != null && epTitle != null -> "$code · $epTitle"
-                code != null -> code
-                epTitle != null -> epTitle
-                else -> null
-            }
-        }
+        ): String? = MediaTitleFormatter.formatEpisodeCompactSubtitle(
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            episodeName = episodeName
+        )
 
         fun resolveResolutionBadge(item: BaseItemDto): String? {
             val streams = item.mediaSources?.firstOrNull()?.mediaStreams

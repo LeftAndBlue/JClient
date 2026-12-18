@@ -16,7 +16,6 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -24,7 +23,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import coil3.load
+import coil3.request.crossfade
 import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.image.ImageUrlBuilder
+import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.databinding.FragmentPlayerBinding
@@ -33,10 +37,15 @@ import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.mpv.MpvEngine
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
+import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
+import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.Navigator
+import com.jmgo.jellylite.ui.common.UiAnimations
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -57,17 +66,39 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         QUALITY,
         SPEED,
         SUBTITLE,
-        AV
+        AV,
+        EPISODES,
+        CHAPTERS,
+        MENU
     }
+
+    private lateinit var mediaCardAdapter: PlayerMediaCardAdapter
+    private lateinit var mediaSheetController: PlayerMediaSheetController
 
     private val seekHandler = Handler(Looper.getMainLooper())
     private var isSeeking = false
     private var pendingSeekMs = 0L
     private var touchHudVisible = false
     private var activePanel = ActivePanel.NONE
+    private var isScreenLocked = false
+    private var preBoostSpeed: Double? = null
+    private var nextCountdownJob: Job? = null
+    private var pendingNextEpisode: BaseItemDto? = null
 
     private val hideTouchHudRunnable = Runnable {
         hideTouchHud()
+    }
+
+    private val hideLockBtnRunnable = Runnable {
+        if (view != null && isScreenLocked) {
+            UiAnimations.fadeOut(binding.btnPlayerLock)
+        }
+    }
+
+    private val hideGesturePillRunnable = Runnable {
+        if (view != null) {
+            UiAnimations.fadeOut(binding.tvGesturePill)
+        }
     }
 
     private val commitSeekRunnable = Runnable {
@@ -107,30 +138,149 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         super.onViewCreated(view, savedInstanceState)
 
         binding.surface.holder.addCallback(surfaceCallback)
-        binding.surface.setOnClickListener {
-            if (activePanel != ActivePanel.NONE) {
-                closePanel()
-                scheduleHideTouchHud()
-            } else {
-                toggleTouchHud()
+        val gestureController = PlayerTouchGestureController(
+            context = requireContext(),
+            activityProvider = { activity },
+            isLocked = { isScreenLocked },
+            isPanelOpen = { activePanel != ActivePanel.NONE },
+            onSingleTap = {
+                if (isScreenLocked) {
+                    UiAnimations.fadeIn(binding.btnPlayerLock)
+                    seekHandler.removeCallbacks(hideLockBtnRunnable)
+                    seekHandler.postDelayed(hideLockBtnRunnable, 3000L)
+                } else if (activePanel != ActivePanel.NONE) {
+                    closePanel()
+                    scheduleHideTouchHud()
+                } else {
+                    toggleTouchHud()
+                }
+            },
+            onDoubleTapCenter = {
+                viewModel.togglePause()
+                val pausedAfter = !viewModel.engineState.value.paused
+                showTransientGesturePill(if (pausedAfter) "已暂停" else "继续播放")
+            },
+            onDoubleTapSeek = { dir ->
+                val stepSec = viewModel.seekStepSeconds.value
+                seekRelativeTouch((dir * stepSec).toDouble())
+                val sign = if (dir > 0) "+" else "-"
+                showTransientGesturePill("${sign}${stepSec} 秒")
+            },
+            onLongPressSpeedStart = {
+                preBoostSpeed = viewModel.selectedSpeed.value
+                viewModel.setSpeed(2.0)
+                showStickyGesturePill(getString(R.string.player_boost_2x))
+            },
+            onLongPressSpeedEnd = {
+                val restore = preBoostSpeed ?: 1.0
+                preBoostSpeed = null
+                viewModel.setSpeed(restore)
+                hideGesturePill()
+            },
+            currentPositionMs = {
+                (viewModel.engineState.value.positionSec * 1000.0).toLong().coerceAtLeast(0L)
+            },
+            totalDurationMs = { effectiveDurationMs() },
+            onSwipeSeekUpdate = { targetMs, deltaMs ->
+                isSeeking = true
+                pendingSeekMs = targetMs
+                val durMs = effectiveDurationMs()
+                val sign = if (deltaMs >= 0L) "+" else "-"
+                val deltaSec = kotlin.math.abs(deltaMs) / 1000L
+                showStickyGesturePill("${sign}${deltaSec}s · ${formatTime(targetMs)} / ${formatTime(durMs)}")
+                binding.seekBar.visibility = View.VISIBLE
+                binding.tvSeekTime.visibility = View.VISIBLE
+                val maxSec = (durMs / 1000L).toInt().coerceAtLeast(1)
+                binding.seekBar.max = maxSec
+                binding.seekBar.progress = (targetMs / 1000L).toInt().coerceIn(0, maxSec)
+                binding.tvSeekTime.text = "${formatTime(targetMs)} / ${formatTime(durMs)}"
+                viewModel.onSeekPreview(targetMs)
+            },
+            onSwipeSeekCommit = { targetMs ->
+                isSeeking = false
+                viewModel.commitSeek(targetMs / 1000.0)
+                viewModel.clearPreview()
+                hideGesturePill()
+                if (!touchHudVisible) {
+                    binding.seekBar.visibility = View.GONE
+                    binding.tvSeekTime.visibility = View.GONE
+                    binding.trickplayPreview.hide()
+                    binding.layoutTouchBottom.setBackgroundColor(0)
+                } else {
+                    scheduleHideTouchHud()
+                }
+            },
+            onShowStatusPill = { text -> showStickyGesturePill(text) },
+            onHideStatusPill = { hideGesturePill() }
+        )
+        binding.surface.setOnTouchListener(gestureController)
+
+        binding.btnPlayerLock.setOnClickListener {
+            toggleScreenLock()
+        }
+        binding.btnNextCancel.setOnClickListener {
+            cancelNextEpisodeCountdown()
+        }
+        binding.btnNextPlayNow.setOnClickListener {
+            val target = pendingNextEpisode
+            cancelNextEpisodeCountdown()
+            if (target != null) {
+                viewModel.playEpisode(target)
             }
+        }
+
+        mediaCardAdapter = PlayerMediaCardAdapter(
+            onRequestTrickplayFrame = { posMs, onLoaded ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    onLoaded(viewModel.loadTrickplayFrameBitmap(posMs))
+                }
+            },
+            onItemClick = { position, _ ->
+                when (activePanel) {
+                    ActivePanel.EPISODES -> {
+                        val ep = viewModel.episodes().getOrNull(position) ?: return@PlayerMediaCardAdapter
+                        cancelNextEpisodeCountdown()
+                        viewModel.playEpisode(ep)
+                        closePanel()
+                        scheduleHideTouchHud()
+                    }
+                    ActivePanel.CHAPTERS -> {
+                        val ch = viewModel.chapters().getOrNull(position) ?: return@PlayerMediaCardAdapter
+                        val targetSec = ((ch.startPositionTicks ?: 0L) / 10_000_000.0).coerceAtLeast(0.0)
+                        viewModel.commitSeek(targetSec)
+                        closePanel()
+                        scheduleHideTouchHud()
+                    }
+                    else -> Unit
+                }
+            }
+        )
+        binding.rvMediaSheet.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        binding.rvMediaSheet.adapter = mediaCardAdapter
+        mediaSheetController = PlayerMediaSheetController(
+            context = requireContext(),
+            recyclerView = binding.rvMediaSheet,
+            adapter = mediaCardAdapter
+        )
+        binding.btnMediaSheetClose.setOnClickListener {
+            closePanel()
+            scheduleHideTouchHud()
         }
 
         binding.btnPlayerBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
         binding.btnPlayerChapters.setOnClickListener {
-            closePanel()
-            showChaptersDialog()
-            scheduleHideTouchHud()
+            if (viewModel.chapters().isNotEmpty()) {
+                togglePanel(ActivePanel.CHAPTERS)
+            }
         }
         binding.btnPlayerEpisodes.setOnClickListener {
-            closePanel()
-            showEpisodesDialog()
-            scheduleHideTouchHud()
+            if (viewModel.episodes().isNotEmpty()) {
+                togglePanel(ActivePanel.EPISODES)
+            }
         }
         binding.btnPlayerMenu.setOnClickListener {
-            closePanel()
-            showControlMenuDialog()
-            scheduleHideTouchHud()
+            togglePanel(ActivePanel.MENU)
         }
         binding.btnPlayerQuality.setOnClickListener { togglePanel(ActivePanel.QUALITY) }
         binding.btnPlayerSpeed.setOnClickListener { togglePanel(ActivePanel.SPEED) }
@@ -198,7 +348,21 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.currentItem.collect { item ->
-                        binding.tvHudTitle.text = item?.name.orEmpty()
+                        val (primaryTitle, secondarySubtitle) = MediaTitleFormatter.formatPlayerHudTitles(item)
+                        binding.tvHudTitle.text = primaryTitle
+                        if (secondarySubtitle.isNotBlank()) {
+                            binding.tvHudSubtitle.text = secondarySubtitle
+                            binding.tvHudSubtitle.visibility = View.VISIBLE
+                        } else {
+                            binding.tvHudSubtitle.visibility = View.GONE
+                        }
+                        if (touchHudVisible) {
+                            binding.btnPlayerChapters.visibility =
+                                if (viewModel.chapters().isNotEmpty()) View.VISIBLE else View.GONE
+                        }
+                        if (activePanel == ActivePanel.EPISODES || activePanel == ActivePanel.CHAPTERS) {
+                            renderMediaSheet(scrollToActive = false)
+                        }
                     }
                 }
                 launch {
@@ -239,6 +403,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                             binding.btnPlayerEpisodes.visibility =
                                 if (eps.isNotEmpty()) View.VISIBLE else View.GONE
                         }
+                        if (activePanel == ActivePanel.EPISODES) {
+                            renderMediaSheet(scrollToActive = false)
+                        }
                     }
                 }
                 launch {
@@ -276,6 +443,21 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     }
                 }
                 launch {
+                    viewModel.subtitleScale.collect {
+                        if (activePanel == ActivePanel.SUBTITLE) renderActivePanel()
+                    }
+                }
+                launch {
+                    viewModel.subtitleDelaySec.collect {
+                        if (activePanel == ActivePanel.SUBTITLE) renderActivePanel()
+                    }
+                }
+                launch {
+                    viewModel.subtitlePos.collect {
+                        if (activePanel == ActivePanel.SUBTITLE) renderActivePanel()
+                    }
+                }
+                launch {
                     viewModel.engineState.map { it.videoAspectRatio }.distinctUntilChanged().collect {
                         applyVideoAspectRatio()
                     }
@@ -296,6 +478,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
                 launch {
                     viewModel.engineState.collect { engine ->
+                        binding.surface.keepScreenOn = !engine.paused
                         binding.btnPlayerPlayPause.setImageResource(
                             if (engine.paused) R.drawable.ic_player_play_dark else R.drawable.ic_player_pause_dark
                         )
@@ -341,6 +524,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                             is PlayerUiEvent.ShowToast -> {
                                 Toast.makeText(requireContext(), evt.message, Toast.LENGTH_LONG).show()
                             }
+                            is PlayerUiEvent.PromptNextEpisode -> {
+                                showNextEpisodeCountdown(evt.nextEpisode)
+                            }
                             is PlayerUiEvent.ExitPlayer -> {
                                 Navigator.pop(parentFragmentManager)
                             }
@@ -370,10 +556,14 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     }
 
     private fun showTouchHud() {
+        if (isScreenLocked) return
         touchHudVisible = true
-        binding.layoutTouchTop.visibility = View.VISIBLE
+        UiAnimations.fadeIn(binding.layoutTouchTop)
         binding.layoutTouchBottom.setBackgroundResource(R.drawable.bg_player_bottom_gradient)
-        binding.layoutTouchBottomControls.visibility = View.VISIBLE
+        UiAnimations.fadeIn(binding.layoutTouchBottomControls)
+        if (!DeviceFormFactor.isTv(requireContext())) {
+            UiAnimations.fadeIn(binding.btnPlayerLock)
+        }
         binding.btnPlayerChapters.visibility =
             if (viewModel.chapters().isNotEmpty()) View.VISIBLE else View.GONE
         binding.btnPlayerEpisodes.visibility =
@@ -406,13 +596,99 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         seekHandler.removeCallbacks(hideTouchHudRunnable)
         closePanel()
         if (view == null) return
-        binding.layoutTouchTop.visibility = View.GONE
-        binding.layoutTouchBottomControls.visibility = View.GONE
+        UiAnimations.fadeOut(binding.layoutTouchTop)
+        UiAnimations.fadeOut(binding.layoutTouchBottomControls)
+        if (!isScreenLocked) {
+            UiAnimations.fadeOut(binding.btnPlayerLock)
+        }
         if (!isSeeking) {
             binding.seekBar.visibility = View.GONE
             binding.tvSeekTime.visibility = View.GONE
             binding.trickplayPreview.hide()
             binding.layoutTouchBottom.setBackgroundColor(0)
+        }
+    }
+
+    private fun toggleScreenLock() {
+        isScreenLocked = !isScreenLocked
+        binding.btnPlayerLock.setImageResource(
+            if (isScreenLocked) R.drawable.ic_player_lock else R.drawable.ic_player_unlock
+        )
+        binding.btnPlayerLock.contentDescription = getString(
+            if (isScreenLocked) R.string.player_unlock_screen else R.string.player_lock_screen
+        )
+        if (isScreenLocked) {
+            hideTouchHud()
+            UiAnimations.fadeIn(binding.btnPlayerLock)
+            seekHandler.removeCallbacks(hideLockBtnRunnable)
+            seekHandler.postDelayed(hideLockBtnRunnable, 2500L)
+            showTransientGesturePill(getString(R.string.player_lock_screen))
+        } else {
+            seekHandler.removeCallbacks(hideLockBtnRunnable)
+            showTouchHud()
+            showTransientGesturePill(getString(R.string.player_unlock_screen))
+        }
+    }
+
+    private fun showStickyGesturePill(text: String) {
+        if (view == null) return
+        seekHandler.removeCallbacks(hideGesturePillRunnable)
+        binding.tvGesturePill.text = text
+        UiAnimations.fadeIn(binding.tvGesturePill, durationMs = 100L)
+    }
+
+    private fun showTransientGesturePill(text: String) {
+        showStickyGesturePill(text)
+        seekHandler.postDelayed(hideGesturePillRunnable, 1100L)
+    }
+
+    private fun hideGesturePill() {
+        if (view == null) return
+        seekHandler.removeCallbacks(hideGesturePillRunnable)
+        UiAnimations.fadeOut(binding.tvGesturePill, durationMs = 150L)
+    }
+
+    private fun showNextEpisodeCountdown(nextEp: BaseItemDto) {
+        if (view == null) return
+        cancelNextEpisodeCountdown()
+        pendingNextEpisode = nextEp
+        val idx = viewModel.episodes().indexOfFirst { it.id == nextEp.id }.coerceAtLeast(0)
+        val badge = PlayerViewModel.formatEpisodeIndexBadge(nextEp.indexNumber, idx)
+        val cleanEp = MediaTitleFormatter.cleanEpisodeTitle(nextEp.name, nextEp.indexNumber)
+        val epTitle = if (cleanEp.isNotBlank()) "$badge · $cleanEp" else badge
+        binding.tvNextTitle.text = epTitle
+        val serverUrl = viewModel.serverUrl()
+        val thumbTag = nextEp.imageTags?.get("Primary")
+        if (serverUrl.isNotBlank() && !thumbTag.isNullOrBlank()) {
+            val url = ImageUrlBuilder.primary(serverUrl, nextEp.id, thumbTag, fillWidth = 240, quality = 75)
+            binding.ivNextThumb.load(url) { crossfade(false) }
+        } else {
+            binding.ivNextThumb.setImageDrawable(null)
+        }
+        UiAnimations.fadeIn(binding.layoutNextCountdown)
+        if (DeviceFormFactor.isTv(requireContext())) {
+            binding.btnNextPlayNow.requestFocus()
+        }
+        nextCountdownJob = viewLifecycleOwner.lifecycleScope.launch {
+            for (sec in NEXT_EPISODE_COUNTDOWN_SEC downTo 1) {
+                if (view == null) return@launch
+                binding.tvNextCountdownHeader.text = getString(R.string.player_next_countdown_fmt, sec)
+                delay(1000L)
+            }
+            val target = pendingNextEpisode
+            cancelNextEpisodeCountdown()
+            if (target != null) {
+                viewModel.playEpisode(target)
+            }
+        }
+    }
+
+    private fun cancelNextEpisodeCountdown() {
+        nextCountdownJob?.cancel()
+        nextCountdownJob = null
+        pendingNextEpisode = null
+        if (view != null) {
+            UiAnimations.fadeOut(binding.layoutNextCountdown)
         }
     }
 
@@ -433,20 +709,30 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     }
 
     private fun openPanel(panel: ActivePanel) {
+        if (panel == ActivePanel.EPISODES && viewModel.episodes().isEmpty()) return
+        if (panel == ActivePanel.CHAPTERS && viewModel.chapters().isEmpty()) return
         if (!touchHudVisible) {
             showTouchHud()
         }
         activePanel = panel
         seekHandler.removeCallbacks(hideTouchHudRunnable)
-        binding.layoutPlayerPanel.visibility = View.VISIBLE
-        renderActivePanel()
+        if (panel == ActivePanel.EPISODES || panel == ActivePanel.CHAPTERS) {
+            binding.layoutPlayerPanel.visibility = View.GONE
+            UiAnimations.fadeIn(binding.layoutPlayerMediaSheet)
+            renderMediaSheet(scrollToActive = true)
+        } else {
+            binding.layoutPlayerMediaSheet.visibility = View.GONE
+            UiAnimations.fadeIn(binding.layoutPlayerPanel)
+            renderActivePanel()
+        }
         updatePillHighlights()
     }
 
     private fun closePanel() {
         activePanel = ActivePanel.NONE
         if (view == null) return
-        binding.layoutPlayerPanel.visibility = View.GONE
+        UiAnimations.fadeOut(binding.layoutPlayerPanel)
+        UiAnimations.fadeOut(binding.layoutPlayerMediaSheet)
         updatePillHighlights()
     }
 
@@ -454,6 +740,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         if (view == null) return
         val speed = viewModel.selectedSpeed.value
         val bitrate = viewModel.selectedBitrate.value
+        binding.btnPlayerEpisodes.isSelected = activePanel == ActivePanel.EPISODES
+        binding.btnPlayerChapters.isSelected = activePanel == ActivePanel.CHAPTERS
         binding.btnPlayerQuality.isSelected =
             activePanel == ActivePanel.QUALITY || !bitrate.isDirectPlay
         binding.btnPlayerSpeed.isSelected =
@@ -529,6 +817,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         }
                     )
                 }
+                if (viewModel.activeEngine.value is MpvEngine) {
+                    container.addView(buildSubtitleTuningSection())
+                }
             }
             ActivePanel.AV -> {
                 binding.tvPanelTitle.setText(R.string.player_panel_av_title)
@@ -564,6 +855,172 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 updateAspectButtonColor(binding.btnAspect169, aspectMode == AspectRatioMode.RATIO_16_9)
                 updateAspectButtonColor(binding.btnAspectFill, aspectMode == AspectRatioMode.FILL)
             }
+            ActivePanel.EPISODES, ActivePanel.CHAPTERS -> Unit
+            ActivePanel.MENU -> {
+                binding.tvPanelTitle.setText(R.string.player_menu_title)
+                binding.layoutPanelAspect.visibility = View.GONE
+                container.addView(
+                    buildOptionRow(label = getString(R.string.player_menu_quality), selected = false) {
+                        openPanel(ActivePanel.QUALITY)
+                    }
+                )
+                container.addView(
+                    buildOptionRow(label = getString(R.string.player_menu_av), selected = false) {
+                        openPanel(ActivePanel.AV)
+                    }
+                )
+                container.addView(
+                    buildOptionRow(label = getString(R.string.player_menu_subtitle), selected = false) {
+                        openPanel(ActivePanel.SUBTITLE)
+                    }
+                )
+                container.addView(
+                    buildOptionRow(label = getString(R.string.player_menu_speed), selected = false) {
+                        openPanel(ActivePanel.SPEED)
+                    }
+                )
+                if (viewModel.episodes().isNotEmpty()) {
+                    container.addView(
+                        buildOptionRow(label = getString(R.string.player_episodes_title), selected = false) {
+                            openPanel(ActivePanel.EPISODES)
+                        }
+                    )
+                }
+                if (viewModel.chapters().isNotEmpty()) {
+                    container.addView(
+                        buildOptionRow(label = getString(R.string.player_menu_chapters), selected = false) {
+                            openPanel(ActivePanel.CHAPTERS)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildSubtitleTuningSection(): View {
+        val ctx = requireContext()
+        val wrapper = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+
+        fun addSectionTitle(text: String) {
+            wrapper.addView(
+                TextView(ctx).apply {
+                    this.text = text
+                    textSize = 11f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.media_text_secondary))
+                    setPadding(dp(2), dp(6), 0, dp(4))
+                }
+            )
+        }
+
+        fun buildMiniChip(label: String, selected: Boolean, onClick: () -> Unit): TextView {
+            return TextView(ctx).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                isSelected = selected
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(R.drawable.bg_player_option_item)
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setTextColor(
+                    ContextCompat.getColor(
+                        ctx,
+                        if (selected) R.color.accent_primary else R.color.media_text_primary
+                    )
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(5)
+                }
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val curScale = viewModel.subtitleScale.value
+        addSectionTitle(getString(R.string.player_sub_size_label))
+        val sizeRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(0.75 to "小", 1.0 to "标准", 1.25 to "大", 1.5 to "特大").forEach { (sc, label) ->
+            sizeRow.addView(
+                buildMiniChip(label, kotlin.math.abs(curScale - sc) < 1e-3) {
+                    viewModel.setSubtitleScale(sc)
+                }
+            )
+        }
+        wrapper.addView(sizeRow)
+
+        val curDelay = viewModel.subtitleDelaySec.value
+        val delayStr = String.format(Locale.US, "%+.1fs", curDelay).replace("+0.0s", "0.0s")
+        addSectionTitle("${getString(R.string.player_sub_delay_label)}（$delayStr）")
+        val delayRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        delayRow.addView(buildMiniChip("-0.5s", false) { viewModel.adjustSubtitleDelay(-0.5) })
+        delayRow.addView(
+            buildMiniChip("复位", kotlin.math.abs(curDelay) < 1e-3) { viewModel.resetSubtitleDelay() }
+        )
+        delayRow.addView(buildMiniChip("+0.5s", false) { viewModel.adjustSubtitleDelay(0.5) })
+        wrapper.addView(delayRow)
+
+        val curPos = viewModel.subtitlePos.value
+        addSectionTitle("${getString(R.string.player_sub_pos_label)}（$curPos%）")
+        val posRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        posRow.addView(buildMiniChip("上移", false) { viewModel.adjustSubtitlePos(-5) })
+        posRow.addView(buildMiniChip("复位", curPos == 100) { viewModel.resetSubtitlePos() })
+        posRow.addView(buildMiniChip("下移", false) { viewModel.adjustSubtitlePos(5) })
+        wrapper.addView(posRow)
+
+        return wrapper
+    }
+
+    private fun renderMediaSheet(scrollToActive: Boolean) {
+        if (view == null) return
+        val serverUrl = viewModel.serverUrl()
+        val curItem = viewModel.currentItem.value
+        when (activePanel) {
+            ActivePanel.EPISODES -> {
+                val eps = viewModel.episodes()
+                if (eps.isEmpty()) {
+                    closePanel()
+                    return
+                }
+                binding.tvMediaSheetTitle.setText(R.string.player_episodes_title)
+                binding.tvMediaSheetCount.text = mediaSheetController.episodesCountLabel(eps.size)
+                val (cards, activeIdx) = mediaSheetController.buildEpisodeCards(
+                    episodes = eps,
+                    currentItemId = curItem?.id,
+                    serverUrl = serverUrl
+                )
+                mediaCardAdapter.submitList(cards)
+                if (scrollToActive) {
+                    mediaSheetController.scrollAndFocus(activeIdx) {
+                        view != null && activePanel == ActivePanel.EPISODES
+                    }
+                }
+            }
+            ActivePanel.CHAPTERS -> {
+                val chapters = viewModel.chapters()
+                if (chapters.isEmpty()) {
+                    closePanel()
+                    return
+                }
+                binding.tvMediaSheetTitle.setText(R.string.player_menu_chapters)
+                binding.tvMediaSheetCount.text = mediaSheetController.chaptersCountLabel(chapters.size)
+                val curTicks = (viewModel.engineState.value.positionSec * 10_000_000.0).toLong().coerceAtLeast(0L)
+                val (cards, activeIdx) = mediaSheetController.buildChapterCards(
+                    chapters = chapters,
+                    itemId = curItem?.id.orEmpty(),
+                    serverUrl = serverUrl,
+                    currentPositionTicks = curTicks,
+                    totalDurationMs = effectiveDurationMs()
+                )
+                mediaCardAdapter.submitList(cards)
+                if (scrollToActive) {
+                    mediaSheetController.scrollAndFocus(activeIdx) {
+                        view != null && activePanel == ActivePanel.CHAPTERS
+                    }
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -696,11 +1153,18 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                showEpisodesDialog()
-                true
+                if (viewModel.episodes().isNotEmpty()) {
+                    openPanel(ActivePanel.EPISODES)
+                    true
+                } else if (viewModel.chapters().isNotEmpty()) {
+                    openPanel(ActivePanel.CHAPTERS)
+                    true
+                } else {
+                    false
+                }
             }
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
-                showControlMenuDialog()
+                openPanel(ActivePanel.MENU)
                 true
             }
             else -> false
@@ -736,22 +1200,6 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         seekHandler.postDelayed(commitSeekRunnable, SEEK_COMMIT_DELAY_MS)
     }
 
-    private fun showEpisodesDialog() {
-        val eps = viewModel.episodes()
-        if (eps.isEmpty()) return
-        val titles = eps.map { ep ->
-            val n = ep.indexNumber?.let { "第${it}集 " }.orEmpty()
-            "$n${ep.name.orEmpty()}"
-        }.toTypedArray()
-
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.player_episodes_title)
-            .setItems(titles) { _, which ->
-                viewModel.playEpisode(eps[which])
-            }
-            .show()
-    }
-
     private fun renderSkipSegmentButton(segment: MediaSegmentDto?) {
         if (segment == null) {
             binding.btnSkipSegment.visibility = View.GONE
@@ -770,52 +1218,6 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.btnSkipSegment.setOnClickListener {
             viewModel.skipSegment(segment)
         }
-    }
-
-    private fun showChaptersDialog() {
-        val chapters = viewModel.chapters()
-        if (chapters.isEmpty()) return
-        val curTicks = (viewModel.engineState.value.positionSec * 10_000_000.0).toLong().coerceAtLeast(0L)
-        val activeIdx = PlayerViewModel.findActiveChapterIndex(chapters, curTicks)
-        val titles = chapters.mapIndexed { idx, ch ->
-            val ms = ((ch.startPositionTicks ?: 0L) / 10_000L).coerceAtLeast(0L)
-            val prefix = if (idx == activeIdx) "▶ " else ""
-            val name = ch.name?.takeIf { it.isNotBlank() } ?: "章节 ${idx + 1}"
-            "$prefix${formatTime(ms)}  $name"
-        }.toTypedArray()
-
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.player_menu_chapters)
-            .setItems(titles) { _, which ->
-                val targetSec = ((chapters[which].startPositionTicks ?: 0L) / 10_000_000.0).coerceAtLeast(0.0)
-                viewModel.commitSeek(targetSec)
-            }
-            .show()
-    }
-
-    private fun showControlMenuDialog() {
-        val labels = mutableListOf(
-            getString(R.string.player_menu_quality),
-            getString(R.string.player_menu_av),
-            getString(R.string.player_menu_subtitle),
-            getString(R.string.player_menu_speed)
-        )
-        val hasChapters = viewModel.chapters().isNotEmpty()
-        if (hasChapters) {
-            labels += getString(R.string.player_menu_chapters)
-        }
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.player_menu_title)
-            .setItems(labels.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> openPanel(ActivePanel.QUALITY)
-                    1 -> openPanel(ActivePanel.AV)
-                    2 -> openPanel(ActivePanel.SUBTITLE)
-                    3 -> openPanel(ActivePanel.SPEED)
-                    4 -> showChaptersDialog()
-                }
-            }
-            .show()
     }
 
     private fun formatTime(ms: Long): String {
@@ -839,8 +1241,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     }
 
     override fun onDestroyView() {
+        cancelNextEpisodeCountdown()
         seekHandler.removeCallbacksAndMessages(null)
         isSeeking = false
+        binding.surface.keepScreenOn = false
         binding.surface.holder.removeCallback(surfaceCallback)
         (viewModel.activeEngine.value as? ExoEngine)?.attachSubtitleView(null)
         viewModel.stopPlayback()
@@ -852,6 +1256,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         private const val ARG_RESUME_TICKS = "arg_resume_ticks"
         private const val SEEK_COMMIT_DELAY_MS = 800L
         private const val TOUCH_HUD_AUTO_HIDE_MS = 4000L
+        private const val NEXT_EPISODE_COUNTDOWN_SEC = 5
 
         fun newInstance(itemId: String, resumeTicks: Long? = null): PlayerFragment {
             return PlayerFragment().apply {

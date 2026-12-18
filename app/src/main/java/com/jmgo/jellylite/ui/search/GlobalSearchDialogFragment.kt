@@ -140,7 +140,7 @@ class GlobalSearchDialogFragment : DialogFragment() {
             binding.etSearch.requestFocus()
             if (!DeviceFormFactor.isTv(requireContext())) {
                 val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(binding.etSearch, InputMethodManager.SHOW_IMPLICIT)
+                imm?.showSoftInput(binding.etSearch, 0)
             }
         }
     }

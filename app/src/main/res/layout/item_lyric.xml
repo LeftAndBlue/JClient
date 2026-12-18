@@ -3,6 +3,7 @@
     android:id="@+id/tv_lyric_line"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
     android:focusable="false"
     android:gravity="center_horizontal"
     android:lineSpacingExtra="4dp"

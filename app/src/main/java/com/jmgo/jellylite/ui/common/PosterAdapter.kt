@@ -1,6 +1,9 @@
 package com.jmgo.jellylite.ui.common
 
 import android.graphics.Outline
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,7 +16,6 @@ import coil3.load
 import coil3.request.crossfade
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.ItemPosterBinding
-import java.util.Locale
 
 /**
  * Plex 风格媒体库海报墙与首页媒体行复用适配器（DESIGN §1.2 & §2）。
@@ -98,21 +100,20 @@ class PosterAdapter(
                 }
             }
             binding.posterContainer.clipToOutline = true
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.04f)
         }
 
         fun bind(item: PosterItemUi) {
-            binding.tvTitle.text = item.title
+            binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.title)
 
-            val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() } ?: buildList {
-                if (item.year != null) add(item.year.toString())
-                if (item.rating != null) add(String.format(Locale.US, "★ %.1f", item.rating))
-            }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() }
+                ?: MediaTitleFormatter.formatPosterMeta(item.year, item.rating)
 
             if (subtitleText.isNullOrBlank()) {
                 binding.tvSubtitle.visibility = View.GONE
             } else {
                 binding.tvSubtitle.visibility = View.VISIBLE
-                binding.tvSubtitle.text = subtitleText
+                binding.tvSubtitle.text = highlightRatingSpan(binding.root.context, subtitleText)
             }
 
             if (item.episodeBadge.isNullOrBlank()) {
@@ -162,6 +163,19 @@ class PosterAdapter(
 
     companion object {
         private const val PAYLOAD_STATUS_ONLY = "status_only"
+    }
+}
+
+internal fun highlightRatingSpan(context: android.content.Context, text: String): CharSequence {
+    val starIdx = text.indexOf('★')
+    if (starIdx < 0) return text
+    return SpannableString(text).apply {
+        setSpan(
+            ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_primary)),
+            starIdx,
+            text.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
     }
 }
 

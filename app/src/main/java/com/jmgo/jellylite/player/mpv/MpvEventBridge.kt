@@ -4,7 +4,6 @@ import dev.jdtech.mpv.MPVLib
 
 /**
  * libmpv EventObserver 回调桥接器（DESIGN §1.2 & §4）。
- * 注意：此桥接器在引擎初始化时挂接，框架阶段不放会在回调中立刻触发 TODO 的逻辑。
  */
 class MpvEventBridge(
     private val onEventId: (Int) -> Unit = {},

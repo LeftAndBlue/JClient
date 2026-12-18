@@ -72,7 +72,18 @@
     <string name="player_menu_subtitle">切换字幕</string>
     <string name="player_menu_speed">播放倍速</string>
     <string name="player_subtitle_off">关闭字幕</string>
-    <string name="player_episodes_title">选择剧集</string>
+    <string name="player_episodes_title">选集</string>
+    <string name="player_episodes_count_fmt">共 %1$d 集</string>
+    <string name="player_chapters_count_fmt">共 %1$d 章</string>
+    <string name="player_lock_screen">锁定屏幕</string>
+    <string name="player_unlock_screen">解锁屏幕</string>
+    <string name="player_boost_2x">⚡ 2.0x 倍速播放中</string>
+    <string name="player_next_countdown_fmt">%1$d 秒后自动播放下一集</string>
+    <string name="player_next_play_now">立即播放</string>
+    <string name="player_next_cancel">取消</string>
+    <string name="player_sub_size_label">字号</string>
+    <string name="player_sub_delay_label">时间偏移</string>
+    <string name="player_sub_pos_label">垂直位置</string>
     <string name="player_error_fmt">播放出错：%1$s</string>
 
     <!-- 设置页 -->

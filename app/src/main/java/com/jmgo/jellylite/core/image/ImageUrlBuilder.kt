@@ -81,4 +81,26 @@ object ImageUrlBuilder {
             }
         }
     }
+
+    fun chapter(
+        serverUrl: String,
+        itemId: String,
+        chapterIndex: Int,
+        tag: String? = null,
+        fillWidth: Int = 360,
+        quality: Int = 75
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        return buildString {
+            append(base)
+            append("/Items/").append(itemId)
+            append("/Images/Chapter/").append(chapterIndex)
+            append("?fillWidth=").append(fillWidth)
+            append("&quality=").append(quality)
+            append("&format=WebP")
+            if (!tag.isNullOrBlank()) {
+                append("&tag=").append(tag)
+            }
+        }
+    }
 }

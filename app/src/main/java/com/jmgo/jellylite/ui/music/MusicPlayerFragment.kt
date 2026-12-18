@@ -21,6 +21,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import coil3.BitmapImage
 import coil3.load
+import coil3.request.allowRgb565
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.LyricLine
 import com.jmgo.jellylite.databinding.FragmentMusicPlayerBinding
@@ -65,7 +66,10 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         applyAmbientBackground(null)
         applyResponsiveLayout()
 
-        lyricAdapter = LyricAdapter()
+        lyricAdapter = LyricAdapter { line ->
+            val startTicks = line.start ?: return@LyricAdapter
+            viewModel.seekAbsolute((startTicks / 10_000_000.0).coerceAtLeast(0.0))
+        }
         binding.rvLyrics.layoutManager = LinearLayoutManager(requireContext())
         binding.rvLyrics.adapter = lyricAdapter
 
@@ -203,6 +207,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
                     applyAmbientBackground(null)
                 } else {
                     binding.ivCover.load(state.coverUrl) {
+                        allowRgb565(false)
                         listener(
                             onSuccess = { _, result ->
                                 if (bindingOrNull == null) return@listener

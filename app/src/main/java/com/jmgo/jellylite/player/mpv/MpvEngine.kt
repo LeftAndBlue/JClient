@@ -248,6 +248,21 @@ class MpvEngine : PlaybackEngine {
         _state.update { it.copy(aspectRatioMode = mode) }
     }
 
+    override fun setSubtitleScale(scale: Double) {
+        val clamped = scale.coerceIn(0.5, 2.0)
+        mpv?.setPropertyDouble("sub-scale", clamped)
+    }
+
+    override fun setSubtitleDelay(delaySec: Double) {
+        val clamped = delaySec.coerceIn(-30.0, 30.0)
+        mpv?.setPropertyDouble("sub-delay", clamped)
+    }
+
+    override fun setSubtitlePos(pos: Int) {
+        val clamped = pos.coerceIn(50, 100)
+        mpv?.setPropertyInt("sub-pos", clamped)
+    }
+
     override fun stop() {
         pendingSubtitles = emptyList()
         mpv?.command(arrayOf("stop"))

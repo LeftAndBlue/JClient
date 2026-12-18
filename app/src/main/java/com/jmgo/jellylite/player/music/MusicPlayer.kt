@@ -1,11 +1,13 @@
 package com.jmgo.jellylite.player.music
 
 import android.content.Context
+import android.media.AudioAttributes
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.JellyfinUrls
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.player.PlaybackCoordinator
+import com.jmgo.jellylite.player.audio.AudioFocusController
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineState
 import com.jmgo.jellylite.player.engine.PlaybackMode
@@ -36,6 +38,21 @@ class MusicPlayer(
 
     val engineState: StateFlow<EngineState> = mpvEngine.state
 
+    private val audioFocus = AudioFocusController(
+        context = context,
+        contentType = AudioAttributes.CONTENT_TYPE_MUSIC,
+        onPauseRequested = {
+            if (_nowPlaying.value != null && !mpvEngine.state.value.paused) {
+                mpvEngine.setPaused(true)
+            }
+        },
+        onResumeRequested = {
+            if (_nowPlaying.value != null && mpvEngine.state.value.paused) {
+                mpvEngine.setPaused(false)
+            }
+        }
+    )
+
     init {
         coordinator.onStopMusic = { stopInternal() }
         scope.launch {
@@ -56,12 +73,16 @@ class MusicPlayer(
         coordinator.prepareForMusic()
         mpvEngine.ensureInitialized(context)
         mpvEngine.setMode(PlaybackMode.MUSIC)
+        audioFocus.requestFocus()
         queue.replace(tracks, startIndex)
         loadCurrent()
     }
 
     fun togglePause() {
         if (_nowPlaying.value == null) return
+        if (mpvEngine.state.value.paused) {
+            audioFocus.requestFocus()
+        }
         mpvEngine.togglePause()
     }
 
@@ -114,6 +135,7 @@ class MusicPlayer(
     }
 
     private fun stopInternal() {
+        audioFocus.abandonFocus()
         val wasMusic = _nowPlaying.value != null || mpvEngine.state.value.mode == PlaybackMode.MUSIC
         queue.clear()
         _nowPlaying.value = null

@@ -10,6 +10,8 @@ import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.player.PlaybackCoordinator
+import android.media.AudioAttributes
+import com.jmgo.jellylite.player.audio.AudioFocusController
 import com.jmgo.jellylite.player.audio.AudioOutputPolicy
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineChoice
@@ -71,6 +73,18 @@ class VideoPlaybackController(
 
     val episodes: List<BaseItemDto>
         get() = _episodes.value
+
+    private val audioFocus = AudioFocusController(
+        context = context,
+        contentType = AudioAttributes.CONTENT_TYPE_MOVIE,
+        onPauseRequested = { pause() },
+        onResumeRequested = {
+            val engine = _activeEngine.value ?: return@AudioFocusController
+            if (engine.state.value.paused) {
+                engine.setPaused(false)
+            }
+        }
+    )
 
     fun attachSurface(surface: Surface, width: Int, height: Int) {
         currentSurface = surface
@@ -219,6 +233,7 @@ class VideoPlaybackController(
             emptyMap()
         }
 
+        audioFocus.requestFocus()
         engine.load(
             PlaybackRequest(
                 url = streamUrl,
@@ -314,6 +329,9 @@ class VideoPlaybackController(
     fun togglePause() {
         val engine = _activeEngine.value ?: return
         val nextPaused = !engine.state.value.paused
+        if (!nextPaused) {
+            audioFocus.requestFocus()
+        }
         engine.setPaused(nextPaused)
         val ticks = (engine.state.value.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
         reporter.onProgress(ticks, isPaused = nextPaused)
@@ -352,7 +370,20 @@ class VideoPlaybackController(
         _activeEngine.value?.setAspectRatioMode(mode)
     }
 
+    fun setSubtitleScale(scale: Double) {
+        _activeEngine.value?.setSubtitleScale(scale)
+    }
+
+    fun setSubtitleDelay(delaySec: Double) {
+        _activeEngine.value?.setSubtitleDelay(delaySec)
+    }
+
+    fun setSubtitlePos(pos: Int) {
+        _activeEngine.value?.setSubtitlePos(pos)
+    }
+
     fun stop() {
+        audioFocus.abandonFocus()
         episodesJob?.cancel()
         episodesJob = null
         val engine = _activeEngine.value

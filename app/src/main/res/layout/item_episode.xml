@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="260dp"
+    android:layout_width="252dp"
     android:layout_height="wrap_content"
+    android:layout_marginEnd="10dp"
     android:background="@drawable/bg_focusable"
     android:clickable="true"
     android:focusable="true"
@@ -9,25 +10,48 @@
     android:padding="8dp">
 
     <FrameLayout
+        android:id="@+id/thumb_container"
         android:layout_width="match_parent"
-        android:layout_height="138dp">
+        android:layout_height="134dp"
+        android:background="@drawable/bg_player_thumb_placeholder">
 
         <ImageView
             android:id="@+id/iv_thumb"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/bg_surface"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_player_thumb_scrim" />
+
+        <TextView
+            android:id="@+id/tv_episode_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_player_card_badge"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/media_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <ProgressBar
             android:id="@+id/progress_played"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="4dp"
+            android:layout_height="3dp"
             android:layout_gravity="bottom"
             android:max="100"
             android:progress="0"
+            android:progressDrawable="@drawable/bg_bili_seekbar"
             android:visibility="gone" />
 
     </FrameLayout>
@@ -38,7 +62,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
         android:maxLines="1"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/text_primary"
         android:textSize="14sp" />
 
@@ -48,7 +75,9 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:ellipsize="end"
+        android:lineSpacingExtra="2dp"
         android:maxLines="2"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 

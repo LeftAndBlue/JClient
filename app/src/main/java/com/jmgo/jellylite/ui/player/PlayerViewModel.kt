@@ -1,6 +1,7 @@
 package com.jmgo.jellylite.ui.player
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import android.view.Surface
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,8 +23,10 @@ import com.jmgo.jellylite.player.trickplay.TrickplayFrameLocator
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.player.video.VideoPlaybackController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -47,6 +50,7 @@ data class TrickplayPreviewUi(
 
 sealed class PlayerUiEvent {
     data class ShowToast(val message: String) : PlayerUiEvent()
+    data class PromptNextEpisode(val nextEpisode: BaseItemDto) : PlayerUiEvent()
     data object ExitPlayer : PlayerUiEvent()
 }
 
@@ -95,6 +99,17 @@ class PlayerViewModel(
     private val _aspectRatioMode = MutableStateFlow(AspectRatioMode.FIT)
     val aspectRatioMode: StateFlow<AspectRatioMode> = _aspectRatioMode.asStateFlow()
 
+    private val _subtitleScale = MutableStateFlow(1.0)
+    val subtitleScale: StateFlow<Double> = _subtitleScale.asStateFlow()
+
+    private val _subtitleDelaySec = MutableStateFlow(0.0)
+    val subtitleDelaySec: StateFlow<Double> = _subtitleDelaySec.asStateFlow()
+
+    private val _subtitlePos = MutableStateFlow(100)
+    val subtitlePos: StateFlow<Int> = _subtitlePos.asStateFlow()
+
+    private var lastSeriesId: String? = null
+
     private val _selectedAudioTrackId = MutableStateFlow<Int?>(null)
     val selectedAudioTrackId: StateFlow<Int?> = _selectedAudioTrackId.asStateFlow()
 
@@ -125,6 +140,7 @@ class PlayerViewModel(
     private var playbackStarted = false
     private var currentServerUrl: String = ""
     private var previewJob: Job? = null
+    private val chapterFrameCache = LruCache<String, Bitmap>(24)
 
     init {
         bindPlayback()
@@ -134,7 +150,12 @@ class PlayerViewModel(
         viewModelScope.launch {
             controller.currentItem.collectLatest { item ->
                 _segments.value = emptyList()
-                _selectedSpeed.value = 1.0
+                val sameSeries = !item?.seriesId.isNullOrBlank() && item.seriesId == lastSeriesId
+                if (!sameSeries) {
+                    _selectedSpeed.value = 1.0
+                    _subtitleDelaySec.value = 0.0
+                }
+                lastSeriesId = item?.seriesId
                 val fallbackAudios = buildFallbackTracks(item, "Audio")
                 val fallbackSubs = buildFallbackTracks(item, "Subtitle")
                 _selectedAudioTrackId.value = fallbackAudios.firstOrNull { it.selected }?.id
@@ -172,11 +193,30 @@ class PlayerViewModel(
                     when (event) {
                         is EngineEvent.FileLoaded -> {
                             _isLoading.value = false
+                            // 切集 / 重载后自动恢复同剧倍速、字幕缩放/位置与延迟偏好
+                            val sp = _selectedSpeed.value
+                            if (kotlin.math.abs(sp - 1.0) > 1e-6) {
+                                controller.setSpeed(sp)
+                            }
+                            if (_aspectRatioMode.value != AspectRatioMode.FIT) {
+                                controller.setAspectRatioMode(_aspectRatioMode.value)
+                            }
+                            if (kotlin.math.abs(_subtitleScale.value - 1.0) > 1e-6) {
+                                controller.setSubtitleScale(_subtitleScale.value)
+                            }
+                            if (_subtitlePos.value != 100) {
+                                controller.setSubtitlePos(_subtitlePos.value)
+                            }
+                            if (kotlin.math.abs(_subtitleDelaySec.value) > 1e-6) {
+                                controller.setSubtitleDelay(_subtitleDelaySec.value)
+                            }
                         }
                         is EngineEvent.EndFile -> {
                             if (event.reason == 0) {
-                                val hasNext = runCatching { controller.playNext() }.getOrDefault(false)
-                                if (!hasNext) {
+                                val nextEp = nextEpisodeOrNull()
+                                if (nextEp != null) {
+                                    _uiEvents.tryEmit(PlayerUiEvent.PromptNextEpisode(nextEp))
+                                } else {
                                     _uiEvents.tryEmit(PlayerUiEvent.ExitPlayer)
                                 }
                             }
@@ -325,6 +365,35 @@ class PlayerViewModel(
         controller.setAspectRatioMode(mode)
     }
 
+    fun setSubtitleScale(scale: Double) {
+        val clamped = scale.coerceIn(0.75, 1.5)
+        _subtitleScale.value = clamped
+        controller.setSubtitleScale(clamped)
+    }
+
+    fun adjustSubtitleDelay(deltaSec: Double) {
+        val next = ((_subtitleDelaySec.value + deltaSec) * 10.0).toInt() / 10.0
+        val clamped = next.coerceIn(-15.0, 15.0)
+        _subtitleDelaySec.value = clamped
+        controller.setSubtitleDelay(clamped)
+    }
+
+    fun resetSubtitleDelay() {
+        _subtitleDelaySec.value = 0.0
+        controller.setSubtitleDelay(0.0)
+    }
+
+    fun adjustSubtitlePos(delta: Int) {
+        val clamped = (_subtitlePos.value + delta).coerceIn(70, 100)
+        _subtitlePos.value = clamped
+        controller.setSubtitlePos(clamped)
+    }
+
+    fun resetSubtitlePos() {
+        _subtitlePos.value = 100
+        controller.setSubtitlePos(100)
+    }
+
     fun displayAudioTracks(): List<EngineTrack> {
         val live = engineState.value.audioTracks
         if (live.isNotEmpty()) return live
@@ -338,6 +407,49 @@ class PlayerViewModel(
     }
 
     fun episodes(): List<BaseItemDto> = controller.episodes
+
+    fun nextEpisodeOrNull(): BaseItemDto? {
+        val curId = currentItem.value?.id ?: return null
+        val eps = controller.episodes
+        val curIdx = eps.indexOfFirst { it.id == curId }
+        return if (curIdx >= 0 && curIdx + 1 < eps.size) eps[curIdx + 1] else null
+    }
+
+    fun serverUrl(): String = currentServerUrl
+
+    suspend fun loadTrickplayFrameBitmap(positionMs: Long): Bitmap? {
+        val item = controller.currentItem.value ?: pendingItem ?: return null
+        if (currentServerUrl.isBlank()) return null
+        val cacheKey = "${item.id}:${positionMs / 1000L}"
+        synchronized(chapterFrameCache) {
+            chapterFrameCache.get(cacheKey)?.takeIf { !it.isRecycled }?.let { return it }
+        }
+        val mediaSourceId = controller.currentMediaSourceId ?: item.mediaSources?.firstOrNull()?.id
+        val info = trickplayRepository.selectInfo(item, mediaSourceId) ?: return null
+        val frame = TrickplayFrameLocator.locate(info, positionMs) ?: return null
+        val width = info.width ?: return null
+        val tile = trickplayRepository.loadTile(
+            serverUrl = currentServerUrl,
+            itemId = item.id,
+            width = width,
+            tileIndex = frame.tileIndex,
+            mediaSourceId = mediaSourceId
+        ) ?: return null
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val safeX = frame.cropX.coerceIn(0, (tile.width - 1).coerceAtLeast(0))
+                val safeY = frame.cropY.coerceIn(0, (tile.height - 1).coerceAtLeast(0))
+                val safeW = frame.width.coerceAtMost(tile.width - safeX)
+                val safeH = frame.height.coerceAtMost(tile.height - safeY)
+                if (safeW <= 0 || safeH <= 0) return@runCatching null
+                val cropped = Bitmap.createBitmap(tile, safeX, safeY, safeW, safeH)
+                synchronized(chapterFrameCache) {
+                    chapterFrameCache.put(cacheKey, cropped)
+                }
+                cropped
+            }.getOrNull()
+        }
+    }
 
     fun currentSourceBitrateBps(): Int? = controller.currentSourceBitrateBps
 
@@ -449,10 +561,16 @@ class PlayerViewModel(
 
     fun stopPlayback() {
         clearPreview()
+        synchronized(chapterFrameCache) { chapterFrameCache.evictAll() }
         _segments.value = emptyList()
         playbackStarted = false
         controller.stop()
         trickplayRepository.clear()
+    }
+
+    override fun onCleared() {
+        synchronized(chapterFrameCache) { chapterFrameCache.evictAll() }
+        super.onCleared()
     }
 
     companion object {
@@ -543,6 +661,36 @@ class PlayerViewModel(
                 }
             }
             return active
+        }
+
+        fun formatEpisodeIndexBadge(indexNumber: Int?, fallbackIndex: Int): String {
+            val number = indexNumber?.takeIf { it > 0 } ?: (fallbackIndex + 1)
+            return "第${number}集"
+        }
+
+        fun formatChapterIndexBadge(chapterIndex: Int): String {
+            return "第${chapterIndex + 1}章"
+        }
+
+        fun formatDurationBadge(ms: Long): String {
+            val totalSec = (ms / 1000L).coerceAtLeast(0L)
+            val h = totalSec / 3600L
+            val m = (totalSec % 3600L) / 60L
+            val s = totalSec % 60L
+            return if (h > 0L) {
+                String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
+            } else {
+                String.format(java.util.Locale.US, "%02d:%02d", m, s)
+            }
+        }
+
+        fun formatChapterTimeRange(startMs: Long, endMs: Long?): String {
+            val startText = formatDurationBadge(startMs)
+            return if (endMs != null && endMs > startMs) {
+                "$startText - ${formatDurationBadge(endMs)}"
+            } else {
+                startText
+            }
         }
     }
 }

@@ -1,9 +1,11 @@
 package com.jmgo.jellylite.ui.player
 
+import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaSourceInfo
 import com.jmgo.jellylite.core.network.dto.MediaStream
 import com.jmgo.jellylite.player.engine.AspectRatioMode
+import com.jmgo.jellylite.player.mpv.MpvOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -119,5 +121,33 @@ class PlayerControlsHelperTest {
             listOf(AspectRatioMode.FIT, AspectRatioMode.RATIO_16_9, AspectRatioMode.FILL),
             AspectRatioMode.entries
         )
+    }
+
+    @Test
+    fun episodeAndChapterCardFormattersAndImageUrlsWork() {
+        assertEquals("第1集", PlayerViewModel.formatEpisodeIndexBadge(1, 0))
+        assertEquals("第3集", PlayerViewModel.formatEpisodeIndexBadge(null, 2))
+        assertEquals("第1章", PlayerViewModel.formatChapterIndexBadge(0))
+        assertEquals("第12章", PlayerViewModel.formatChapterIndexBadge(11))
+
+        assertEquals("05:32", PlayerViewModel.formatDurationBadge(332_000L))
+        assertEquals("1:05:32", PlayerViewModel.formatDurationBadge(3_932_000L))
+        assertEquals("05:32 - 12:10", PlayerViewModel.formatChapterTimeRange(332_000L, 730_000L))
+        assertEquals("05:32", PlayerViewModel.formatChapterTimeRange(332_000L, null))
+
+        assertEquals(
+            "http://192.168.1.10:8096/Items/item-1/Images/Chapter/2?fillWidth=360&quality=75&format=WebP&tag=abc",
+            ImageUrlBuilder.chapter("http://192.168.1.10:8096/", "item-1", 2, "abc")
+        )
+    }
+
+    @Test
+    fun mpvOptionsIncludeHdrToneMappingAndLowOverheadDefaults() {
+        val map = MpvOptions.defaults.toMap()
+        assertEquals("hable", map["tone-mapping"])
+        assertEquals("no", map["hdr-compute-peak"])
+        assertEquals("auto", map["dither-depth"])
+        assertEquals("audio", map["video-sync"])
+        assertEquals("2.4", map["sub-border-size"])
     }
 }

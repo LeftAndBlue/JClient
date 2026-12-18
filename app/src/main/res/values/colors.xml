@@ -38,4 +38,6 @@
     <color name="bg_overlay">#CC1D2330</color>
     <color name="media_text_primary">#FFFFFFFF</color>
     <color name="media_text_secondary">#BFFFFFFF</color>
+    <color name="badge_favorite">#FFFF6B81</color>
+    <color name="progress_track">#66000000</color>
 </resources>

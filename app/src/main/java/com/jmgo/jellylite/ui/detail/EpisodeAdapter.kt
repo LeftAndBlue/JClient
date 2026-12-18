@@ -3,11 +3,14 @@ package com.jmgo.jellylite.ui.detail
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
 import com.jmgo.jellylite.databinding.ItemEpisodeBinding
+import com.jmgo.jellylite.ui.common.MediaTitleFormatter
+import com.jmgo.jellylite.ui.common.UiAnimations
 import kotlin.math.roundToInt
 
 /**
@@ -67,11 +70,23 @@ class EpisodeAdapter(
         private val onClick: (EpisodeUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            binding.thumbContainer.outlineProvider = ViewOutlineProvider.BACKGROUND
+            binding.thumbContainer.clipToOutline = true
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.03f)
+        }
+
         fun bind(item: EpisodeUi) {
-            binding.tvEpisodeTitle.text = if (item.indexNumber != null) {
-                "第${item.indexNumber}集 ${item.title}"
+            val epBadge = item.indexNumber?.takeIf { it > 0 }?.let { "第${it}集" }
+            if (epBadge != null) {
+                binding.tvEpisodeBadge.text = epBadge
+                binding.tvEpisodeBadge.visibility = View.VISIBLE
             } else {
-                item.title
+                binding.tvEpisodeBadge.visibility = View.GONE
+            }
+            val cleanTitle = MediaTitleFormatter.cleanEpisodeTitle(item.title, item.indexNumber)
+            binding.tvEpisodeTitle.text = cleanTitle.ifBlank {
+                epBadge ?: MediaTitleFormatter.cleanDisplayTitle(item.title)
             }
             binding.tvEpisodeOverview.text = item.overview.orEmpty()
             val pct = item.playedPercentage

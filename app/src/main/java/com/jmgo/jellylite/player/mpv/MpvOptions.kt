@@ -16,10 +16,17 @@ object MpvOptions {
         "vo" to "gpu",
         "gpu-context" to "android",
         "opengl-es" to "yes",
-        // 字幕渲染（ASS/SSA 特效与 PGS 图形字幕）
+        // 画质与 HDR 色调映射（兼顾 SDR 屏幕观感与 MT9669 帧率，关闭高开销动态峰值计算）
+        "tone-mapping" to "hable",
+        "hdr-compute-peak" to "no",
+        "dither-depth" to "auto",
+        "video-sync" to "audio",
+        // 字幕渲染（ASS/SSA 特效与 PGS 图形字幕，清晰描边与阴影）
         "sub-auto" to "no",
         "sub-ass-override" to "no",
         "blend-subtitles" to "no",
+        "sub-border-size" to "2.4",
+        "sub-shadow-offset" to "1",
         // 局域网秒开 + 防抖缓冲策略
         "cache" to "yes",
         "cache-secs" to DEFAULT_CACHE_SECS,

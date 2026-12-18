@@ -93,13 +93,15 @@ class MusicPlayerViewModel(
                     serverUrl = s.serverUrl,
                     itemId = track.id,
                     tag = trackTag,
-                    fillWidth = 480
+                    fillWidth = 600,
+                    quality = 85
                 )
                 albumId != null && albumTag != null -> ImageUrlBuilder.primary(
                     serverUrl = s.serverUrl,
                     itemId = albumId,
                     tag = albumTag,
-                    fillWidth = 480
+                    fillWidth = 600,
+                    quality = 85
                 )
                 else -> null
             }

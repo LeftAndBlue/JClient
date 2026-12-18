@@ -26,6 +26,9 @@ interface PlaybackEngine {
     fun setSubtitleTrack(trackId: Int)
     fun setSpeed(speed: Double)
     fun setAspectRatioMode(mode: AspectRatioMode) {}
+    fun setSubtitleScale(scale: Double) {}
+    fun setSubtitleDelay(delaySec: Double) {}
+    fun setSubtitlePos(pos: Int) {}
     fun stop()
     fun release()
 }
