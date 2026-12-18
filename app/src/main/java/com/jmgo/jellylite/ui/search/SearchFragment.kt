@@ -20,6 +20,8 @@ import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
+import com.jmgo.jellylite.ui.music.MusicFragment
+import com.jmgo.jellylite.ui.music.MusicPlayerFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
 import kotlinx.coroutines.launch
 
@@ -114,8 +116,24 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
                     )
                 )
             }
+            type.equals("MusicAlbum", true) -> {
+                Navigator.push(
+                    parentFragmentManager,
+                    MusicFragment.newInstance(
+                        libraryId = "",
+                        title = result.item.name.orEmpty(),
+                        initialAlbumId = result.item.id
+                    )
+                )
+            }
+            type.equals("Audio", true) -> {
+                val container = appContainer()
+                container.appScope.launch {
+                    container.musicPlayer.playQueue(listOf(result.item), 0)
+                }
+                Navigator.push(parentFragmentManager, MusicPlayerFragment())
+            }
             else -> {
-                // Audio / MusicAlbum 将在 M3 UI 阶段直通音乐播放与专辑页
                 Toast.makeText(
                     requireContext(),
                     R.string.home_feature_coming_soon,

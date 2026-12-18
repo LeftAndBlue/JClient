@@ -64,6 +64,16 @@ class MusicPlayer(
         mpvEngine.togglePause()
     }
 
+    fun seekAbsolute(seconds: Double) {
+        if (_nowPlaying.value == null) return
+        mpvEngine.seekAbsolute(seconds)
+    }
+
+    fun seekRelative(seconds: Double) {
+        if (_nowPlaying.value == null) return
+        mpvEngine.seekRelative(seconds)
+    }
+
     suspend fun next() {
         val track = queue.next()
         if (track == null) {

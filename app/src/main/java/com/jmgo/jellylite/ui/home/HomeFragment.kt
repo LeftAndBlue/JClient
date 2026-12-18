@@ -20,7 +20,10 @@ import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
 import com.jmgo.jellylite.ui.library.LibraryFragment
+import com.jmgo.jellylite.ui.livetv.LiveTvFragment
 import com.jmgo.jellylite.ui.login.LoginFragment
+import com.jmgo.jellylite.ui.music.MusicFragment
+import com.jmgo.jellylite.ui.music.MusicPlayerFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
 import com.jmgo.jellylite.ui.search.SearchFragment
 import com.jmgo.jellylite.ui.settings.SettingsFragment
@@ -72,6 +75,9 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>() {
         binding.navSearch.setOnClickListener {
             Navigator.push(parentFragmentManager, SearchFragment())
         }
+        binding.navNowPlaying.setOnClickListener {
+            Navigator.push(parentFragmentManager, MusicPlayerFragment())
+        }
         binding.navSettings.setOnClickListener {
             Navigator.push(parentFragmentManager, SettingsFragment())
         }
@@ -81,9 +87,16 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>() {
             }
         }
 
+        val musicPlayer = appContainer().musicPlayer
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state -> render(state) }
+                launch { viewModel.uiState.collect { state -> render(state) } }
+                launch {
+                    musicPlayer.nowPlaying.collect { track ->
+                        binding.navNowPlaying.visibility =
+                            if (track != null) View.VISIBLE else View.GONE
+                    }
+                }
             }
         }
 
@@ -151,19 +164,33 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>() {
 
     private fun openLibrary(card: HomeCardUi) {
         val ct = card.item.collectionType?.lowercase()
-        if (ct == null || ct == "movies" || ct == "tvshows" || ct == "mixed") {
-            Navigator.push(
-                parentFragmentManager,
-                LibraryFragment.newInstance(
-                    libraryId = card.item.id,
-                    title = card.item.name.orEmpty(),
-                    collectionType = card.item.collectionType
+        when (ct) {
+            null, "movies", "tvshows", "mixed" -> {
+                Navigator.push(
+                    parentFragmentManager,
+                    LibraryFragment.newInstance(
+                        libraryId = card.item.id,
+                        title = card.item.name.orEmpty(),
+                        collectionType = card.item.collectionType
+                    )
                 )
-            )
-        } else {
-            // music / livetv 等属于 M3 功能，M1 路径绝不进入未实现模块
-            Toast.makeText(requireContext(), R.string.home_feature_coming_soon, Toast.LENGTH_SHORT)
-                .show()
+            }
+            "music" -> {
+                Navigator.push(
+                    parentFragmentManager,
+                    MusicFragment.newInstance(
+                        libraryId = card.item.id,
+                        title = card.item.name.orEmpty()
+                    )
+                )
+            }
+            "livetv" -> {
+                Navigator.push(parentFragmentManager, LiveTvFragment())
+            }
+            else -> {
+                Toast.makeText(requireContext(), R.string.home_feature_coming_soon, Toast.LENGTH_SHORT)
+                    .show()
+            }
         }
     }
 
@@ -171,7 +198,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>() {
         val focused = view?.findFocus()
         if (focused != null) {
             when (focused.id) {
-                R.id.nav_home, R.id.nav_search, R.id.nav_settings, R.id.nav_logout -> {
+                R.id.nav_home, R.id.nav_search, R.id.nav_now_playing, R.id.nav_settings, R.id.nav_logout -> {
                     viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_RAIL)
                     viewModel.focusMemory.save(SCOPE_RAIL_ID, focused.id)
                 }

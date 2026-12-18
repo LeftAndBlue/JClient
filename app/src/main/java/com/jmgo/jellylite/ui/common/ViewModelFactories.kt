@@ -9,7 +9,10 @@ import com.jmgo.jellylite.JellyLiteApp
 import com.jmgo.jellylite.ui.detail.DetailViewModel
 import com.jmgo.jellylite.ui.home.HomeViewModel
 import com.jmgo.jellylite.ui.library.LibraryViewModel
+import com.jmgo.jellylite.ui.livetv.LiveTvViewModel
 import com.jmgo.jellylite.ui.login.LoginViewModel
+import com.jmgo.jellylite.ui.music.MusicPlayerViewModel
+import com.jmgo.jellylite.ui.music.MusicViewModel
 import com.jmgo.jellylite.ui.player.PlayerViewModel
 import com.jmgo.jellylite.ui.search.SearchViewModel
 import com.jmgo.jellylite.ui.settings.SettingsViewModel
@@ -90,6 +93,39 @@ object ViewModelFactories {
             SettingsViewModel(
                 playbackSettings = container.playbackSettings,
                 capabilities = container.deviceMediaCapabilities
+            )
+        }
+    }
+
+    fun music(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            MusicViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                musicPlayer = container.musicPlayer,
+                appScope = container.appScope
+            )
+        }
+    }
+
+    fun musicPlayer(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            MusicPlayerViewModel(
+                musicPlayer = container.musicPlayer,
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                appScope = container.appScope
+            )
+        }
+    }
+
+    fun liveTv(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            LiveTvViewModel(
+                apiClient = container.apiClient,
+                authStore = container.authStore,
+                liveTvSession = container.liveTvSession,
+                appScope = container.appScope
             )
         }
     }
