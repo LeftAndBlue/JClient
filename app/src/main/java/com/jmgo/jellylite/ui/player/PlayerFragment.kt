@@ -478,7 +478,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
                 launch {
                     viewModel.engineState.collect { engine ->
-                        binding.surface.keepScreenOn = !engine.paused
+                        val wantKeepOn = !engine.paused
+                        if (binding.surface.keepScreenOn != wantKeepOn) {
+                            binding.surface.keepScreenOn = wantKeepOn
+                        }
                         binding.btnPlayerPlayPause.setImageResource(
                             if (engine.paused) R.drawable.ic_player_play_dark else R.drawable.ic_player_pause_dark
                         )

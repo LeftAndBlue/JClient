@@ -256,7 +256,9 @@ object JellyfinUrls {
         maxBitrateBps: Int,
         playSessionId: String,
         deviceId: String,
-        audioStreamIndex: Int? = null
+        audioStreamIndex: Int? = null,
+        maxWidth: Int? = null,
+        maxHeight: Int? = null
     ): String {
         val audioBitrate = if (maxBitrateBps <= 2_000_000) 128_000 else 192_000
         val videoBitrate = (maxBitrateBps - audioBitrate).coerceAtLeast(300_000)
@@ -272,6 +274,12 @@ object JellyfinUrls {
             .addQueryParameter("breakOnNonKeyFrames", "true")
             .addQueryParameter("playSessionId", playSessionId)
             .addQueryParameter("deviceId", deviceId)
+        maxWidth?.takeIf { it > 0 }?.let {
+            builder.addQueryParameter("maxWidth", it.toString())
+        }
+        maxHeight?.takeIf { it > 0 }?.let {
+            builder.addQueryParameter("maxHeight", it.toString())
+        }
         mediaSourceId?.takeIf { it.isNotBlank() }?.let {
             builder.addQueryParameter("mediaSourceId", it)
         }

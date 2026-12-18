@@ -24,6 +24,7 @@ import com.jmgo.jellylite.player.mpv.MpvEngine
 import com.jmgo.jellylite.player.music.MusicPlayer
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.player.video.PlaybackReporter
+import com.jmgo.jellylite.player.video.PlaybackSafetyGuard
 import com.jmgo.jellylite.player.video.VideoPlaybackController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,12 +97,17 @@ class AppContainer(context: Context) {
 
     val exoEngine: ExoEngine by lazy { ExoEngine(okHttpClient) }
 
+    val playbackSafetyGuard: PlaybackSafetyGuard by lazy {
+        PlaybackSafetyGuard(appContext)
+    }
+
     val engineSelector: EngineSelector by lazy {
         EngineSelector(
             mpvEngine = mpvEngine,
             exoEngine = exoEngine,
             capabilities = deviceMediaCapabilities,
-            playbackSettings = playbackSettings
+            playbackSettings = playbackSettings,
+            safetyGuard = playbackSafetyGuard
         )
     }
 
@@ -131,6 +137,8 @@ class AppContainer(context: Context) {
         VideoPlaybackController(
             context = appContext,
             engineSelector = engineSelector,
+            exoEngine = exoEngine,
+            safetyGuard = playbackSafetyGuard,
             apiClient = apiClient,
             authStore = authStore,
             reporter = playbackReporter,

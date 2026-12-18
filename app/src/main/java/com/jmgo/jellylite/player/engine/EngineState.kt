@@ -34,5 +34,6 @@ data class EngineState(
     val subtitleTracks: List<EngineTrack> = emptyList(),
     val speed: Double = 1.0,
     val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
-    val videoAspectRatio: Float = 0f
+    val videoAspectRatio: Float = 0f,
+    val firstFrameRendered: Boolean = false
 )

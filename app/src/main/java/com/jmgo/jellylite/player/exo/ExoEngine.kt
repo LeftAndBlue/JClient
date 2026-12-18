@@ -154,6 +154,10 @@ class ExoEngine(
             }
             _state.update { it.copy(videoAspectRatio = ratio) }
         }
+
+        override fun onRenderedFirstFrame() {
+            _state.update { it.copy(firstFrameRendered = true) }
+        }
     }
 
     fun setPassthroughEnabled(enabled: Boolean) {
@@ -242,10 +246,13 @@ class ExoEngine(
         }
         externalSubTitles = extLabels
 
-        val mediaItem = MediaItem.Builder()
+        val mediaItemBuilder = MediaItem.Builder()
             .setUri(request.url)
             .setSubtitleConfigurations(subConfigs)
-            .build()
+        if (request.url.contains(".m3u8", ignoreCase = true)) {
+            mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        val mediaItem = mediaItemBuilder.build()
 
         val startSec = (request.startSec ?: 0.0).coerceAtLeast(0.0)
         pendingFileLoaded = true
@@ -256,6 +263,7 @@ class ExoEngine(
                 durationSec = 0.0,
                 paused = false,
                 idle = false,
+                firstFrameRendered = false,
                 audioTracks = emptyList(),
                 subtitleTracks = emptyList()
             )

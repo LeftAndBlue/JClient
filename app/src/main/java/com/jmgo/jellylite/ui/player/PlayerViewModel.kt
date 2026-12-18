@@ -21,6 +21,7 @@ import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.trickplay.TrickplayFrame
 import com.jmgo.jellylite.player.trickplay.TrickplayFrameLocator
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import com.jmgo.jellylite.player.video.PlaybackSafetyEvent
 import com.jmgo.jellylite.player.video.VideoPlaybackController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -187,6 +188,21 @@ class PlayerViewModel(
             }
         }
         viewModelScope.launch {
+            controller.safetyEvents.collect { evt ->
+                when (evt) {
+                    is PlaybackSafetyEvent.Notice -> {
+                        _isLoading.value = true
+                        _uiEvents.tryEmit(PlayerUiEvent.ShowToast(evt.message))
+                    }
+                    is PlaybackSafetyEvent.SafeAbort -> {
+                        _isLoading.value = false
+                        _uiEvents.tryEmit(PlayerUiEvent.ShowToast(evt.message))
+                        _uiEvents.tryEmit(PlayerUiEvent.ExitPlayer)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
             controller.activeEngine
                 .flatMapLatest { engine -> engine?.events ?: emptyFlow() }
                 .collect { event ->
@@ -222,10 +238,12 @@ class PlayerViewModel(
                             }
                         }
                         is EngineEvent.Error -> {
-                            _isLoading.value = false
-                            _uiEvents.tryEmit(
-                                PlayerUiEvent.ShowToast(event.message ?: "播放失败")
-                            )
+                            if (!controller.tryFallbackOnError()) {
+                                _isLoading.value = false
+                                _uiEvents.tryEmit(
+                                    PlayerUiEvent.ShowToast(event.message ?: "播放失败")
+                                )
+                            }
                         }
                         is EngineEvent.PlaybackRestart -> Unit
                     }

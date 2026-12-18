@@ -31,6 +31,7 @@ import java.util.Locale
 class MpvEngine : PlaybackEngine {
 
     private var mpv: MPVLib? = null
+    private var attachedSurface: Surface? = null
 
     @Volatile
     private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
@@ -40,6 +41,12 @@ class MpvEngine : PlaybackEngine {
 
     @Volatile
     private var lastEmittedPosSec: Double = -1.0
+
+    @Volatile
+    private var voConfigured: Boolean = false
+
+    @Volatile
+    private var voOutWidth: Long = 0L
 
     override val kind: EngineKind = EngineKind.MPV
 
@@ -52,6 +59,7 @@ class MpvEngine : PlaybackEngine {
     private val bridge = MpvEventBridge(
         onEventId = ::handleMpvEvent,
         onEndFile = ::handleEndFile,
+        onPropertyLong = ::handlePropertyLong,
         onPropertyDouble = ::handlePropertyDouble,
         onPropertyBoolean = ::handlePropertyBoolean,
         onPropertyString = ::handlePropertyString
@@ -80,14 +88,30 @@ class MpvEngine : PlaybackEngine {
         instance.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         instance.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("idle-active", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("vo-configured", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("video-out-params/w", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         instance.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
 
         mpv = instance
     }
 
     override fun attachSurface(surface: Surface) {
+        attachSurface(surface, 0, 0)
+    }
+
+    fun attachSurface(surface: Surface, width: Int, height: Int) {
         val instance = mpv ?: return
+        if (attachedSurface === surface) {
+            if (width > 0 && height > 0) {
+                instance.setPropertyString("android-surface-size", "${width}x${height}")
+            }
+            return
+        }
+        attachedSurface = surface
         instance.attachSurface(surface)
+        if (width > 0 && height > 0) {
+            instance.setPropertyString("android-surface-size", "${width}x${height}")
+        }
         instance.setPropertyString("force-window", "yes")
         instance.setPropertyString("vo", "gpu")
     }
@@ -99,6 +123,8 @@ class MpvEngine : PlaybackEngine {
 
     override fun detachSurface() {
         val instance = mpv ?: return
+        if (attachedSurface == null) return
+        attachedSurface = null
         instance.setPropertyString("vo", "null")
         instance.setPropertyString("force-window", "no")
         instance.detachSurface()
@@ -146,11 +172,14 @@ class MpvEngine : PlaybackEngine {
         val safeStart = (startSec ?: 0.0).coerceAtLeast(0.0)
         lastPosEmitAtMs = 0L
         lastEmittedPosSec = safeStart
+        voConfigured = false
+        voOutWidth = 0L
         _state.update {
             it.copy(
                 positionSec = safeStart,
                 durationSec = 0.0,
                 paused = false,
+                firstFrameRendered = false,
                 audioTracks = emptyList(),
                 subtitleTracks = emptyList(),
                 speed = 1.0
@@ -271,6 +300,7 @@ class MpvEngine : PlaybackEngine {
     @Synchronized
     override fun release() {
         pendingSubtitles = emptyList()
+        attachedSurface = null
         val instance = mpv ?: return
         mpv = null
         instance.removeObserver(bridge)
@@ -320,10 +350,25 @@ class MpvEngine : PlaybackEngine {
         }
     }
 
+    private fun handlePropertyLong(property: String, value: Long) {
+        if (property == "video-out-params/w") {
+            voOutWidth = value
+            if (voConfigured && voOutWidth > 0L) {
+                _state.update { it.copy(firstFrameRendered = true) }
+            }
+        }
+    }
+
     private fun handlePropertyBoolean(property: String, value: Boolean) {
         when (property) {
             "pause" -> _state.update { it.copy(paused = value) }
             "idle-active" -> _state.update { it.copy(idle = value) }
+            "vo-configured" -> {
+                voConfigured = value
+                if (voConfigured && voOutWidth > 0L) {
+                    _state.update { it.copy(firstFrameRendered = true) }
+                }
+            }
         }
     }
 

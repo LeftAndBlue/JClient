@@ -77,8 +77,7 @@ class LiveTvSession(
         surfaceWidth = width
         surfaceHeight = height
         if (mpvEngine.state.value.mode == PlaybackMode.LIVE_TV && !surfaceAttached) {
-            mpvEngine.attachSurface(surface)
-            mpvEngine.setSurfaceSize(width, height)
+            mpvEngine.attachSurface(surface, width, height)
             surfaceAttached = true
         }
     }
@@ -172,8 +171,7 @@ class LiveTvSession(
             mpvEngine.setMode(PlaybackMode.LIVE_TV)
             currentSurface?.let { s ->
                 if (!surfaceAttached) {
-                    mpvEngine.attachSurface(s)
-                    mpvEngine.setSurfaceSize(surfaceWidth, surfaceHeight)
+                    mpvEngine.attachSurface(s, surfaceWidth, surfaceHeight)
                     surfaceAttached = true
                 }
             }

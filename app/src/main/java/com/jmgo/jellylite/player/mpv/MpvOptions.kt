@@ -2,6 +2,11 @@ package com.jmgo.jellylite.player.mpv
 
 /**
  * MT9669 + Jellyfin 直放专项调优参数表（DESIGN §4.1 & §4.2）。
+ *
+ * 关键稳定性约束（坚果 N1S Pro / MT9669 Mali-G52 Android 11）：
+ * 1. 初始化时 vo 必须为 null，待 Surface 绑定并设置 android-surface-size 后再切换为 gpu；
+ * 2. 使用 mediacodec-copy（硬解出标准 YUV）替代 mediacodec 直通 OES，避免联发科专有帧格式导致黑屏只有声音或 GPU 卡死；
+ * 3. 关闭 dither / tone-mapping 等高开销多通 FBO 着色器，使用轻量单通双线性缩放防止 Mali-G52 驱动挂死。
  */
 object MpvOptions {
 
@@ -11,17 +16,21 @@ object MpvOptions {
     const val AUDIO_SPDIF: String = "audio-spdif"
 
     val defaults: List<Pair<String, String>> = listOf(
-        // 硬件解码优先（MT9669 MediaCodec 4K HEVC/H.264/VP9，失败自动回退软解）
-        "hwdec" to "mediacodec,mediacodec-copy",
-        "vo" to "gpu",
+        // 硬件解码：mediacodec-copy 规避 MT9669 OES SurfaceTexture 黑屏/卡死，不支持格式自动回退软解
+        "hwdec" to "mediacodec-copy",
+        "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1",
+        // 初始化先置 null，由 attachSurface() 在设置 android-surface-size 后再开启 vo=gpu
+        "vo" to "null",
         "gpu-context" to "android",
         "opengl-es" to "yes",
-        // 画质与 HDR 色调映射（兼顾 SDR 屏幕观感与 MT9669 帧率，关闭高开销动态峰值计算）
-        "tone-mapping" to "hable",
-        "hdr-compute-peak" to "no",
-        "dither-depth" to "auto",
-        "video-sync" to "audio",
-        // 字幕渲染（ASS/SSA 特效与 PGS 图形字幕，清晰描边与阴影）
+        // 轻量单通 GLES 渲染：禁用多通 FBO/抖动/色调映射，防止 Mali-G52 GPU 与 SurfaceFlinger 死锁
+        "dither" to "no",
+        "scale" to "bilinear",
+        "cscale" to "bilinear",
+        "dscale" to "bilinear",
+        "correct-downscaling" to "no",
+        "sigmoid-upscaling" to "no",
+        // 字幕渲染（ASS/SSA 特效与 PGS 图形字幕）
         "sub-auto" to "no",
         "sub-ass-override" to "no",
         "blend-subtitles" to "no",

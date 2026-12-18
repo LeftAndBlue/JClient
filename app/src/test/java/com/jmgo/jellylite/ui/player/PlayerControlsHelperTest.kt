@@ -142,12 +142,14 @@ class PlayerControlsHelperTest {
     }
 
     @Test
-    fun mpvOptionsIncludeHdrToneMappingAndLowOverheadDefaults() {
+    fun mpvOptionsUseSafeMt9669DefaultsWithoutHeavyGpuShaders() {
         val map = MpvOptions.defaults.toMap()
-        assertEquals("hable", map["tone-mapping"])
-        assertEquals("no", map["hdr-compute-peak"])
-        assertEquals("auto", map["dither-depth"])
-        assertEquals("audio", map["video-sync"])
+        assertEquals("mediacodec-copy", map["hwdec"])
+        assertEquals("null", map["vo"])
+        assertEquals("no", map["dither"])
+        assertEquals("bilinear", map["scale"])
         assertEquals("2.4", map["sub-border-size"])
+        assertFalse(map.containsKey("tone-mapping"))
+        assertFalse(map.containsKey("dither-depth"))
     }
 }

@@ -66,12 +66,11 @@ class SettingsViewModel(
         setAudioPassthroughMode(entries[nextIdx])
     }
 
-    fun cycleDolbyVisionEngineMode() {
-        val next = when (dvMode.value) {
-            DolbyVisionEngineMode.AUTO -> DolbyVisionEngineMode.FORCE_MPV
-            DolbyVisionEngineMode.FORCE_MPV -> DolbyVisionEngineMode.AUTO
-        }
-        setDolbyVisionEngineMode(next)
+    fun cycleDolbyVisionEngineMode(delta: Int = 1) {
+        val entries = DolbyVisionEngineMode.entries
+        val curIdx = entries.indexOf(dvMode.value).coerceAtLeast(0)
+        val nextIdx = ((curIdx + delta) % entries.size + entries.size) % entries.size
+        setDolbyVisionEngineMode(entries[nextIdx])
     }
 
     fun setSeekStepOption(option: SeekStepOption) {

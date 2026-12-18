@@ -89,13 +89,14 @@
     <!-- 设置页 -->
     <string name="settings_title">播放与系统设置</string>
     <string name="setting_audio_passthrough_fmt">杜比音效输出：%1$s</string>
-    <string name="setting_dv_engine_fmt">杜比视界内核：%1$s</string>
+    <string name="setting_dv_engine_fmt">视频播放内核：%1$s</string>
     <string name="setting_seek_step_fmt">快进 / 快退步长：%1$d 秒</string>
     <string name="setting_check_update_fmt">检查更新（当前 v%1$s）</string>
     <string name="mode_audio_auto">自动</string>
     <string name="mode_audio_passthrough">强制直通</string>
     <string name="mode_audio_decode">强制软解 PCM</string>
-    <string name="mode_dv_auto">自动（支持则 Exo 硬解）</string>
+    <string name="mode_dv_auto">自动（按硬件能力智能选择最优推流）</string>
+    <string name="mode_dv_prefer_exo">优先 ExoPlayer（投影仪最稳硬解）</string>
     <string name="mode_dv_force_mpv">强制 libmpv</string>
 
     <!-- 保留占位与内置更新 -->

@@ -62,14 +62,20 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             false
         }
         binding.itemDvEngine.setOnClickListener {
-            viewModel.cycleDolbyVisionEngineMode()
+            viewModel.cycleDolbyVisionEngineMode(1)
         }
         binding.itemDvEngine.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN &&
-                (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-            ) {
-                viewModel.cycleDolbyVisionEngineMode()
-                return@setOnKeyListener true
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        viewModel.cycleDolbyVisionEngineMode(-1)
+                        return@setOnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        viewModel.cycleDolbyVisionEngineMode(1)
+                        return@setOnKeyListener true
+                    }
+                }
             }
             false
         }
@@ -114,6 +120,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                     viewModel.dvMode.collect { mode ->
                         val label = when (mode) {
                             DolbyVisionEngineMode.AUTO -> getString(R.string.mode_dv_auto)
+                            DolbyVisionEngineMode.PREFER_EXO -> getString(R.string.mode_dv_prefer_exo)
                             DolbyVisionEngineMode.FORCE_MPV -> getString(R.string.mode_dv_force_mpv)
                         }
                         binding.itemDvEngine.text =

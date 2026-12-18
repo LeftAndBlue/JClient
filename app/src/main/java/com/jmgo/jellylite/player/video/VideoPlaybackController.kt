@@ -15,21 +15,35 @@ import com.jmgo.jellylite.player.audio.AudioFocusController
 import com.jmgo.jellylite.player.audio.AudioOutputPolicy
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineChoice
+import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.ExternalSubtitle
 import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.engine.PlaybackMode
 import com.jmgo.jellylite.player.engine.PlaybackRequest
+import com.jmgo.jellylite.player.engine.StreamStrategy
 import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.mpv.MpvEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
+
+sealed class PlaybackSafetyEvent {
+    data class Notice(val message: String) : PlaybackSafetyEvent()
+    data class SafeAbort(val message: String) : PlaybackSafetyEvent()
+}
 
 /**
  * 影剧播放控制器（DESIGN §1.2, §2, §4.3, §4.4）：
@@ -38,6 +52,8 @@ import java.util.UUID
 class VideoPlaybackController(
     private val context: Context,
     private val engineSelector: com.jmgo.jellylite.player.engine.EngineSelector,
+    private val exoEngine: ExoEngine,
+    private val safetyGuard: PlaybackSafetyGuard,
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
     private val reporter: PlaybackReporter,
@@ -52,6 +68,14 @@ class VideoPlaybackController(
     private var surfaceWidth: Int = 0
     private var surfaceHeight: Int = 0
     private var episodesJob: Job? = null
+    private var watchdogJob: Job? = null
+    private var currentFallbackTier: Int = 0
+    private var currentStreamStrategy: StreamStrategy = StreamStrategy.DIRECT_PLAY
+    @Volatile
+    private var fallbackInProgress: Boolean = false
+
+    private val _safetyEvents = MutableSharedFlow<PlaybackSafetyEvent>(extraBufferCapacity = 8)
+    val safetyEvents: SharedFlow<PlaybackSafetyEvent> = _safetyEvents.asSharedFlow()
 
     private val _activeEngine = MutableStateFlow<PlaybackEngine?>(null)
     val activeEngine: StateFlow<PlaybackEngine?> = _activeEngine.asStateFlow()
@@ -91,9 +115,10 @@ class VideoPlaybackController(
         surfaceWidth = width
         surfaceHeight = height
         val engine = _activeEngine.value ?: return
-        engine.attachSurface(surface)
         if (engine is MpvEngine) {
-            engine.setSurfaceSize(width, height)
+            engine.attachSurface(surface, width, height)
+        } else {
+            engine.attachSurface(surface)
         }
     }
 
@@ -117,6 +142,10 @@ class VideoPlaybackController(
         resumeTicks: Long? = null,
         bitrateOverride: VideoBitrateOption? = null
     ): EngineChoice {
+        watchdogJob?.cancel()
+        watchdogJob = null
+        currentFallbackTier = 0
+        fallbackInProgress = false
         val session = authStore.currentSession() ?: authStore.load()
             ?: throw IllegalStateException("未登录，无法起播视频")
 
@@ -185,9 +214,10 @@ class VideoPlaybackController(
         _selectedBitrate.value = effectiveBitrate
 
         currentSurface?.let { surface ->
-            engine.attachSurface(surface)
             if (engine is MpvEngine) {
-                engine.setSurfaceSize(surfaceWidth, surfaceHeight)
+                engine.attachSurface(surface, surfaceWidth, surfaceHeight)
+            } else {
+                engine.attachSurface(surface)
             }
         }
 
@@ -211,20 +241,26 @@ class VideoPlaybackController(
             }
 
         val playSessionId = UUID.randomUUID().toString()
-        val streamUrl = if (effectiveBitrate.isDirectPlay) {
+        val useTranscode = !effectiveBitrate.isDirectPlay ||
+            choice.streamStrategy == StreamStrategy.TRANSCODE_HLS
+        val streamUrl = if (!useTranscode) {
             apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
         } else {
+            val targetBitrateBps = effectiveBitrate.maxBitrateBps
+                ?: choice.autoMaxBitrateBps
+                ?: 16_000_000
             apiClient.videoTranscodeHlsUrl(
                 serverUrl = session.serverUrl,
                 itemId = detail.id,
                 mediaSourceId = selectedSource.id,
-                maxBitrateBps = effectiveBitrate.maxBitrateBps!!,
+                maxBitrateBps = targetBitrateBps,
                 playSessionId = playSessionId,
                 deviceId = session.deviceId,
                 audioStreamIndex = selectedSource.defaultAudioStreamIndex
             )
         }
-        val playMethod = if (effectiveBitrate.isDirectPlay) "DirectPlay" else "Transcode"
+        val playMethod = if (!useTranscode) "DirectPlay" else "Transcode"
+        currentStreamStrategy = if (!useTranscode) StreamStrategy.DIRECT_PLAY else StreamStrategy.TRANSCODE_HLS
         val startTicks = (resumeTicks ?: detail.userData?.playbackPositionTicks ?: 0L).coerceAtLeast(0L)
         val startSec = startTicks / TICKS_PER_SECOND
         val headers = if (JellyfinUrls.isSameOrigin(streamUrl, session.serverUrl)) {
@@ -233,6 +269,9 @@ class VideoPlaybackController(
             emptyMap()
         }
 
+        if (engine is MpvEngine) {
+            safetyGuard.markMpvVideoStarting()
+        }
         audioFocus.requestFocus()
         engine.load(
             PlaybackRequest(
@@ -242,6 +281,14 @@ class VideoPlaybackController(
                 externalSubtitles = externalSubs,
                 mode = PlaybackMode.VIDEO
             )
+        )
+        startFirstFrameWatchdog(
+            detail = detail,
+            mediaSourceId = selectedSource.id,
+            audioStreamIndex = selectedSource.defaultAudioStreamIndex,
+            externalSubs = externalSubs,
+            engine = engine,
+            tier = currentFallbackTier
         )
 
         reporter.onStart(
@@ -382,7 +429,202 @@ class VideoPlaybackController(
         _activeEngine.value?.setSubtitlePos(pos)
     }
 
+    fun tryFallbackOnError(): Boolean {
+        if (fallbackInProgress) return true
+        val engine = _activeEngine.value ?: return false
+        val detail = _currentItem.value ?: return false
+        val sourceId = currentMediaSourceId ?: return false
+        val step = PlaybackSafetyGuard.nextFallback(
+            currentEngine = engine.kind,
+            currentStrategy = currentStreamStrategy,
+            currentTier = currentFallbackTier
+        )
+        if (step == null) {
+            scope.launch(Dispatchers.Main) {
+                stop()
+                _safetyEvents.tryEmit(PlaybackSafetyEvent.SafeAbort(PlaybackSafetyGuard.SAFE_ABORT_MESSAGE))
+            }
+            return true
+        }
+        val selectedSource = detail.mediaSources?.firstOrNull { it.id == sourceId }
+        val audioIdx = selectedSource?.defaultAudioStreamIndex
+        scope.launch(Dispatchers.Main) {
+            executeFallbackStep(
+                detail = detail,
+                mediaSourceId = sourceId,
+                audioStreamIndex = audioIdx,
+                externalSubs = emptyList(),
+                failingEngine = engine,
+                step = step
+            )
+        }
+        return true
+    }
+
+    private fun startFirstFrameWatchdog(
+        detail: BaseItemDto,
+        mediaSourceId: String,
+        audioStreamIndex: Int?,
+        externalSubs: List<ExternalSubtitle>,
+        engine: PlaybackEngine,
+        tier: Int
+    ) {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch(Dispatchers.Main) {
+            var activeElapsedMs = 0L
+            val tickMs = 250L
+            while (isActive) {
+                val st = engine.state.value
+                if (st.firstFrameRendered) {
+                    if (engine is MpvEngine) {
+                        safetyGuard.markMpvVideoHealthy()
+                    }
+                    return@launch
+                }
+                if (_activeEngine.value !== engine || _currentItem.value?.id != detail.id) {
+                    return@launch
+                }
+                if (!st.paused) {
+                    activeElapsedMs += tickMs
+                    // 有声音（进度已推进）却无首帧，3.5 秒立即判定黑屏并触发降级；否则 6 秒超时触发降级
+                    val audioOnlyBlackScreen = st.positionSec > 1.5 &&
+                        activeElapsedMs >= PlaybackSafetyGuard.AUDIO_ONLY_BLACK_SCREEN_TIMEOUT_MS
+                    val timedOut = activeElapsedMs >= PlaybackSafetyGuard.FIRST_FRAME_TIMEOUT_MS
+                    if (audioOnlyBlackScreen || timedOut) {
+                        val step = PlaybackSafetyGuard.nextFallback(
+                            currentEngine = engine.kind,
+                            currentStrategy = currentStreamStrategy,
+                            currentTier = tier
+                        )
+                        if (step == null) {
+                            if (engine is MpvEngine) {
+                                safetyGuard.tripMpvCircuitBreaker()
+                            }
+                            stop()
+                            _safetyEvents.tryEmit(
+                                PlaybackSafetyEvent.SafeAbort(PlaybackSafetyGuard.SAFE_ABORT_MESSAGE)
+                            )
+                        } else {
+                            executeFallbackStep(
+                                detail = detail,
+                                mediaSourceId = mediaSourceId,
+                                audioStreamIndex = audioStreamIndex,
+                                externalSubs = externalSubs,
+                                failingEngine = engine,
+                                step = step
+                            )
+                        }
+                        return@launch
+                    }
+                }
+                delay(tickMs)
+            }
+        }
+    }
+
+    private suspend fun executeFallbackStep(
+        detail: BaseItemDto,
+        mediaSourceId: String,
+        audioStreamIndex: Int?,
+        externalSubs: List<ExternalSubtitle>,
+        failingEngine: PlaybackEngine,
+        step: PlaybackFallbackStep
+    ) {
+        if (fallbackInProgress) return
+        fallbackInProgress = true
+        try {
+            watchdogJob?.cancel()
+            watchdogJob = null
+
+            val session = authStore.currentSession() ?: authStore.load() ?: return
+            val resumePosTicks = ((failingEngine.state.value.positionSec * TICKS_PER_SECOND).toLong())
+                .coerceAtLeast(detail.userData?.playbackPositionTicks ?: 0L)
+
+            if (failingEngine is MpvEngine) {
+                safetyGuard.tripMpvCircuitBreaker()
+            }
+            failingEngine.stop()
+            failingEngine.detachSurface()
+
+            val targetEngine: PlaybackEngine = exoEngine
+            val audioDecision = audioOutputPolicy.decide()
+            exoEngine.setPassthroughEnabled(audioDecision.passthrough.isNotEmpty())
+            exoEngine.ensureInitialized(context)
+
+            currentFallbackTier = step.nextTier
+            currentStreamStrategy = step.streamStrategy
+            _activeEngine.value = targetEngine
+            currentSurface?.let { surface ->
+                targetEngine.attachSurface(surface)
+            }
+
+            val playSessionId = UUID.randomUUID().toString()
+            val streamUrl = apiClient.videoTranscodeHlsUrl(
+                serverUrl = session.serverUrl,
+                itemId = detail.id,
+                mediaSourceId = mediaSourceId,
+                maxBitrateBps = step.maxBitrateBps,
+                playSessionId = playSessionId,
+                deviceId = session.deviceId,
+                audioStreamIndex = audioStreamIndex,
+                maxWidth = step.maxWidth,
+                maxHeight = step.maxHeight
+            )
+            val headers = if (JellyfinUrls.isSameOrigin(streamUrl, session.serverUrl)) {
+                mapOf("X-Emby-Token" to session.accessToken)
+            } else {
+                emptyMap()
+            }
+            val startSec = resumePosTicks / TICKS_PER_SECOND
+
+            _safetyEvents.tryEmit(PlaybackSafetyEvent.Notice(step.notice))
+            audioFocus.requestFocus()
+            withContext(Dispatchers.Main) {
+                targetEngine.load(
+                    PlaybackRequest(
+                        url = streamUrl,
+                        startSec = if (startSec > 0.0) startSec else null,
+                        headers = headers,
+                        externalSubtitles = externalSubs,
+                        mode = PlaybackMode.VIDEO
+                    )
+                )
+            }
+            reporter.onStart(
+                itemId = detail.id,
+                mediaSourceId = mediaSourceId,
+                playSessionId = playSessionId,
+                playMethod = "Transcode",
+                positionTicks = resumePosTicks,
+                positionProvider = {
+                    val st = targetEngine.state.value
+                    (st.positionSec * TICKS_PER_SECOND).toLong() to st.paused
+                }
+            )
+            startFirstFrameWatchdog(
+                detail = detail,
+                mediaSourceId = mediaSourceId,
+                audioStreamIndex = audioStreamIndex,
+                externalSubs = externalSubs,
+                engine = targetEngine,
+                tier = step.nextTier
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            stop()
+            _safetyEvents.tryEmit(PlaybackSafetyEvent.SafeAbort(PlaybackSafetyGuard.SAFE_ABORT_MESSAGE))
+        } finally {
+            fallbackInProgress = false
+        }
+    }
+
     fun stop() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+        fallbackInProgress = false
+        currentFallbackTier = 0
+        safetyGuard.markMpvVideoHealthy()
         audioFocus.abandonFocus()
         episodesJob?.cancel()
         episodesJob = null
