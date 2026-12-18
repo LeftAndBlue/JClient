@@ -109,11 +109,17 @@ class AppContainer(context: Context) {
     val trickplayRepository: TrickplayRepository by lazy {
         TrickplayRepository(
             apiClient = apiClient,
-            okHttpClient = okHttpClient
+            okHttpClient = okHttpClient,
+            scope = appScope
         )
     }
 
-    val playbackReporter: PlaybackReporter by lazy { PlaybackReporter(apiClient) }
+    val playbackReporter: PlaybackReporter by lazy {
+        PlaybackReporter(
+            apiClient = apiClient,
+            scope = appScope
+        )
+    }
 
     val playbackCoordinator: PlaybackCoordinator by lazy {
         PlaybackCoordinator(
@@ -124,12 +130,14 @@ class AppContainer(context: Context) {
 
     val videoPlaybackController: VideoPlaybackController by lazy {
         VideoPlaybackController(
+            context = appContext,
             engineSelector = engineSelector,
             apiClient = apiClient,
             authStore = authStore,
             reporter = playbackReporter,
             coordinator = playbackCoordinator,
-            audioOutputPolicy = audioOutputPolicy
+            audioOutputPolicy = audioOutputPolicy,
+            scope = appScope
         )
     }
 

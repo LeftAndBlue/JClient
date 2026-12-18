@@ -1,46 +1,228 @@
 package com.jmgo.jellylite.player.video
 
+import android.content.Context
+import android.view.Surface
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.audio.AudioOutputPolicy
-import com.jmgo.jellylite.player.engine.EngineSelector
+import com.jmgo.jellylite.player.engine.EngineChoice
+import com.jmgo.jellylite.player.engine.ExternalSubtitle
+import com.jmgo.jellylite.player.engine.PlaybackEngine
+import com.jmgo.jellylite.player.engine.PlaybackMode
+import com.jmgo.jellylite.player.engine.PlaybackRequest
+import com.jmgo.jellylite.player.exo.ExoEngine
+import com.jmgo.jellylite.player.mpv.MpvEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * 影剧播放控制器（DESIGN §1.2, §2, §4.3, §4.4）：
  * 经 EngineSelector 选择 mpv / Exo 内核，协同 AudioOutputPolicy 完成直放起播、断点续播、音轨/字幕切换与自动连播。
  */
 class VideoPlaybackController(
-    private val engineSelector: EngineSelector,
+    private val context: Context,
+    private val engineSelector: com.jmgo.jellylite.player.engine.EngineSelector,
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
     private val reporter: PlaybackReporter,
     private val coordinator: PlaybackCoordinator,
-    private val audioOutputPolicy: AudioOutputPolicy
+    private val audioOutputPolicy: AudioOutputPolicy,
+    private val scope: CoroutineScope
 ) {
+
+    private var currentSurface: Surface? = null
+    private var surfaceWidth: Int = 0
+    private var surfaceHeight: Int = 0
+
+    private val _activeEngine = MutableStateFlow<PlaybackEngine?>(null)
+    val activeEngine: StateFlow<PlaybackEngine?> = _activeEngine.asStateFlow()
+
+    private val _currentItem = MutableStateFlow<BaseItemDto?>(null)
+    val currentItem: StateFlow<BaseItemDto?> = _currentItem.asStateFlow()
+
+    var episodes: List<BaseItemDto> = emptyList()
+        private set
+
+    fun attachSurface(surface: Surface, width: Int, height: Int) {
+        currentSurface = surface
+        surfaceWidth = width
+        surfaceHeight = height
+        val engine = _activeEngine.value ?: return
+        engine.attachSurface(surface)
+        if (engine is MpvEngine) {
+            engine.setSurfaceSize(width, height)
+        }
+    }
+
+    fun detachSurface() {
+        currentSurface = null
+        _activeEngine.value?.detachSurface()
+    }
 
     suspend fun play(
         item: BaseItemDto,
         mediaSourceId: String? = null,
         resumeTicks: Long? = null
-    ) {
-        TODO("M1: 协同停掉音乐/直播，经 EngineSelector 选内核并结合 AudioOutputPolicy 起播 (DESIGN §3.2-D, §4.3, §4.4)")
+    ): EngineChoice {
+        val session = authStore.currentSession() ?: authStore.load()
+            ?: throw IllegalStateException("未登录，无法起播视频")
+
+        val detail = if (item.mediaSources.isNullOrEmpty()) {
+            apiClient.getItemDetail(session.userId, item.id)
+        } else {
+            item
+        }
+        val sources = detail.mediaSources.orEmpty()
+        val selectedSource = (mediaSourceId?.let { id -> sources.firstOrNull { it.id == id } }
+            ?: sources.firstOrNull())
+            ?: throw IllegalStateException("条目缺少 MediaSource")
+
+        coordinator.prepareForVideo()
+
+        val choice = engineSelector.select(detail, selectedSource)
+        val previous = _activeEngine.value
+        if (previous != null && previous !== choice.engine) {
+            previous.stop()
+            previous.detachSurface()
+        }
+
+        val audioDecision = audioOutputPolicy.decide()
+        val engine = choice.engine
+        when (engine) {
+            is MpvEngine -> {
+                engine.ensureInitialized(context)
+                engine.setAudioSpdif(audioOutputPolicy.toMpvAudioSpdif(audioDecision))
+            }
+            is ExoEngine -> {
+                engine.setPassthroughEnabled(audioDecision.passthrough.isNotEmpty())
+                engine.ensureInitialized(context)
+            }
+            else -> engine.ensureInitialized(context)
+        }
+
+        _activeEngine.value = engine
+        _currentItem.value = detail
+
+        currentSurface?.let { surface ->
+            engine.attachSurface(surface)
+            if (engine is MpvEngine) {
+                engine.setSurfaceSize(surfaceWidth, surfaceHeight)
+            }
+        }
+
+        val externalSubs = selectedSource.mediaStreams.orEmpty()
+            .filter { it.type.equals("Subtitle", ignoreCase = true) && it.isExternal == true }
+            .mapNotNull { stream ->
+                val idx = stream.index ?: return@mapNotNull null
+                val delivery = stream.deliveryUrl?.takeIf { it.isNotBlank() }
+                val subUrl = if (delivery != null) {
+                    val base = session.serverUrl.trimEnd('/')
+                    if (delivery.startsWith("http", true)) delivery else "$base$delivery"
+                } else {
+                    val ext = mapSubtitleExt(stream.codec)
+                    apiClient.subtitleUrl(session.serverUrl, detail.id, selectedSource.id, idx, ext)
+                }
+                ExternalSubtitle(
+                    url = subUrl,
+                    title = stream.displayTitle,
+                    lang = stream.language,
+                    codec = stream.codec
+                )
+            }
+
+        val streamUrl = apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
+        val startTicks = (resumeTicks ?: detail.userData?.playbackPositionTicks ?: 0L).coerceAtLeast(0L)
+        val startSec = startTicks / TICKS_PER_SECOND
+
+        engine.load(
+            PlaybackRequest(
+                url = streamUrl,
+                startSec = if (startSec > 0.0) startSec else null,
+                headers = mapOf("X-Emby-Token" to session.accessToken),
+                externalSubtitles = externalSubs,
+                mode = PlaybackMode.VIDEO
+            )
+        )
+
+        reporter.onStart(
+            itemId = detail.id,
+            mediaSourceId = selectedSource.id,
+            positionTicks = startTicks,
+            positionProvider = {
+                val st = engine.state.value
+                (st.positionSec * TICKS_PER_SECOND).toLong() to st.paused
+            }
+        )
+
+        if (detail.type.equals("Episode", ignoreCase = true) && !detail.seriesId.isNullOrBlank()) {
+            scope.launch {
+                try {
+                    val result = apiClient.getEpisodes(
+                        seriesId = detail.seriesId,
+                        userId = session.userId,
+                        seasonId = detail.seasonId
+                    )
+                    episodes = result.items.orEmpty()
+                } catch (_: Throwable) {
+                    // 连播剧集列表预拉失败不阻断当前播放
+                }
+            }
+        } else {
+            episodes = emptyList()
+        }
+
+        return choice
     }
 
-    suspend fun playNext() {
-        TODO("M1: 自动连播下一集并复用当前已选内核 (DESIGN §2 & §4.2)")
+    suspend fun playNext(): Boolean {
+        val current = _currentItem.value ?: return false
+        val currentIdx = episodes.indexOfFirst { it.id == current.id }
+        if (currentIdx < 0 || currentIdx + 1 >= episodes.size) return false
+
+        val posTicks = ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+        reporter.onStopped(posTicks)
+
+        val nextEp = episodes[currentIdx + 1]
+        play(nextEp, resumeTicks = 0L)
+        return true
     }
 
     fun switchAudio(trackId: Int) {
-        TODO("M1: 切换音轨 (DESIGN §2 Video)")
+        _activeEngine.value?.setAudioTrack(trackId)
     }
 
     fun switchSubtitle(trackId: Int) {
-        TODO("M1: 切换内嵌/外挂字幕 (DESIGN §2 Video)")
+        _activeEngine.value?.setSubtitleTrack(trackId)
     }
 
-    suspend fun stop() {
-        TODO("M1: 上报最终进度并停止播放 (DESIGN §3.2-D)")
+    fun setSpeed(speed: Double) {
+        _activeEngine.value?.setSpeed(speed)
+    }
+
+    fun stop() {
+        val engine = _activeEngine.value
+        val posTicks = ((engine?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+        reporter.onStopped(posTicks)
+        engine?.stop()
+        engine?.detachSurface()
+        _activeEngine.value = null
+        _currentItem.value = null
+        episodes = emptyList()
+    }
+
+    private fun mapSubtitleExt(codec: String?): String = when (codec?.lowercase()) {
+        "subrip" -> "srt"
+        "webvtt" -> "vtt"
+        null, "" -> "srt"
+        else -> codec.lowercase()
+    }
+
+    companion object {
+        const val TICKS_PER_SECOND = 10_000_000.0
     }
 }

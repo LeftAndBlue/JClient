@@ -6,8 +6,7 @@ import com.jmgo.jellylite.player.mpv.MpvEngine
 /**
  * 视频 / 音乐 / 直播互斥及双内核 Surface 互斥协调器（DESIGN §4.2-3 & §4.3）。
  *
- * - 点播视频或直播前：自动停止音乐队列并清空迷你栏；切换内核前停掉另一内核并解绑 Surface；
- * - 进入音乐播放前：自动关闭活跃的 LiveStreamId 与 ExoEngine。
+ * M1 阶段仅涉及点播视频，音乐与直播互斥待 M3 落地后接通（M1 内绝不触发 M3 TODO）。
  */
 class PlaybackCoordinator(
     private val mpvEngine: MpvEngine,
@@ -15,7 +14,8 @@ class PlaybackCoordinator(
 ) {
 
     suspend fun prepareForVideo() {
-        TODO("M1/M3: 停止音乐队列与活跃直播流，协调双内核 Surface 切换 (DESIGN §4.2-3 & §4.3)")
+        // M1: 双内核间的停止与 Surface 解绑由 VideoPlaybackController 在选核后按需执行；
+        // M3 落地后在此补充停止音乐队列与关闭活跃 LiveStreamId。
     }
 
     suspend fun prepareForMusic() {
@@ -27,6 +27,7 @@ class PlaybackCoordinator(
     }
 
     suspend fun stopAll() {
-        TODO("M1/M3: 停止所有活跃会话与双内核播放")
+        mpvEngine.stop()
+        exoEngine.stop()
     }
 }

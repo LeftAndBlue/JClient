@@ -5,6 +5,8 @@ import android.view.Surface
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.EngineState
+import com.jmgo.jellylite.player.engine.EngineTrack
+import com.jmgo.jellylite.player.engine.ExternalSubtitle
 import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.engine.PlaybackMode
 import com.jmgo.jellylite.player.engine.PlaybackRequest
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.Locale
 
 /**
  * 统一 libmpv 播放内核封装单例（DESIGN §1.1, §2, §4）。
@@ -26,33 +30,101 @@ import kotlinx.coroutines.flow.asStateFlow
 class MpvEngine : PlaybackEngine {
 
     private var mpv: MPVLib? = null
+    private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
 
     override val kind: EngineKind = EngineKind.MPV
 
     private val _state = MutableStateFlow(EngineState())
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+    private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
 
+    private val bridge = MpvEventBridge(
+        onEventId = ::handleMpvEvent,
+        onEndFile = ::handleEndFile,
+        onPropertyDouble = ::handlePropertyDouble,
+        onPropertyBoolean = ::handlePropertyBoolean,
+        onPropertyString = ::handlePropertyString
+    )
+
+    @Synchronized
     override fun ensureInitialized(context: Context) {
-        TODO("M1: 调用 MPVLib.create(context) 注入 MpvOptions.defaults 后 init() 并注册观察属性 (DESIGN §4.1)")
+        if (mpv != null) return
+
+        val instance = MPVLib.create(context.applicationContext)
+            ?: throw IllegalStateException("MPVLib.create 返回 null")
+        for ((key, value) in MpvOptions.defaults) {
+            instance.setOptionString(key, value)
+        }
+        instance.setOptionString("force-window", "no")
+        instance.setOptionString("idle", "yes")
+        instance.setOptionString("keep-open", "no")
+        // 兜底中文字体路径（上机微调：DESIGN §4.2 坑点 2）
+        instance.setOptionString("sub-fonts-dir", "/system/fonts")
+        instance.setOptionString("osd-fonts-dir", "/system/fonts")
+        instance.setOptionString("sub-font", "Noto Sans CJK SC")
+
+        instance.init()
+        instance.addObserver(bridge)
+        instance.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("idle-active", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+
+        mpv = instance
     }
 
     override fun attachSurface(surface: Surface) {
-        TODO("M1: 调用 mpv?.attachSurface(surface) (DESIGN §4.2)")
+        val instance = mpv ?: return
+        instance.attachSurface(surface)
+        instance.setOptionString("force-window", "yes")
+        instance.setPropertyString("vo", "gpu")
+    }
+
+    fun setSurfaceSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        mpv?.setPropertyString("android-surface-size", "${width}x${height}")
     }
 
     override fun detachSurface() {
-        TODO("M1: 调用 mpv?.detachSurface() (DESIGN §4.2)")
+        val instance = mpv ?: return
+        instance.setPropertyString("vo", "null")
+        instance.setOptionString("force-window", "no")
+        instance.detachSurface()
     }
 
     override fun load(request: PlaybackRequest) {
-        TODO("M1: 内部组合 setMode(request.mode) / loadFile(...) / addSubtitle(...) 执行统一加载 (DESIGN §4.2 & §4.3)")
+        setMode(request.mode)
+        pendingSubtitles = request.externalSubtitles
+        loadFile(
+            url = request.url,
+            startSec = request.startSec,
+            headers = request.headers
+        )
     }
 
     fun setMode(mode: PlaybackMode) {
-        TODO("M1/M3: 切换 vid=auto|no 与 cache-secs (VIDEO=20s, LIVE_TV=5s) (DESIGN §4.2)")
+        _state.update { it.copy(mode = mode) }
+        val instance = mpv ?: return
+        when (mode) {
+            PlaybackMode.VIDEO -> {
+                instance.setPropertyString("vid", "auto")
+                instance.setPropertyString("cache-secs", MpvOptions.DEFAULT_CACHE_SECS)
+            }
+            PlaybackMode.MUSIC -> {
+                instance.setPropertyString("vid", "no")
+            }
+            PlaybackMode.LIVE_TV -> {
+                instance.setPropertyString("vid", "auto")
+                instance.setPropertyString("cache-secs", MpvOptions.LIVE_TV_CACHE_SECS)
+            }
+        }
+    }
+
+    fun setAudioSpdif(value: String) {
+        mpv?.setPropertyString(MpvOptions.AUDIO_SPDIF, value)
     }
 
     fun loadFile(
@@ -60,46 +132,139 @@ class MpvEngine : PlaybackEngine {
         startSec: Double? = null,
         headers: Map<String, String> = emptyMap()
     ) {
-        TODO("M1: 设置 http-header-fields / start 后执行 loadfile <url> replace (DESIGN §3.1 & §4.2)")
+        val instance = mpv ?: return
+        if (headers.isNotEmpty()) {
+            // mpv http-header-fields 以逗号分隔多个 header，调用方仅传无逗号的 X-Emby-Token
+            val formatted = headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
+            instance.setPropertyString("http-header-fields", formatted)
+        }
+        if (startSec != null && startSec > 0.0) {
+            instance.setPropertyString("start", String.format(Locale.US, "%.3f", startSec))
+        } else {
+            instance.setPropertyString("start", "none")
+        }
+        instance.command(arrayOf("loadfile", url, "replace"))
     }
 
     override fun togglePause() {
-        TODO("M1: 切换 pause 属性")
+        mpv?.command(arrayOf("cycle", "pause"))
     }
 
     override fun setPaused(paused: Boolean) {
-        TODO("M1: 设置 pause 属性")
+        mpv?.setPropertyBoolean("pause", paused)
     }
 
     override fun seekRelative(seconds: Double) {
-        TODO("M1: 执行 mpv command seek <seconds> relative (DESIGN §5)")
+        mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", seconds), "relative"))
     }
 
     override fun seekAbsolute(seconds: Double) {
-        TODO("M1: 执行 mpv command seek <seconds> absolute")
+        mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", seconds.coerceAtLeast(0.0)), "absolute"))
     }
 
     override fun setAudioTrack(trackId: Int) {
-        TODO("M1: 设置 aid 属性切换音轨 (DESIGN §2 Video)")
+        mpv?.setPropertyInt("aid", trackId)
     }
 
     override fun setSubtitleTrack(trackId: Int) {
-        TODO("M1: 设置 sid 属性切换字幕 (DESIGN §2 Video)")
+        val instance = mpv ?: return
+        if (trackId < 0) {
+            instance.setPropertyString("sid", "no")
+        } else {
+            instance.setPropertyInt("sid", trackId)
+        }
     }
 
     fun addSubtitle(url: String, title: String? = null, lang: String? = null) {
-        TODO("M1: 通过 sub-add 命令挂载 Jellyfin 外挂字幕 (DESIGN §2 & §3.2-D)")
+        mpv?.command(arrayOf("sub-add", url, "auto", title.orEmpty(), lang.orEmpty()))
     }
 
     override fun setSpeed(speed: Double) {
-        TODO("M1: 设置 speed 属性调整播放倍速 (DESIGN §5)")
+        mpv?.setPropertyDouble("speed", speed)
     }
 
     override fun stop() {
-        TODO("M1: 执行 mpv command stop 但保留 MPVLib 实例")
+        pendingSubtitles = emptyList()
+        mpv?.command(arrayOf("stop"))
     }
 
+    @Synchronized
     override fun release() {
-        TODO("M1: 仅在应用退出时销毁 mpv?.destroy() 并清空引用")
+        pendingSubtitles = emptyList()
+        val instance = mpv ?: return
+        mpv = null
+        instance.removeObserver(bridge)
+        instance.destroy()
+    }
+
+    private fun handleMpvEvent(eventId: Int) {
+        when (eventId) {
+            MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
+                val subs = pendingSubtitles
+                pendingSubtitles = emptyList()
+                subs.forEach { sub ->
+                    addSubtitle(sub.url, sub.title, sub.lang)
+                }
+                mpv?.setPropertyString("start", "none")
+                refreshTracks()
+                _events.tryEmit(EngineEvent.FileLoaded)
+            }
+            MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+                _events.tryEmit(EngineEvent.PlaybackRestart)
+            }
+        }
+    }
+
+    private fun handleEndFile(reason: Int, error: Int) {
+        _events.tryEmit(EngineEvent.EndFile(reason = reason, error = error))
+        if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) {
+            _events.tryEmit(EngineEvent.Error(code = error, message = "mpv 播放失败 ($error)"))
+        }
+    }
+
+    private fun handlePropertyDouble(property: String, value: Double) {
+        when (property) {
+            "time-pos" -> _state.update { it.copy(positionSec = value.coerceAtLeast(0.0)) }
+            "duration" -> _state.update { it.copy(durationSec = value.coerceAtLeast(0.0)) }
+        }
+    }
+
+    private fun handlePropertyBoolean(property: String, value: Boolean) {
+        when (property) {
+            "pause" -> _state.update { it.copy(paused = value) }
+            "idle-active" -> _state.update { it.copy(idle = value) }
+        }
+    }
+
+    private fun handlePropertyString(property: String, @Suppress("UNUSED_PARAMETER") value: String) {
+        if (property == "track-list") {
+            refreshTracks()
+        }
+    }
+
+    private fun refreshTracks() {
+        val instance = mpv ?: return
+        val count = instance.getPropertyInt("track-list/count") ?: return
+        val audios = mutableListOf<EngineTrack>()
+        val subs = mutableListOf<EngineTrack>()
+        for (i in 0 until count) {
+            val type = instance.getPropertyString("track-list/$i/type") ?: continue
+            val id = instance.getPropertyInt("track-list/$i/id") ?: continue
+            val title = instance.getPropertyString("track-list/$i/title")
+            val lang = instance.getPropertyString("track-list/$i/lang")
+            val external = instance.getPropertyBoolean("track-list/$i/external") ?: false
+            val track = EngineTrack(
+                id = id,
+                type = type,
+                title = title,
+                lang = lang,
+                external = external
+            )
+            when (type) {
+                "audio" -> audios += track
+                "sub" -> subs += track
+            }
+        }
+        _state.update { it.copy(audioTracks = audios, subtitleTracks = subs) }
     }
 }

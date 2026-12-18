@@ -1,8 +1,10 @@
 package com.jmgo.jellylite.player.audio
 
+import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
 import com.jmgo.jellylite.player.capability.DolbyAudioFormat
+import kotlinx.coroutines.flow.first
 
 /**
  * 音频输出直通决策结果（DESIGN §4.4）。
@@ -21,10 +23,28 @@ class AudioOutputPolicy(
 ) {
 
     suspend fun decide(): AudioOutputDecision {
-        TODO("M1: 结合 PlaybackSettings 与 DeviceMediaCapabilities 决策直通格式集合 (DESIGN §4.4)")
+        val mode = playbackSettings.audioPassthroughMode.first()
+        val formats = when (mode) {
+            AudioPassthroughMode.AUTO -> capabilities.dolbyAudioPassthrough()
+            AudioPassthroughMode.PASSTHROUGH -> DolbyAudioFormat.entries.toSet()
+            AudioPassthroughMode.DECODE -> emptySet()
+        }
+        return AudioOutputDecision(passthrough = formats)
     }
 
-    fun toMpvAudioSpdif(decision: AudioOutputDecision): String {
-        TODO("M1: 将允许直通的格式集合映射为 mpv audio-spdif 参数值如 ac3,eac3,truehd (DESIGN §4.4)")
+    fun toMpvAudioSpdif(decision: AudioOutputDecision): String =
+        formatSpdif(decision.passthrough)
+
+    companion object {
+        fun formatSpdif(formats: Set<DolbyAudioFormat>): String {
+            if (formats.isEmpty()) return ""
+            val tokens = linkedSetOf<String>()
+            if (DolbyAudioFormat.AC3 in formats) tokens += "ac3"
+            if (DolbyAudioFormat.EAC3 in formats || DolbyAudioFormat.EAC3_JOC in formats) {
+                tokens += "eac3"
+            }
+            if (DolbyAudioFormat.TRUEHD in formats) tokens += "truehd"
+            return tokens.joinToString(",")
+        }
     }
 }

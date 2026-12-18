@@ -1,15 +1,33 @@
 package com.jmgo.jellylite.player.exo
 
 import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.SubtitleView
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.EngineState
+import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.engine.PlaybackRequest
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,14 +36,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 
 /**
  * 杜比视界专用 Media3 ExoPlayer 内核（DESIGN §1.1, §4.3, §4.4）。
  *
- * - 仅用于 Profile 5 / Profile 8 杜比视界直放输出（使用 `OkHttpDataSource` 复用认证头与连接池）；
- * - 字幕通过 `androidx.media3.ui.SubtitleView` 渲染（支持 PGS/SRT，ASS 无特效排版为已知限制）；
- * - 音频直通在强制解码（DECODE）模式下需通过 `DefaultAudioSink` 禁用直通（DESIGN §4.4）。
+ * 所有对外方法均应在主线程调用（与 ExoPlayer 线程约束一致）。
  */
 @OptIn(markerClass = [UnstableApi::class])
 class ExoEngine(
@@ -33,72 +50,271 @@ class ExoEngine(
 ) : PlaybackEngine {
 
     private var player: ExoPlayer? = null
+    private var subtitleView: SubtitleView? = null
+    private var currentSurface: Surface? = null
+    private var passthroughEnabled: Boolean = true
+    private var pendingFileLoaded: Boolean = false
+    private var latestTrackGroups: List<Tracks.Group> = emptyList()
+
+    private val dataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override val kind: EngineKind = EngineKind.EXO
 
     private val _state = MutableStateFlow(EngineState())
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+    private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
 
+    private val progressPoller = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val posSec = (p.currentPosition.coerceAtLeast(0L)) / 1000.0
+            val durMs = p.duration
+            val durSec = if (durMs != C.TIME_UNSET && durMs > 0L) durMs / 1000.0 else 0.0
+            _state.update { it.copy(positionSec = posSec, durationSec = durSec) }
+            mainHandler.postDelayed(this, POLL_INTERVAL_MS)
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val p = player ?: return
+            _state.update { it.copy(paused = !p.playWhenReady) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val p = player ?: return
+            val isIdle = playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED
+            _state.update { it.copy(idle = isIdle, paused = !p.playWhenReady) }
+            when (playbackState) {
+                Player.STATE_READY -> {
+                    if (pendingFileLoaded) {
+                        pendingFileLoaded = false
+                        _events.tryEmit(EngineEvent.FileLoaded)
+                    }
+                }
+                Player.STATE_ENDED -> {
+                    _events.tryEmit(EngineEvent.EndFile(reason = 0, error = 0))
+                }
+                else -> Unit
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _events.tryEmit(
+                EngineEvent.Error(
+                    code = error.errorCode,
+                    message = error.message ?: "ExoPlayer 播放失败"
+                )
+            )
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            latestTrackGroups = tracks.groups
+            val audios = mutableListOf<EngineTrack>()
+            val subs = mutableListOf<EngineTrack>()
+            tracks.groups.forEachIndexed { groupIdx, group ->
+                val trackType = group.type
+                if (trackType != C.TRACK_TYPE_AUDIO && trackType != C.TRACK_TYPE_TEXT) return@forEachIndexed
+                for (trackIdx in 0 until group.length) {
+                    val format = group.getTrackFormat(trackIdx)
+                    val id = groupIdx * TRACK_GROUP_STRIDE + trackIdx
+                    val typeLabel = if (trackType == C.TRACK_TYPE_AUDIO) "audio" else "sub"
+                    val track = EngineTrack(
+                        id = id,
+                        type = typeLabel,
+                        title = format.label,
+                        lang = format.language,
+                        external = false
+                    )
+                    if (trackType == C.TRACK_TYPE_AUDIO) audios += track else subs += track
+                }
+            }
+            _state.update { it.copy(audioTracks = audios, subtitleTracks = subs) }
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            subtitleView?.setCues(cueGroup.cues)
+        }
+    }
+
+    fun setPassthroughEnabled(enabled: Boolean) {
+        if (passthroughEnabled == enabled) return
+        passthroughEnabled = enabled
+        if (player != null) {
+            release()
+        }
+    }
+
     override fun ensureInitialized(context: Context) {
-        TODO("M1: 构建基于 OkHttpDataSource.Factory 与 DefaultAudioSink 的 ExoPlayer 实例 (DESIGN §4.3 & §4.4)")
+        if (player != null) return
+        val appCtx = context.applicationContext
+        val forcePcm = !passthroughEnabled
+
+        val renderersFactory = object : DefaultRenderersFactory(appCtx) {
+            @Suppress("DEPRECATION")
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink? {
+                return if (forcePcm) {
+                    DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .build()
+                } else {
+                    super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+                }
+            }
+        }.setEnableDecoderFallback(true)
+
+        val exo = ExoPlayer.Builder(appCtx, renderersFactory)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+        exo.addListener(playerListener)
+        currentSurface?.let { exo.setVideoSurface(it) }
+        player = exo
+        startPolling()
     }
 
     override fun attachSurface(surface: Surface) {
-        TODO("M1: 调用 player?.setVideoSurface(surface) (DESIGN §4.3)")
+        currentSurface = surface
+        player?.setVideoSurface(surface)
     }
 
     override fun detachSurface() {
-        TODO("M1: 调用 player?.clearVideoSurface() 确保双内核互斥绑定 (DESIGN §4.3)")
+        currentSurface = null
+        player?.clearVideoSurface()
     }
 
-    fun attachSubtitleView(view: SubtitleView) {
-        TODO("M1: 将 ExoPlayer Cue 事件绑定到 Media3 SubtitleView (DESIGN §4.3)")
+    fun attachSubtitleView(view: SubtitleView?) {
+        subtitleView = view
     }
 
     override fun load(request: PlaybackRequest) {
-        TODO("M1: 构造 MediaItem（含外挂字幕）并 prepare/play，支持 startSec 起播 (DESIGN §4.3)")
+        val exo = player ?: return
+        dataSourceFactory.setDefaultRequestProperties(request.headers)
+
+        val subConfigs = request.externalSubtitles.mapNotNull { sub ->
+            val mimeType = when (sub.codec?.lowercase()) {
+                "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
+                "ass", "ssa" -> MimeTypes.TEXT_SSA
+                "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+                else -> null
+            } ?: return@mapNotNull null
+
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                .setMimeType(mimeType)
+                .setLanguage(sub.lang)
+                .setLabel(sub.title)
+                .build()
+        }
+
+        val mediaItem = MediaItem.Builder()
+            .setUri(request.url)
+            .setSubtitleConfigurations(subConfigs)
+            .build()
+
+        pendingFileLoaded = true
+        _state.update { it.copy(mode = request.mode) }
+        exo.setMediaItem(mediaItem)
+        exo.prepare()
+        val startMs = ((request.startSec ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+        if (startMs > 0L) {
+            exo.seekTo(startMs)
+        }
+        exo.playWhenReady = true
     }
 
     override fun togglePause() {
-        TODO("M1: 切换 ExoPlayer playWhenReady (DESIGN §4.3)")
+        val exo = player ?: return
+        exo.playWhenReady = !exo.playWhenReady
+        _state.update { it.copy(paused = !exo.playWhenReady) }
     }
 
     override fun setPaused(paused: Boolean) {
-        TODO("M1: 设置 ExoPlayer playWhenReady = !paused (DESIGN §4.3)")
+        val exo = player ?: return
+        exo.playWhenReady = !paused
+        _state.update { it.copy(paused = paused) }
     }
 
     override fun seekRelative(seconds: Double) {
-        TODO("M1: 相对跳转 seekTo (DESIGN §4.3)")
+        val exo = player ?: return
+        val targetMs = (exo.currentPosition + (seconds * 1000.0).toLong()).coerceAtLeast(0L)
+        exo.seekTo(targetMs)
     }
 
     override fun seekAbsolute(seconds: Double) {
-        TODO("M1: 绝对跳转 seekTo (DESIGN §4.3)")
+        val exo = player ?: return
+        val targetMs = (seconds * 1000.0).toLong().coerceAtLeast(0L)
+        exo.seekTo(targetMs)
     }
 
     override fun setAudioTrack(trackId: Int) {
-        TODO("M1: 通过 TrackSelectionParameters 切换音轨 (DESIGN §4.3)")
+        val exo = player ?: return
+        val groupIdx = trackId / TRACK_GROUP_STRIDE
+        val trackIdx = trackId % TRACK_GROUP_STRIDE
+        val group = latestTrackGroups.getOrNull(groupIdx) ?: return
+        if (group.type != C.TRACK_TYPE_AUDIO || trackIdx !in 0 until group.length) return
+
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIdx))
+            .build()
     }
 
     override fun setSubtitleTrack(trackId: Int) {
-        TODO("M1: 通过 TrackSelectionParameters 切换内嵌/外挂字幕 (DESIGN §4.3)")
+        val exo = player ?: return
+        if (trackId < 0) {
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            subtitleView?.setCues(emptyList())
+            return
+        }
+        val groupIdx = trackId / TRACK_GROUP_STRIDE
+        val trackIdx = trackId % TRACK_GROUP_STRIDE
+        val group = latestTrackGroups.getOrNull(groupIdx) ?: return
+        if (group.type != C.TRACK_TYPE_TEXT || trackIdx !in 0 until group.length) return
+
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIdx))
+            .build()
     }
 
     override fun setSpeed(speed: Double) {
-        TODO("M1: 设置 PlaybackParameters 倍速 (DESIGN §4.3)")
+        player?.playbackParameters = PlaybackParameters(speed.toFloat().coerceIn(0.25f, 4.0f))
     }
 
     override fun stop() {
-        TODO("M1: 停止 ExoPlayer 当前播放但保留可复用实例 (DESIGN §4.3)")
+        pendingFileLoaded = false
+        player?.stop()
+        subtitleView?.setCues(emptyList())
+        _state.update { it.copy(idle = true) }
     }
 
     override fun release() {
-        TODO("M1: 释放 ExoPlayer 实例 player?.release() (DESIGN §4.3)")
+        mainHandler.removeCallbacksAndMessages(null)
+        pendingFileLoaded = false
+        latestTrackGroups = emptyList()
+        subtitleView?.setCues(emptyList())
+        val exo = player ?: return
+        player = null
+        exo.removeListener(playerListener)
+        exo.release()
     }
 
-    @Suppress("unused")
-    private fun newDataSourceFactory(): OkHttpDataSource.Factory =
-        OkHttpDataSource.Factory(okHttpClient)
+    private fun startPolling() {
+        mainHandler.removeCallbacks(progressPoller)
+        mainHandler.post(progressPoller)
+    }
+
+    companion object {
+        private const val POLL_INTERVAL_MS = 500L
+        private const val TRACK_GROUP_STRIDE = 100
+    }
 }

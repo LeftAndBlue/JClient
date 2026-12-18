@@ -1,21 +1,48 @@
 package com.jmgo.jellylite.player.trickplay
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.TrickplayInfoDto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import kotlin.math.abs
 
 /**
- * Trickplay 拼图下载、LruCache 缓存与前后 ±1 拼图预取仓库（DESIGN §2 & §3.2-H）。
+ * Trickplay 拼图下载、8 张 LRU 缓存与前后 ±1 拼图预取仓库（DESIGN §2 & §3.2-H）。
  */
 class TrickplayRepository(
     private val apiClient: JellyfinApiClient,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val scope: CoroutineScope
 ) {
 
+    private val cache = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
+            return size > MAX_CACHED_TILES
+        }
+    }
+    private val inFlight = HashSet<String>()
+
     fun selectInfo(item: BaseItemDto, mediaSourceId: String? = null): TrickplayInfoDto? {
-        TODO("M1: 从 BaseItemDto.trickplay 中按 mediaSourceId 与最佳分辨率宽度选出 TrickplayInfoDto (DESIGN §3.2-H)")
+        val bySource = item.trickplay ?: return null
+        val byWidth = (mediaSourceId?.let { bySource[it] }
+            ?: bySource.values.firstOrNull())
+            ?: return null
+
+        byWidth[PREFERRED_WIDTH.toString()]?.let { return it }
+        return byWidth.entries
+            .mapNotNull { (key, info) ->
+                val w = info.width ?: key.toIntOrNull() ?: return@mapNotNull null
+                w to info
+            }
+            .minByOrNull { (w, _) -> abs(w - PREFERRED_WIDTH) }
+            ?.second
     }
 
     suspend fun loadTile(
@@ -25,7 +52,35 @@ class TrickplayRepository(
         tileIndex: Int,
         mediaSourceId: String? = null
     ): Bitmap? {
-        TODO("M1: 命中 LruCache 或下载拼图 JPEG 解码为 Bitmap (DESIGN §3.2-H)")
+        val key = tileKey(itemId, mediaSourceId, width, tileIndex)
+        synchronized(this) {
+            cache[key]?.let { return it }
+        }
+
+        val url = apiClient.trickplayTileUrl(
+            serverUrl = serverUrl,
+            itemId = itemId,
+            width = width,
+            tileIndex = tileIndex,
+            mediaSourceId = mediaSourceId
+        )
+
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder().url(url).get().build()
+                okHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    resp.body.byteStream().use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    }
+                }
+            }.getOrNull()
+        } ?: return null
+
+        synchronized(this) {
+            cache[key] = decoded
+        }
+        return decoded
     }
 
     fun prefetchAround(
@@ -35,10 +90,52 @@ class TrickplayRepository(
         centerTileIndex: Int,
         mediaSourceId: String? = null
     ) {
-        TODO("M1: 异步预取 centerTileIndex ±1 拼图 (DESIGN §2)")
+        val width = info.width ?: return
+        val tileWidth = info.tileWidth ?: return
+        val tileHeight = info.tileHeight ?: return
+        val perTile = tileWidth * tileHeight
+        if (perTile <= 0) return
+
+        val count = info.thumbnailCount ?: 0
+        val maxTile = if (count > 0) (count - 1) / perTile else centerTileIndex + 1
+
+        val start = (centerTileIndex - 1).coerceAtLeast(0)
+        val end = (centerTileIndex + 1).coerceAtMost(maxTile)
+
+        for (idx in start..end) {
+            val key = tileKey(itemId, mediaSourceId, width, idx)
+            val shouldFetch = synchronized(this) {
+                !cache.containsKey(key) && inFlight.add(key)
+            }
+            if (shouldFetch) {
+                scope.launch {
+                    try {
+                        loadTile(serverUrl, itemId, width, idx, mediaSourceId)
+                    } finally {
+                        synchronized(this@TrickplayRepository) {
+                            inFlight.remove(key)
+                        }
+                    }
+                }
+            }
+        }
     }
 
+    @Synchronized
     fun clear() {
-        TODO("M1: 清空 Trickplay 拼图内存缓存")
+        cache.clear()
+        inFlight.clear()
+    }
+
+    private fun tileKey(
+        itemId: String,
+        mediaSourceId: String?,
+        width: Int,
+        tileIndex: Int
+    ): String = "$itemId:${mediaSourceId.orEmpty()}:$width:$tileIndex"
+
+    companion object {
+        private const val MAX_CACHED_TILES = 8
+        private const val PREFERRED_WIDTH = 320
     }
 }

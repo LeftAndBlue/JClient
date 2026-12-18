@@ -16,7 +16,20 @@ data class DolbyVisionInfo(
 ) {
     companion object {
         fun from(stream: MediaStream): DolbyVisionInfo? {
-            TODO("M1: 根据 VideoRangeType(DOVI*) 与 DvProfile 解析片源 DV 元数据 (DESIGN §4.3)")
+            if (!stream.type.equals("Video", ignoreCase = true)) return null
+            val rangeType = stream.videoRangeType
+            val isDoviRange = rangeType?.startsWith("DOVI", ignoreCase = true) == true
+            if (!isDoviRange && stream.dvProfile == null) return null
+
+            return DolbyVisionInfo(
+                profile = stream.dvProfile,
+                level = stream.dvLevel,
+                rpuPresent = stream.rpuPresentFlag == 1,
+                elPresent = stream.elPresentFlag == 1,
+                blPresent = stream.blPresentFlag == 1,
+                blCompatibilityId = stream.dvBlSignalCompatibilityId,
+                rangeType = rangeType
+            )
         }
     }
 }

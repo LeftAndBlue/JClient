@@ -1,29 +1,115 @@
 package com.jmgo.jellylite.player.video
 
+import android.util.Log
 import com.jmgo.jellylite.core.network.JellyfinApiClient
+import com.jmgo.jellylite.core.network.dto.PlaybackReport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * 影剧播放进度同步器（DESIGN §3.2-D）：
  * 开始上报、每 15 秒及暂停/快进定时上报、停止时最终上报 PositionTicks。
  */
 class PlaybackReporter(
-    private val apiClient: JellyfinApiClient
+    private val apiClient: JellyfinApiClient,
+    private val scope: CoroutineScope
 ) {
+
+    private var activeItemId: String? = null
+    private var activeMediaSourceId: String? = null
+    private var activeSessionId: String? = null
+    private var periodicJob: Job? = null
 
     fun onStart(
         itemId: String,
         mediaSourceId: String?,
         playSessionId: String? = null,
-        positionTicks: Long = 0L
+        positionTicks: Long = 0L,
+        positionProvider: () -> Pair<Long, Boolean> = { 0L to false }
     ) {
-        TODO("M1: 上报 POST /Sessions/Playing 并启动 15 秒周期进度上报协程 (DESIGN §3.2-D)")
+        periodicJob?.cancel()
+        val sessionId = playSessionId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        activeItemId = itemId
+        activeMediaSourceId = mediaSourceId
+        activeSessionId = sessionId
+
+        scope.launch {
+            runCatching {
+                apiClient.reportPlaybackStart(
+                    PlaybackReport(
+                        itemId = itemId,
+                        mediaSourceId = mediaSourceId,
+                        playSessionId = sessionId,
+                        positionTicks = positionTicks,
+                        isPaused = false,
+                        canSeek = true
+                    )
+                )
+            }.onFailure { Log.w(TAG, "reportPlaybackStart 失败: ${it.message}") }
+        }
+
+        periodicJob = scope.launch {
+            while (isActive) {
+                delay(PROGRESS_INTERVAL_MS)
+                val (ticks, paused) = positionProvider()
+                sendProgress(ticks, paused)
+            }
+        }
     }
 
     fun onProgress(positionTicks: Long, isPaused: Boolean) {
-        TODO("M1: 立即上报 POST /Sessions/Playing/Progress (DESIGN §3.2-D)")
+        scope.launch {
+            sendProgress(positionTicks, isPaused)
+        }
     }
 
     fun onStopped(positionTicks: Long) {
-        TODO("M1: 取消周期任务并上报 POST /Sessions/Playing/Stopped (DESIGN §3.2-D)")
+        periodicJob?.cancel()
+        periodicJob = null
+
+        val itemId = activeItemId ?: return
+        val msId = activeMediaSourceId
+        val sessionId = activeSessionId
+        activeItemId = null
+        activeMediaSourceId = null
+        activeSessionId = null
+
+        scope.launch {
+            runCatching {
+                apiClient.reportPlaybackStopped(
+                    PlaybackReport(
+                        itemId = itemId,
+                        mediaSourceId = msId,
+                        playSessionId = sessionId,
+                        positionTicks = positionTicks.coerceAtLeast(0L)
+                    )
+                )
+            }.onFailure { Log.w(TAG, "reportPlaybackStopped 失败: ${it.message}") }
+        }
+    }
+
+    private suspend fun sendProgress(positionTicks: Long, isPaused: Boolean) {
+        val itemId = activeItemId ?: return
+        runCatching {
+            apiClient.reportPlaybackProgress(
+                PlaybackReport(
+                    itemId = itemId,
+                    mediaSourceId = activeMediaSourceId,
+                    playSessionId = activeSessionId,
+                    positionTicks = positionTicks.coerceAtLeast(0L),
+                    isPaused = isPaused,
+                    canSeek = true
+                )
+            )
+        }.onFailure { Log.w(TAG, "reportPlaybackProgress 失败: ${it.message}") }
+    }
+
+    companion object {
+        private const val TAG = "PlaybackReporter"
+        private const val PROGRESS_INTERVAL_MS = 15_000L
     }
 }
