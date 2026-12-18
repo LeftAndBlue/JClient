@@ -152,7 +152,8 @@
     <string name="update_progress_fmt">%1$d%%</string>
     <string name="update_download_failed_fmt">下载失败：%1$s</string>
     <string name="update_need_unknown_sources_hint">请允许安装未知应用，返回后将自动调起安装</string>
-    <string name="update_unknown_sources_fallback">请在系统设置中允许本应用安装未知来源应用</string>
+    <string name="update_manual_install_title">需要系统安装权限</string>
+    <string name="update_unknown_sources_fallback">当前系统隐藏了「安装未知应用」设置页且阻止应用内拉起安装。\n\n解决方式：\n1. 使用投影仪自带文件管理器或 U 盘手动安装新版 APK；\n2. 或通过电脑 ADB 一次性授权：\nadb shell appops set com.jmgo.jellylite REQUEST_INSTALL_PACKAGES allow</string>
     <string name="home_search_hint">搜索电影、剧集、音乐…</string>
     <string name="home_tab_recommended">推荐</string>
     <string name="home_tab_library">媒体库</string>

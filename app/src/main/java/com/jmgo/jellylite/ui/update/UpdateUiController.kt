@@ -162,16 +162,28 @@ class UpdateUiController(
                 }
                 if (progressDialog.isShowing) progressDialog.dismiss()
                 if (!installer.canInstall()) {
-                    pendingInstallFile = apkFile
-                    Toast.makeText(
-                        activity,
-                        R.string.update_need_unknown_sources_hint,
-                        Toast.LENGTH_LONG
-                    ).show()
-                    installer.openUnknownSourcesSettings(activity)
+                    val openedSettings = installer.openUnknownSourcesSettings(activity)
+                    if (openedSettings) {
+                        pendingInstallFile = apkFile
+                        Toast.makeText(
+                            activity,
+                            R.string.update_need_unknown_sources_hint,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        // 定制 TV 系统裁剪了原生未知来源设置页，直接尝试拉起系统安装器接管
+                        pendingInstallFile = null
+                        val launched = installer.install(activity, apkFile)
+                        if (!launched) {
+                            showManualInstallHintDialog()
+                        }
+                    }
                 } else {
                     pendingInstallFile = null
-                    installer.install(activity, apkFile)
+                    val launched = installer.install(activity, apkFile)
+                    if (!launched) {
+                        showManualInstallHintDialog()
+                    }
                 }
             } catch (ce: CancellationException) {
                 if (progressDialog.isShowing) progressDialog.dismiss()
@@ -189,5 +201,16 @@ class UpdateUiController(
                 downloadJob = null
             }
         }
+    }
+
+    private fun showManualInstallHintDialog() {
+        if (activity.isFinishing || activity.isDestroyed) return
+        GlassDialogs.showMessage(
+            context = activity,
+            title = activity.getString(R.string.update_manual_install_title),
+            message = activity.getString(R.string.update_unknown_sources_fallback),
+            positiveTextRes = R.string.update_action_later,
+            onPositive = {}
+        )
     }
 }
