@@ -1,23 +1,31 @@
 package com.jmgo.jellylite.player.music
 
+import android.content.Context
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.player.PlaybackCoordinator
+import com.jmgo.jellylite.player.engine.EngineEvent
+import com.jmgo.jellylite.player.engine.EngineState
+import com.jmgo.jellylite.player.engine.PlaybackMode
 import com.jmgo.jellylite.player.mpv.MpvEngine
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * 音乐播放器（DESIGN §1.2, §2, §4.2）。
  * 复用 MpvEngine(vid=no) 无损直放，退回浏览页保持运行并由底部迷你栏控制。
  */
 class MusicPlayer(
+    private val context: Context,
     private val mpvEngine: MpvEngine,
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
-    private val coordinator: PlaybackCoordinator
+    private val coordinator: PlaybackCoordinator,
+    private val scope: CoroutineScope
 ) {
 
     val queue: MusicQueue = MusicQueue()
@@ -25,23 +33,93 @@ class MusicPlayer(
     private val _nowPlaying = MutableStateFlow<BaseItemDto?>(null)
     val nowPlaying: StateFlow<BaseItemDto?> = _nowPlaying.asStateFlow()
 
+    val engineState: StateFlow<EngineState> = mpvEngine.state
+
+    init {
+        coordinator.onStopMusic = { stopInternal() }
+        scope.launch {
+            mpvEngine.events.collect { event ->
+                if (mpvEngine.state.value.mode == PlaybackMode.MUSIC &&
+                    event is EngineEvent.EndFile &&
+                    event.reason == 0 &&
+                    _nowPlaying.value != null
+                ) {
+                    next()
+                }
+            }
+        }
+    }
+
     suspend fun playQueue(tracks: List<BaseItemDto>, startIndex: Int = 0) {
-        TODO("M3: 协同关闭活跃直播/视频后以 vid=no 起播队列曲目 (DESIGN §4.2)")
+        if (tracks.isEmpty()) return
+        coordinator.prepareForMusic()
+        mpvEngine.ensureInitialized(context)
+        mpvEngine.setMode(PlaybackMode.MUSIC)
+        queue.replace(tracks, startIndex)
+        loadCurrent()
     }
 
     fun togglePause() {
-        TODO("M3: 暂停/恢复当前曲目")
+        if (_nowPlaying.value == null) return
+        mpvEngine.togglePause()
     }
 
     suspend fun next() {
-        TODO("M3: 切下一首 (loadfile replace)")
+        val track = queue.next()
+        if (track == null) {
+            stop()
+        } else {
+            loadCurrent()
+        }
     }
 
     suspend fun prev() {
-        TODO("M3: 切上一首 (loadfile replace)")
+        val track = queue.prev() ?: return
+        loadCurrent()
+    }
+
+    suspend fun jump(index: Int) {
+        queue.jump(index) ?: return
+        loadCurrent()
+    }
+
+    fun cycleRepeatMode(): RepeatMode {
+        val nextMode = when (queue.repeatMode) {
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+            RepeatMode.OFF -> RepeatMode.ALL
+        }
+        queue.repeatMode = nextMode
+        return nextMode
+    }
+
+    fun toggleShuffle(): Boolean {
+        queue.shuffle = !queue.shuffle
+        return queue.shuffle
     }
 
     fun stop() {
-        TODO("M3: 停止音乐并清空迷你栏状态")
+        stopInternal()
+    }
+
+    private fun stopInternal() {
+        val wasMusic = _nowPlaying.value != null || mpvEngine.state.value.mode == PlaybackMode.MUSIC
+        queue.clear()
+        _nowPlaying.value = null
+        if (wasMusic && mpvEngine.state.value.mode == PlaybackMode.MUSIC) {
+            mpvEngine.stop()
+        }
+    }
+
+    private suspend fun loadCurrent() {
+        val track = queue.current() ?: return
+        val session = authStore.currentSession() ?: authStore.load() ?: return
+        val url = apiClient.audioStreamUrl(session.serverUrl, track.id)
+        _nowPlaying.value = track
+        mpvEngine.loadFile(
+            url = url,
+            startSec = null,
+            headers = mapOf("X-Emby-Token" to session.accessToken)
+        )
     }
 }

@@ -63,4 +63,32 @@ class JellyfinUrlsTest {
         assertEquals("http://nas.local:8096/jf/UserFavoriteItems/it1", JellyfinUrls.favoriteItem(base, "it1"))
         assertEquals("http://nas.local:8096/jf/UserPlayedItems/it1", JellyfinUrls.playedItem(base, "it1"))
     }
+
+    @Test
+    fun m3MusicAndLiveTvUrlsAreBuiltCorrectly() {
+        val base = "http://nas.local:8096/jf"
+        val tracks = JellyfinUrls.albumTracks(base, "u1", "alb1")
+        assertTrue(tracks.contains("ParentId=alb1"))
+        assertTrue(tracks.contains("SortBy=ParentIndexNumber%2CIndexNumber"))
+        assertEquals("http://nas.local:8096/jf/Audio/song1/stream?static=true", JellyfinUrls.audioStream(base, "song1"))
+        assertEquals("http://nas.local:8096/jf/Audio/song1/Lyrics", JellyfinUrls.lyrics(base, "song1"))
+
+        val channels = JellyfinUrls.liveTvChannels(base, "u1")
+        assertTrue(channels.contains("LiveTv/Channels"))
+        assertTrue(channels.contains("AddCurrentProgram=true"))
+
+        val programs = JellyfinUrls.liveTvPrograms(
+            base,
+            "u1",
+            listOf("c1", "c2"),
+            "2026-12-18T00:00:00Z",
+            "2026-12-18T06:00:00Z"
+        )
+        assertTrue(programs.contains("ChannelIds=c1%2Cc2"))
+        assertTrue(programs.contains("MinStartDate=2026-12-18T00%3A00%3A00Z"))
+        assertEquals(
+            "http://nas.local:8096/jf/LiveTv/LiveStreams/Close?liveStreamId=ls77",
+            JellyfinUrls.closeLiveStream(base, "ls77")
+        )
+    }
 }

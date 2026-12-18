@@ -143,19 +143,23 @@ class AppContainer(context: Context) {
 
     val musicPlayer: MusicPlayer by lazy {
         MusicPlayer(
+            context = appContext,
             mpvEngine = mpvEngine,
             apiClient = apiClient,
             authStore = authStore,
-            coordinator = playbackCoordinator
+            coordinator = playbackCoordinator,
+            scope = appScope
         )
     }
 
     val liveTvSession: LiveTvSession by lazy {
         LiveTvSession(
+            context = appContext,
             mpvEngine = mpvEngine,
             apiClient = apiClient,
             authStore = authStore,
-            coordinator = playbackCoordinator
+            coordinator = playbackCoordinator,
+            scope = appScope
         )
     }
 }

@@ -215,4 +215,79 @@ object JellyfinUrls {
 
     fun sessionsStopped(serverUrl: String): String =
         baseBuilder(serverUrl, "Sessions/Playing/Stopped").build().toString()
+
+    // ---- E. 音乐库与歌词 (DESIGN §3.2-E) ----
+
+    fun albumTracks(serverUrl: String, userId: String, albumId: String): String =
+        baseBuilder(serverUrl, "Users/$userId/Items")
+            .addQueryParameter("ParentId", albumId)
+            .addQueryParameter("SortBy", "ParentIndexNumber,IndexNumber")
+            .addQueryParameter("Fields", "BasicSyncInfo,PrimaryImageAspectRatio")
+            .build()
+            .toString()
+
+    fun audioStream(serverUrl: String, itemId: String): String =
+        baseBuilder(serverUrl, "Audio/$itemId/stream")
+            .addQueryParameter("static", "true")
+            .build()
+            .toString()
+
+    fun lyrics(serverUrl: String, itemId: String): String =
+        baseBuilder(serverUrl, "Audio/$itemId/Lyrics").build().toString()
+
+    // ---- F. 直播电视 (DESIGN §3.2-F) ----
+
+    fun liveTvChannels(serverUrl: String, userId: String): String =
+        baseBuilder(serverUrl, "LiveTv/Channels")
+            .addQueryParameter("UserId", userId)
+            .addQueryParameter("EnableImages", "true")
+            .addQueryParameter("EnableUserData", "true")
+            .addQueryParameter("AddCurrentProgram", "true")
+            .build()
+            .toString()
+
+    fun liveTvPrograms(
+        serverUrl: String,
+        userId: String,
+        channelIds: List<String>,
+        minStartDateIso: String,
+        maxEndDateIso: String
+    ): String {
+        val builder = baseBuilder(serverUrl, "LiveTv/Programs")
+            .addQueryParameter("UserId", userId)
+        if (channelIds.isNotEmpty()) {
+            builder.addQueryParameter("ChannelIds", channelIds.joinToString(","))
+        }
+        return builder
+            .addQueryParameter("MinStartDate", minStartDateIso)
+            .addQueryParameter("MaxEndDate", maxEndDateIso)
+            .build()
+            .toString()
+    }
+
+    fun playbackInfo(serverUrl: String, itemId: String): String =
+        baseBuilder(serverUrl, "Items/$itemId/PlaybackInfo").build().toString()
+
+    fun liveStream(
+        serverUrl: String,
+        channelId: String,
+        liveStreamId: String,
+        mediaSourceId: String
+    ): String {
+        val builder = baseBuilder(serverUrl, "Videos/$channelId/stream")
+            .addQueryParameter("static", "true")
+        if (liveStreamId.isNotBlank()) {
+            builder.addQueryParameter("LiveStreamId", liveStreamId)
+        }
+        if (mediaSourceId.isNotBlank()) {
+            builder.addQueryParameter("MediaSourceId", mediaSourceId)
+        }
+        return builder.build().toString()
+    }
+
+    fun closeLiveStream(serverUrl: String, liveStreamId: String): String =
+        baseBuilder(serverUrl, "LiveTv/LiveStreams/Close")
+            .addQueryParameter("liveStreamId", liveStreamId)
+            .build()
+            .toString()
 }

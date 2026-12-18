@@ -1,6 +1,7 @@
 package com.jmgo.jellylite.player.music
 
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import kotlin.random.Random
 
 /**
  * 音乐播放循环模式（DESIGN §2 Music 模块）。
@@ -14,7 +15,9 @@ enum class RepeatMode {
 /**
  * 音乐播放队列模型（DESIGN §2 Music 模块）。
  */
-class MusicQueue {
+class MusicQueue(
+    private val random: Random = Random.Default
+) {
 
     var items: List<BaseItemDto> = emptyList()
         private set
@@ -25,23 +28,67 @@ class MusicQueue {
     var shuffle: Boolean = false
     var repeatMode: RepeatMode = RepeatMode.ALL
 
+    fun current(): BaseItemDto? = items.getOrNull(currentIndex)
+
     fun replace(tracks: List<BaseItemDto>, startIndex: Int = 0) {
-        TODO("M3: 替换播放队列并设置当前索引")
+        items = tracks
+        currentIndex = if (tracks.isEmpty()) -1 else startIndex.coerceIn(0, tracks.lastIndex)
     }
 
     fun next(): BaseItemDto? {
-        TODO("M3: 依据 shuffle 与 repeatMode 计算并移动到下一首")
+        if (items.isEmpty()) return null
+        if (repeatMode == RepeatMode.ONE) {
+            return items.getOrNull(currentIndex.coerceIn(0, items.lastIndex))
+        }
+        if (shuffle) {
+            if (items.size == 1) {
+                return if (repeatMode == RepeatMode.ALL) items[0] else null
+            }
+            var candidate: Int
+            do {
+                candidate = random.nextInt(items.size)
+            } while (candidate == currentIndex)
+            currentIndex = candidate
+            return items[currentIndex]
+        }
+
+        val nextIdx = currentIndex + 1
+        return if (nextIdx < items.size) {
+            currentIndex = nextIdx
+            items[currentIndex]
+        } else if (repeatMode == RepeatMode.ALL) {
+            currentIndex = 0
+            items[0]
+        } else {
+            null
+        }
     }
 
     fun prev(): BaseItemDto? {
-        TODO("M3: 计算并移动到上一首")
+        if (items.isEmpty()) return null
+        if (repeatMode == RepeatMode.ONE) {
+            return items.getOrNull(currentIndex.coerceIn(0, items.lastIndex))
+        }
+        if (currentIndex > 0) {
+            currentIndex--
+            return items[currentIndex]
+        }
+        if (repeatMode == RepeatMode.ALL) {
+            currentIndex = items.lastIndex
+        } else {
+            currentIndex = 0
+        }
+        return items[currentIndex]
     }
 
     fun jump(index: Int): BaseItemDto? {
-        TODO("M3: 跳转到指定曲目")
+        if (index !in items.indices) return null
+        currentIndex = index
+        return items[currentIndex]
     }
 
     fun clear() {
-        TODO("M3: 清空音乐队列")
+        items = emptyList()
+        currentIndex = -1
     }
 }

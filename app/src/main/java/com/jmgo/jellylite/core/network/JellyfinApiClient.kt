@@ -217,51 +217,50 @@ class JellyfinApiClient(
 
     // ---- E. 音乐库播放 (DESIGN §3.2-E) ----
 
-    suspend fun getAlbumTracks(userId: String, albumId: String): BaseItemDtoQueryResult {
-        TODO("M3: GET /Users/{userId}/Items?ParentId={albumId}&SortBy=ParentIndexNumber,IndexNumber (DESIGN §3.2-E)")
-    }
+    suspend fun getAlbumTracks(userId: String, albumId: String): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.albumTracks(baseUrl(), userId, albumId))
 
-    fun audioStreamUrl(serverUrl: String, itemId: String): String {
-        TODO("M3: 构造 GET /Audio/{itemId}/stream?static=true URL (DESIGN §3.2-E)")
-    }
+    fun audioStreamUrl(serverUrl: String, itemId: String): String =
+        JellyfinUrls.audioStream(serverUrl, itemId)
 
-    suspend fun getLyrics(itemId: String): LyricDto {
-        TODO("M3: GET /Audio/{itemId}/Lyrics (DESIGN §3.2-E)")
-    }
+    suspend fun getLyrics(itemId: String): LyricDto =
+        getJson(JellyfinUrls.lyrics(baseUrl(), itemId))
 
     // ---- F. 直播电视 (DESIGN §3.2-F) ----
 
-    suspend fun getLiveTvChannels(userId: String): BaseItemDtoQueryResult {
-        TODO("M3: GET /LiveTv/Channels?AddCurrentProgram=true (DESIGN §3.2-F)")
-    }
+    suspend fun getLiveTvChannels(userId: String): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.liveTvChannels(baseUrl(), userId))
 
     suspend fun getLiveTvPrograms(
         userId: String,
         channelIds: List<String>,
         minStartDateIso: String,
         maxEndDateIso: String
-    ): BaseItemDtoQueryResult {
-        TODO("M3: GET /LiveTv/Programs 按 6 小时窗口拉取 EPG (DESIGN §3.2-F)")
-    }
+    ): BaseItemDtoQueryResult = getJson(
+        JellyfinUrls.liveTvPrograms(
+            serverUrl = baseUrl(),
+            userId = userId,
+            channelIds = channelIds,
+            minStartDateIso = minStartDateIso,
+            maxEndDateIso = maxEndDateIso
+        )
+    )
 
     suspend fun getLivePlaybackInfo(
         channelId: String,
         request: PlaybackInfoRequest
-    ): PlaybackInfoResponse {
-        TODO("M3: POST /Items/{channelId}/PlaybackInfo (DESIGN §3.2-F)")
-    }
+    ): PlaybackInfoResponse =
+        postJson(JellyfinUrls.playbackInfo(baseUrl(), channelId), json.encodeToString(request))
 
     fun liveStreamUrl(
         serverUrl: String,
         channelId: String,
         liveStreamId: String,
         mediaSourceId: String
-    ): String {
-        TODO("M3: 构造直播直放流 URL (DESIGN §3.2-F)")
-    }
+    ): String = JellyfinUrls.liveStream(serverUrl, channelId, liveStreamId, mediaSourceId)
 
     suspend fun closeLiveStream(liveStreamId: String) {
-        TODO("M3: POST /LiveTv/LiveStreams/Close?liveStreamId={lsId} 释放 Tuner (DESIGN §3.2-F)")
+        postNoContent(JellyfinUrls.closeLiveStream(baseUrl(), liveStreamId), null)
     }
 
     companion object {
