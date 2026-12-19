@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -273,6 +274,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             scheduleHideTouchHud()
         }
 
+        binding.btnPlayerBack.visibility =
+            if (DeviceFormFactor.isTv(requireContext())) View.GONE else View.VISIBLE
         binding.btnPlayerBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
         binding.btnPlayerChapters.setOnClickListener {
             if (viewModel.chapters().isNotEmpty()) {
@@ -287,10 +290,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.btnPlayerMenu.setOnClickListener {
             togglePanel(ActivePanel.MENU)
         }
-        binding.btnPlayerQuality.setOnClickListener { togglePanel(ActivePanel.QUALITY) }
         binding.btnPlayerSpeed.setOnClickListener { togglePanel(ActivePanel.SPEED) }
         binding.btnPlayerSubtitle.setOnClickListener { togglePanel(ActivePanel.SUBTITLE) }
-        binding.btnPlayerAv.setOnClickListener { togglePanel(ActivePanel.AV) }
         binding.btnPanelClose.setOnClickListener {
             closePanel()
             scheduleHideTouchHud()
@@ -308,37 +309,27 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             viewModel.togglePause()
             scheduleHideTouchHud()
         }
-        binding.btnPlayerRew.setOnClickListener {
-            seekRelativeTouch(-viewModel.seekStepSeconds.value.toDouble())
-        }
-        binding.btnPlayerFwd.setOnClickListener {
-            seekRelativeTouch(viewModel.seekStepSeconds.value.toDouble())
-        }
-        binding.btnPlayerPrev.setOnClickListener {
-            closePanel()
-            viewModel.playPreviousEpisode()
-            scheduleHideTouchHud()
-        }
         binding.btnPlayerNext.setOnClickListener {
             closePanel()
             viewModel.playNextEpisode()
             scheduleHideTouchHud()
         }
 
-        UiAnimations.attachFocusScale(binding.btnPlayerPlayPause, focusedScale = 1.10f)
         listOf(
-            binding.btnPlayerRew,
-            binding.btnPlayerFwd,
-            binding.btnPlayerPrev,
+            binding.btnPlayerBack,
+            binding.btnPlayerLock,
+            binding.btnSkipSegment,
+            binding.btnNextPlayNow,
+            binding.btnNextCancel,
+            binding.btnPlayerPlayPause,
             binding.btnPlayerNext,
-            binding.btnPlayerQuality,
-            binding.btnPlayerSpeed,
-            binding.btnPlayerSubtitle,
-            binding.btnPlayerAv,
             binding.btnPlayerEpisodes,
-            binding.btnPlayerChapters
+            binding.btnPlayerChapters,
+            binding.btnPlayerSubtitle,
+            binding.btnPlayerSpeed,
+            binding.btnPlayerMenu
         ).forEach { btn ->
-            UiAnimations.attachFocusScale(btn, focusedScale = 1.05f)
+            UiAnimations.attachFocusScale(btn, focusedScale = 1.04f)
         }
 
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -378,8 +369,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                             binding.tvHudSubtitle.visibility = View.GONE
                         }
                         if (touchHudVisible) {
-                            binding.btnPlayerChapters.visibility =
-                                if (viewModel.chapters().isNotEmpty()) View.VISIBLE else View.GONE
+                            updateBottomBarDynamicButtons()
                         }
                         if (activePanel == ActivePanel.EPISODES || activePanel == ActivePanel.CHAPTERS) {
                             renderMediaSheet(scrollToActive = false)
@@ -392,37 +382,24 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     }
                 }
                 launch {
-                    viewModel.hasPreviousEpisode.collect { hasPrev ->
-                        binding.btnPlayerPrev.alpha = if (hasPrev) 1.0f else 0.45f
+                    viewModel.hasNextEpisode.collect {
+                        if (touchHudVisible) {
+                            updateBottomBarDynamicButtons()
+                        }
                     }
                 }
                 launch {
-                    viewModel.hasNextEpisode.collect { hasNext ->
-                        binding.btnPlayerNext.alpha = if (hasNext) 1.0f else 0.45f
-                    }
-                }
-                launch {
-                    viewModel.seekStepSeconds.collect { sec ->
-                        binding.btnPlayerRew.contentDescription =
-                            getString(R.string.player_hud_rew_fmt, sec)
-                        binding.btnPlayerFwd.contentDescription =
-                            getString(R.string.player_hud_fwd_fmt, sec)
-                    }
-                }
-                launch {
-                    viewModel.selectedBitrate.collect { bitrate ->
-                        binding.btnPlayerQuality.text = bitrate.shortLabel
+                    viewModel.selectedBitrate.collect {
                         updatePillHighlights()
-                        if (activePanel == ActivePanel.QUALITY) {
+                        if (activePanel == ActivePanel.QUALITY || activePanel == ActivePanel.MENU) {
                             renderActivePanel()
                         }
                     }
                 }
                 launch {
-                    viewModel.episodesFlow.collect { eps ->
+                    viewModel.episodesFlow.collect {
                         if (touchHudVisible) {
-                            binding.btnPlayerEpisodes.visibility =
-                                if (eps.isNotEmpty()) View.VISIBLE else View.GONE
+                            updateBottomBarDynamicButtons()
                         }
                         if (activePanel == ActivePanel.EPISODES) {
                             renderMediaSheet(scrollToActive = false)
@@ -431,12 +408,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
                 launch {
                     viewModel.selectedSpeed.collect { speed ->
-                        binding.btnPlayerSpeed.text = getString(
-                            R.string.player_hud_speed_fmt,
-                            PlayerViewModel.formatSpeedLabel(speed)
-                        )
+                        binding.btnPlayerSpeed.text = formatHudSpeedButtonText(speed)
                         updatePillHighlights()
-                        if (activePanel == ActivePanel.SPEED) {
+                        if (activePanel == ActivePanel.SPEED || activePanel == ActivePanel.MENU) {
                             renderActivePanel()
                         }
                     }
@@ -504,7 +478,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                             binding.surface.keepScreenOn = wantKeepOn
                         }
                         binding.btnPlayerPlayPause.setImageResource(
-                            if (engine.paused) R.drawable.ic_player_play_dark else R.drawable.ic_player_pause_dark
+                            if (engine.paused) R.drawable.ic_play else R.drawable.ic_pause
                         )
                         if (touchHudVisible && !isSeeking) {
                             val durMs = effectiveDurationMs()
@@ -586,21 +560,15 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.layoutTouchBottom.setBackgroundResource(R.drawable.bg_player_bottom_gradient)
         UiAnimations.fadeIn(binding.layoutTouchBottomControls)
         if (!DeviceFormFactor.isTv(requireContext())) {
+            binding.btnPlayerBack.visibility = View.VISIBLE
             UiAnimations.fadeIn(binding.btnPlayerLock)
+        } else {
+            binding.btnPlayerBack.visibility = View.GONE
         }
-        binding.btnPlayerChapters.visibility =
-            if (viewModel.chapters().isNotEmpty()) View.VISIBLE else View.GONE
-        binding.btnPlayerEpisodes.visibility =
-            if (viewModel.episodes().isNotEmpty()) View.VISIBLE else View.GONE
+        updateBottomBarDynamicButtons()
         binding.seekBar.visibility = View.VISIBLE
         binding.tvSeekTime.visibility = View.VISIBLE
-        binding.btnPlayerPrev.alpha = if (viewModel.hasPreviousEpisode.value) 1.0f else 0.45f
-        binding.btnPlayerNext.alpha = if (viewModel.hasNextEpisode.value) 1.0f else 0.45f
-        binding.btnPlayerQuality.text = viewModel.selectedBitrate.value.shortLabel
-        binding.btnPlayerSpeed.text = getString(
-            R.string.player_hud_speed_fmt,
-            PlayerViewModel.formatSpeedLabel(viewModel.selectedSpeed.value)
-        )
+        binding.btnPlayerSpeed.text = formatHudSpeedButtonText(viewModel.selectedSpeed.value)
         updatePillHighlights()
 
         val engine = viewModel.engineState.value
@@ -794,18 +762,41 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         updatePillHighlights()
     }
 
+    private fun updateBottomBarDynamicButtons() {
+        if (view == null) return
+        val hasNext = viewModel.hasNextEpisode.value
+        if (!hasNext && binding.btnPlayerNext.hasFocus() && touchHudVisible && activePanel == ActivePanel.NONE) {
+            focusPauseButton()
+        }
+        binding.btnPlayerNext.visibility = if (hasNext) View.VISIBLE else View.GONE
+        val hasEpisodes = viewModel.episodes().isNotEmpty()
+        val hasChapters = viewModel.chapters().isNotEmpty()
+        binding.btnPlayerEpisodes.visibility = if (hasEpisodes) View.VISIBLE else View.GONE
+        binding.btnPlayerChapters.visibility = if (!hasEpisodes && hasChapters) View.VISIBLE else View.GONE
+    }
+
+    private fun formatHudSpeedButtonText(speed: Double): String {
+        return if (kotlin.math.abs(speed - 1.0) < 1e-6) {
+            getString(R.string.player_hud_speed)
+        } else {
+            PlayerViewModel.formatSpeedLabel(speed)
+        }
+    }
+
     private fun updatePillHighlights() {
         if (view == null) return
         val speed = viewModel.selectedSpeed.value
         val bitrate = viewModel.selectedBitrate.value
         binding.btnPlayerEpisodes.isSelected = activePanel == ActivePanel.EPISODES
         binding.btnPlayerChapters.isSelected = activePanel == ActivePanel.CHAPTERS
-        binding.btnPlayerQuality.isSelected =
-            activePanel == ActivePanel.QUALITY || !bitrate.isDirectPlay
+        binding.btnPlayerSubtitle.isSelected = activePanel == ActivePanel.SUBTITLE
         binding.btnPlayerSpeed.isSelected =
             activePanel == ActivePanel.SPEED || kotlin.math.abs(speed - 1.0) > 1e-6
-        binding.btnPlayerSubtitle.isSelected = activePanel == ActivePanel.SUBTITLE
-        binding.btnPlayerAv.isSelected = activePanel == ActivePanel.AV
+        binding.btnPlayerMenu.isSelected =
+            activePanel == ActivePanel.MENU ||
+                activePanel == ActivePanel.QUALITY ||
+                activePanel == ActivePanel.AV ||
+                !bitrate.isDirectPlay
     }
 
     private fun renderActivePanel() {
@@ -909,16 +900,17 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 binding.btnAspectFit.isSelected = aspectMode == AspectRatioMode.FIT
                 binding.btnAspect169.isSelected = aspectMode == AspectRatioMode.RATIO_16_9
                 binding.btnAspectFill.isSelected = aspectMode == AspectRatioMode.FILL
-                updateAspectButtonColor(binding.btnAspectFit, aspectMode == AspectRatioMode.FIT)
-                updateAspectButtonColor(binding.btnAspect169, aspectMode == AspectRatioMode.RATIO_16_9)
-                updateAspectButtonColor(binding.btnAspectFill, aspectMode == AspectRatioMode.FILL)
             }
             ActivePanel.EPISODES, ActivePanel.CHAPTERS -> Unit
             ActivePanel.MENU -> {
                 binding.tvPanelTitle.setText(R.string.player_menu_title)
                 binding.layoutPanelAspect.visibility = View.GONE
+                val qualityLabel = getString(
+                    R.string.player_menu_quality_fmt,
+                    viewModel.selectedBitrate.value.shortLabel
+                )
                 container.addView(
-                    buildOptionRow(label = getString(R.string.player_menu_quality), selected = false) {
+                    buildOptionRow(label = qualityLabel, selected = false) {
                         openPanel(ActivePanel.QUALITY)
                     }
                 )
@@ -932,8 +924,12 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         openPanel(ActivePanel.SUBTITLE)
                     }
                 )
+                val speedLabel = getString(
+                    R.string.player_menu_speed_fmt,
+                    PlayerViewModel.formatSpeedLabel(viewModel.selectedSpeed.value)
+                )
                 container.addView(
-                    buildOptionRow(label = getString(R.string.player_menu_speed), selected = false) {
+                    buildOptionRow(label = speedLabel, selected = false) {
                         openPanel(ActivePanel.SPEED)
                     }
                 )
@@ -983,12 +979,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 isFocusable = true
                 setBackgroundResource(R.drawable.bg_player_option_item)
                 setPadding(dp(6), dp(6), dp(6), dp(6))
-                setTextColor(
-                    ContextCompat.getColor(
-                        ctx,
-                        if (selected) R.color.accent_primary else R.color.media_text_primary
-                    )
-                )
+                setTextColor(ContextCompat.getColorStateList(ctx, R.color.selector_player_pill_text))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = dp(5)
                 }
@@ -1082,11 +1073,6 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         }
     }
 
-    private fun updateAspectButtonColor(view: TextView, selected: Boolean) {
-        val colorRes = if (selected) R.color.accent_primary else R.color.media_text_primary
-        view.setTextColor(ContextCompat.getColor(requireContext(), colorRes))
-    }
-
     private fun formatTrackLabel(track: EngineTrack, fallbackPrefix: String): String {
         val raw = listOfNotNull(
             track.title?.takeIf { it.isNotBlank() },
@@ -1124,22 +1110,23 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             textSize = 13f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setTextColor(
-                ContextCompat.getColor(
-                    ctx,
-                    when {
-                        onClick == null -> R.color.media_text_secondary
-                        selected -> R.color.accent_primary
-                        else -> R.color.media_text_primary
-                    }
-                )
-            )
+            if (onClick != null) {
+                isDuplicateParentStateEnabled = true
+                setTextColor(ContextCompat.getColorStateList(ctx, R.color.selector_player_pill_text))
+            } else {
+                setTextColor(ContextCompat.getColor(ctx, R.color.media_text_secondary))
+            }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         row.addView(titleView)
         if (selected) {
             val checkIcon = ImageView(ctx).apply {
+                isDuplicateParentStateEnabled = true
                 setImageResource(R.drawable.ic_player_check)
+                ImageViewCompat.setImageTintList(
+                    this,
+                    ContextCompat.getColorStateList(ctx, R.color.selector_player_check_tint)
+                )
                 layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
                     marginStart = dp(8)
                 }

@@ -52,7 +52,7 @@
             android:paddingHorizontal="7dp"
             android:paddingVertical="3dp"
             android:textColor="@color/media_text_primary"
-            android:textSize="11sp"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
 
         <!-- 右上角：已看标记 -->
@@ -79,7 +79,7 @@
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
             android:textColor="@color/media_text_primary"
-            android:textSize="10sp"
+            android:textSize="11.5sp"
             android:visibility="gone" />
 
         <!-- 底部播放进度条 -->
@@ -101,24 +101,26 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:duplicateParentState="true"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:paddingHorizontal="2dp"
-        android:textColor="@color/media_text_primary"
-        android:textSize="13.5sp" />
+        android:textColor="@color/selector_player_pill_text"
+        android:textSize="15.5sp" />
 
     <TextView
         android:id="@+id/tv_card_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
+        android:duplicateParentState="true"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:paddingHorizontal="2dp"
-        android:textColor="@color/media_text_secondary"
-        android:textSize="11.5sp" />
+        android:textColor="@color/selector_player_card_subtitle_text"
+        android:textSize="13.5sp" />
 
 </LinearLayout>

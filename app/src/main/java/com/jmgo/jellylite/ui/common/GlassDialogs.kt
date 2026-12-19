@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.DialogGlassSheetBinding
 
@@ -78,18 +79,19 @@ object GlassDialogs {
                 textSize = 14f
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setTextColor(
-                    ContextCompat.getColor(
-                        context,
-                        if (isSelected) R.color.accent_primary else R.color.text_primary
-                    )
-                )
+                isDuplicateParentStateEnabled = true
+                setTextColor(ContextCompat.getColorStateList(context, R.color.selector_player_pill_text))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             row.addView(tv)
             if (isSelected) {
                 val check = ImageView(context).apply {
+                    isDuplicateParentStateEnabled = true
                     setImageResource(R.drawable.ic_player_check)
+                    ImageViewCompat.setImageTintList(
+                        this,
+                        ContextCompat.getColorStateList(context, R.color.selector_player_check_tint)
+                    )
                     layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
                         marginStart = dp(8)
                     }

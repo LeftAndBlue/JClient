@@ -94,7 +94,7 @@
                 android:focusable="true"
                 android:padding="6dp"
                 android:src="@drawable/ic_back"
-                android:tint="@color/media_text_primary" />
+                android:tint="@color/selector_player_icon_tint" />
 
             <ImageView
                 android:id="@+id/btn_livetv_guide"
@@ -106,7 +106,8 @@
                 android:contentDescription="@string/livetv_touch_guide"
                 android:focusable="true"
                 android:padding="6dp"
-                android:src="@drawable/ic_channels" />
+                android:src="@drawable/ic_channels"
+                android:tint="@color/selector_player_icon_tint" />
 
             <ImageView
                 android:id="@+id/btn_livetv_prev"
@@ -119,7 +120,7 @@
                 android:focusable="true"
                 android:padding="6dp"
                 android:src="@drawable/ic_skip_prev"
-                android:tint="@color/media_text_primary" />
+                android:tint="@color/selector_player_icon_tint" />
 
             <ImageView
                 android:id="@+id/btn_livetv_next"
@@ -132,7 +133,7 @@
                 android:focusable="true"
                 android:padding="6dp"
                 android:src="@drawable/ic_skip_next"
-                android:tint="@color/media_text_primary" />
+                android:tint="@color/selector_player_icon_tint" />
         </LinearLayout>
     </LinearLayout>
 

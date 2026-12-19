@@ -93,6 +93,12 @@
     <string name="setting_dv_engine_fmt">视频播放内核：%1$s</string>
     <string name="setting_seek_step_fmt">快进 / 快退步长：%1$d 秒</string>
     <string name="setting_check_update_fmt">检查更新（当前 v%1$s）</string>
+    <string name="setting_account_label">当前账号</string>
+    <string name="setting_account_server_fmt">服务器：%1$s</string>
+    <string name="setting_account_unknown">已登录用户</string>
+    <string name="setting_logout_confirm_title">退出登录</string>
+    <string name="setting_logout_confirm_msg_fmt">确定退出当前账号（%1$s）吗？</string>
+    <string name="action_cancel">取消</string>
     <string name="mode_audio_auto">自动</string>
     <string name="mode_audio_passthrough">强制直通</string>
     <string name="mode_audio_decode">强制软解 PCM</string>
@@ -185,6 +191,9 @@
     <string name="player_hud_rew_fmt">快退 %1$d 秒</string>
     <string name="player_hud_fwd_fmt">快进 %1$d 秒</string>
     <string name="player_hud_quality">画质</string>
+    <string name="player_hud_more">更多</string>
+    <string name="player_menu_quality_fmt">画质 · %1$s</string>
+    <string name="player_menu_speed_fmt">倍速 · %1$s</string>
     <string name="player_panel_quality_title">码率 / 画质选择</string>
     <string name="player_menu_quality">切换码率 / 画质</string>
     <string name="player_no_prev_episode">暂无上一集</string>
@@ -213,5 +222,4 @@
     <string name="home_tab_movies">电影</string>
     <string name="home_tab_series">剧集</string>
     <string name="home_tab_music">音乐</string>
-    <string name="home_account_menu">账户菜单</string>
 </resources>

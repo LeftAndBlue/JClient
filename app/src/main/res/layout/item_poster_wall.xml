@@ -48,7 +48,7 @@
             android:paddingHorizontal="5dp"
             android:paddingVertical="1dp"
             android:textColor="@color/text_primary"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -73,7 +73,7 @@
         android:id="@+id/tv_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:includeFontPadding="false"
@@ -81,18 +81,18 @@
         android:maxLines="2"
         android:paddingHorizontal="2dp"
         android:textColor="@color/text_primary"
-        android:textSize="13.5sp" />
+        android:textSize="16sp" />
 
     <TextView
         android:id="@+id/tv_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:paddingHorizontal="2dp"
         android:textColor="@color/text_secondary"
-        android:textSize="11.5sp" />
+        android:textSize="14sp" />
 
 </LinearLayout>

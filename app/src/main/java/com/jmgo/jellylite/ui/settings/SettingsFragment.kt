@@ -5,10 +5,12 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import coil3.load
 import com.jmgo.jellylite.BuildConfig
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.settings.AudioPassthroughMode
@@ -17,9 +19,11 @@ import com.jmgo.jellylite.databinding.FragmentSettingsBinding
 import com.jmgo.jellylite.ui.MainActivity
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
+import com.jmgo.jellylite.ui.common.GlassDialogs
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
+import com.jmgo.jellylite.ui.login.LoginFragment
 import kotlinx.coroutines.launch
 
 /**
@@ -30,6 +34,8 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
     private val viewModel: SettingsViewModel by viewModels {
         ViewModelFactories.settings(appContainer())
     }
+
+    private var renderedAvatarUrl: String? = null
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -42,6 +48,8 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         val isTv = DeviceFormFactor.isTv(requireContext())
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        binding.frameSettingsAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.frameSettingsAvatar.clipToOutline = true
 
         binding.itemAudioPassthrough.setOnClickListener {
             viewModel.cycleAudioPassthroughMode(1)
@@ -102,6 +110,23 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         binding.itemCheckUpdate.setOnClickListener {
             (requireActivity() as MainActivity).updateUi.checkManually()
         }
+        binding.itemLogout.setOnClickListener {
+            val displayName = viewModel.account.value.userName.ifBlank {
+                getString(R.string.setting_account_unknown)
+            }
+            GlassDialogs.showMessage(
+                context = requireContext(),
+                title = getString(R.string.setting_logout_confirm_title),
+                message = getString(R.string.setting_logout_confirm_msg_fmt, displayName),
+                positiveTextRes = R.string.nav_logout,
+                negativeTextRes = R.string.action_cancel,
+                onPositive = {
+                    viewModel.logout {
+                        Navigator.replaceRoot(parentFragmentManager, LoginFragment())
+                    }
+                }
+            )
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -138,13 +163,68 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                         binding.tvCapabilities.text = summary
                     }
                 }
+                launch {
+                    viewModel.account.collect { account ->
+                        renderAccount(account)
+                    }
+                }
             }
         }
 
         if (isTv) {
             val savedFocusId = savedInstanceState?.getInt(STATE_FOCUSED_VIEW_ID, View.NO_ID) ?: View.NO_ID
-            val target = if (savedFocusId != View.NO_ID) view.findViewById<View>(savedFocusId) else null
+            val target = if (savedFocusId != View.NO_ID) {
+                view.findViewById<View>(savedFocusId)?.takeIf { it.visibility == View.VISIBLE && it.isFocusable }
+            } else {
+                null
+            }
             (target ?: binding.itemAudioPassthrough).requestFocus()
+        }
+    }
+
+    private fun renderAccount(account: SettingsAccountUi) {
+        if (!account.loggedIn) {
+            binding.layoutAccountCard.visibility = View.GONE
+            binding.itemLogout.visibility = View.GONE
+            renderedAvatarUrl = null
+            binding.ivSettingsUserAvatar.setImageDrawable(null)
+            binding.ivSettingsUserAvatar.visibility = View.GONE
+            binding.tvSettingsUserAvatar.visibility = View.VISIBLE
+            return
+        }
+        binding.layoutAccountCard.visibility = View.VISIBLE
+        binding.itemLogout.visibility = View.VISIBLE
+        val displayName = account.userName.ifBlank { getString(R.string.setting_account_unknown) }
+        binding.tvAccountName.text = displayName
+        binding.tvAccountServer.text = getString(R.string.setting_account_server_fmt, account.serverUrl)
+        binding.tvSettingsUserAvatar.text =
+            displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "J"
+        renderUserAvatar(account.avatarUrl)
+    }
+
+    private fun renderUserAvatar(avatarUrl: String?) {
+        if (avatarUrl == renderedAvatarUrl) return
+        renderedAvatarUrl = avatarUrl
+        if (avatarUrl.isNullOrBlank()) {
+            binding.ivSettingsUserAvatar.setImageDrawable(null)
+            binding.ivSettingsUserAvatar.visibility = View.GONE
+            binding.tvSettingsUserAvatar.visibility = View.VISIBLE
+            return
+        }
+        binding.ivSettingsUserAvatar.visibility = View.VISIBLE
+        binding.ivSettingsUserAvatar.load(avatarUrl) {
+            listener(
+                onSuccess = { _, _ ->
+                    val b = bindingOrNull ?: return@listener
+                    b.ivSettingsUserAvatar.visibility = View.VISIBLE
+                    b.tvSettingsUserAvatar.visibility = View.GONE
+                },
+                onError = { _, _ ->
+                    val b = bindingOrNull ?: return@listener
+                    b.ivSettingsUserAvatar.visibility = View.GONE
+                    b.tvSettingsUserAvatar.visibility = View.VISIBLE
+                }
+            )
         }
     }
 
@@ -159,6 +239,12 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshCapabilities()
+        viewModel.refreshAccount()
+    }
+
+    override fun onDestroyView() {
+        renderedAvatarUrl = null
+        super.onDestroyView()
     }
 
     companion object {

@@ -20,9 +20,11 @@
             android:layout_width="34dp"
             android:layout_height="34dp"
             android:background="@drawable/bg_avatar_circle"
-            android:clickable="true"
-            android:contentDescription="@string/home_account_menu"
-            android:focusable="true">
+            android:clickable="false"
+            android:contentDescription="@null"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:importantForAccessibility="no">
 
             <TextView
                 android:id="@+id/tv_user_avatar"

@@ -3,16 +3,12 @@ package com.jmgo.jellylite.ui.home
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.jmgo.jellylite.core.auth.AuthRepository
 import com.jmgo.jellylite.core.auth.AuthStore
-import com.jmgo.jellylite.core.cache.FilterDictionaryCache
 import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
-import com.jmgo.jellylite.player.PlaybackCoordinator
-import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.ui.common.FocusMemory
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
@@ -60,11 +56,7 @@ data class HomeUiState(
 class HomeViewModel(
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
-    private val authRepository: AuthRepository,
     private val swrCache: SwrCache<String, Any>,
-    private val filterDictionaryCache: FilterDictionaryCache,
-    private val trickplayRepository: TrickplayRepository,
-    private val playbackCoordinator: PlaybackCoordinator,
     private val appScope: CoroutineScope
 ) : ViewModel() {
 
@@ -124,18 +116,6 @@ class HomeViewModel(
                     error = t.message ?: "加载首页失败"
                 )
             }
-        }
-    }
-
-    fun logout(onDone: () -> Unit) {
-        viewModelScope.launch {
-            playbackCoordinator.stopAll()
-            authRepository.logout()
-            swrCache.clear()
-            filterDictionaryCache.clear()
-            trickplayRepository.clear()
-            focusMemory.clear()
-            onDone()
         }
     }
 

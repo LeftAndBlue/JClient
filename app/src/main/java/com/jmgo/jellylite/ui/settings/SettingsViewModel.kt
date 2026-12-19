@@ -2,11 +2,20 @@ package com.jmgo.jellylite.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.jmgo.jellylite.core.auth.AuthRepository
+import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.FilterDictionaryCache
+import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.image.ImageUrlBuilder
+import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.core.settings.SeekStepOption
+import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
+import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,11 +26,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * 设置页展示的当前账号信息。
+ */
+data class SettingsAccountUi(
+    val loggedIn: Boolean = false,
+    val userName: String = "",
+    val serverUrl: String = "",
+    val avatarUrl: String? = null
+)
+
+/**
  * 播放设置与能力诊断状态管理（DESIGN §1.2, §4.3, §4.4, §5）。
  */
 class SettingsViewModel(
     private val playbackSettings: PlaybackSettings,
-    private val capabilities: DeviceMediaCapabilities
+    private val capabilities: DeviceMediaCapabilities,
+    private val authStore: AuthStore,
+    private val authRepository: AuthRepository,
+    private val apiClient: JellyfinApiClient,
+    private val swrCache: SwrCache<String, Any>,
+    private val filterDictionaryCache: FilterDictionaryCache,
+    private val trickplayRepository: TrickplayRepository,
+    private val playbackCoordinator: PlaybackCoordinator
 ) : ViewModel() {
 
     val audioMode: StateFlow<AudioPassthroughMode> = playbackSettings.audioPassthroughMode
@@ -36,8 +62,73 @@ class SettingsViewModel(
     private val _capabilitiesSummary = MutableStateFlow("")
     val capabilitiesSummary: StateFlow<String> = _capabilitiesSummary.asStateFlow()
 
+    private val _account = MutableStateFlow(initialAccountState())
+    val account: StateFlow<SettingsAccountUi> = _account.asStateFlow()
+
     init {
         refreshCapabilities()
+        refreshAccount()
+    }
+
+    private fun initialAccountState(): SettingsAccountUi {
+        val session = authStore.currentSession() ?: return SettingsAccountUi(loggedIn = false)
+        return SettingsAccountUi(
+            loggedIn = true,
+            userName = session.userName,
+            serverUrl = session.serverUrl
+        )
+    }
+
+    fun refreshAccount() {
+        viewModelScope.launch {
+            val session = authStore.currentSession() ?: authStore.load()
+            if (session == null) {
+                _account.value = SettingsAccountUi(loggedIn = false)
+                return@launch
+            }
+            val current = _account.value
+            val sameSession = current.loggedIn && current.serverUrl == session.serverUrl &&
+                current.userName == session.userName
+            _account.value = SettingsAccountUi(
+                loggedIn = true,
+                userName = session.userName,
+                serverUrl = session.serverUrl,
+                avatarUrl = if (sameSession) current.avatarUrl else null
+            )
+            val user = try {
+                apiClient.getUser(session.userId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+            val resolvedName = user?.name?.takeIf { it.isNotBlank() } ?: session.userName
+            val avatarUrl = user?.primaryImageTag?.takeIf { it.isNotBlank() }?.let { tag ->
+                ImageUrlBuilder.userAvatar(
+                    serverUrl = session.serverUrl,
+                    userId = session.userId,
+                    tag = tag
+                )
+            } ?: if (sameSession) current.avatarUrl else null
+            _account.value = SettingsAccountUi(
+                loggedIn = true,
+                userName = resolvedName,
+                serverUrl = session.serverUrl,
+                avatarUrl = avatarUrl
+            )
+        }
+    }
+
+    fun logout(onDone: () -> Unit) {
+        viewModelScope.launch {
+            playbackCoordinator.stopAll()
+            authRepository.logout()
+            swrCache.clear()
+            filterDictionaryCache.clear()
+            trickplayRepository.clear()
+            _account.value = SettingsAccountUi(loggedIn = false)
+            onDone()
+        }
     }
 
     fun refreshCapabilities() {

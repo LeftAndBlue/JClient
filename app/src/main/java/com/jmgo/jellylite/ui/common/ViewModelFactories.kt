@@ -41,11 +41,7 @@ object ViewModelFactories {
             HomeViewModel(
                 apiClient = container.apiClient,
                 authStore = container.authStore,
-                authRepository = container.authRepository,
                 swrCache = container.swrCache,
-                filterDictionaryCache = container.filterDictionaryCache,
-                trickplayRepository = container.trickplayRepository,
-                playbackCoordinator = container.playbackCoordinator,
                 appScope = container.appScope
             )
         }
@@ -98,7 +94,14 @@ object ViewModelFactories {
         initializer {
             SettingsViewModel(
                 playbackSettings = container.playbackSettings,
-                capabilities = container.deviceMediaCapabilities
+                capabilities = container.deviceMediaCapabilities,
+                authStore = container.authStore,
+                authRepository = container.authRepository,
+                apiClient = container.apiClient,
+                swrCache = container.swrCache,
+                filterDictionaryCache = container.filterDictionaryCache,
+                trickplayRepository = container.trickplayRepository,
+                playbackCoordinator = container.playbackCoordinator
             )
         }
     }

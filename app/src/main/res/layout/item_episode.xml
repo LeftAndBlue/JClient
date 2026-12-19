@@ -39,7 +39,7 @@
             android:paddingHorizontal="7dp"
             android:paddingVertical="3dp"
             android:textColor="@color/media_text_primary"
-            android:textSize="11sp"
+            android:textSize="13sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -67,7 +67,7 @@
         android:maxLines="1"
         android:paddingHorizontal="2dp"
         android:textColor="@color/text_primary"
-        android:textSize="14sp" />
+        android:textSize="16sp" />
 
     <TextView
         android:id="@+id/tv_episode_overview"
@@ -79,6 +79,6 @@
         android:maxLines="2"
         android:paddingHorizontal="2dp"
         android:textColor="@color/text_secondary"
-        android:textSize="12sp" />
+        android:textSize="13.5sp" />
 
 </LinearLayout>

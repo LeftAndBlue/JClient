@@ -121,12 +121,6 @@ class PlayerMediaCardAdapter(
             }
 
             binding.tvCardTitle.text = item.title
-            binding.tvCardTitle.setTextColor(
-                ContextCompat.getColor(
-                    ctx,
-                    if (item.isActive) R.color.accent_primary else R.color.media_text_primary
-                )
-            )
             if (item.subtitle.isNotBlank()) {
                 binding.tvCardSubtitle.text = item.subtitle
                 binding.tvCardSubtitle.visibility = View.VISIBLE

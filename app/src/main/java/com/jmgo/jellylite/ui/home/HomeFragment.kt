@@ -11,7 +11,6 @@ import android.view.ViewOutlineProvider
 import android.widget.TextView
 import android.widget.Toast
 import com.jmgo.jellylite.ui.common.GlassDialogs
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -32,7 +31,6 @@ import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
-import com.jmgo.jellylite.ui.login.LoginFragment
 import com.jmgo.jellylite.ui.music.MusicFragment
 import com.jmgo.jellylite.ui.music.MusicPlayerFragment
 import com.jmgo.jellylite.ui.music.MusicUiState
@@ -173,7 +171,6 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
         binding.btnUserAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
         binding.btnUserAvatar.clipToOutline = true
-        binding.btnUserAvatar.setOnClickListener { anchor -> showAccountMenu(anchor) }
 
         selectTab(viewModel.selectedTab, initial = true)
 
@@ -280,24 +277,6 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
                 renderCategory(categoryViewModel.uiState.value)
             }
         }
-    }
-
-    private fun showAccountMenu(anchor: View) {
-        val userName = viewModel.uiState.value.userName.ifBlank { getString(R.string.home_account_menu) }
-        PopupMenu(requireContext(), anchor).apply {
-            menu.add(0, MENU_USER, 0, userName).isEnabled = false
-            menu.add(0, MENU_LOGOUT, 1, R.string.nav_logout)
-            setOnMenuItemClickListener { item ->
-                if (item.itemId == MENU_LOGOUT) {
-                    viewModel.logout {
-                        Navigator.replaceRoot(parentFragmentManager, LoginFragment())
-                    }
-                    true
-                } else {
-                    false
-                }
-            }
-        }.show()
     }
 
     private fun setupHorizontalRow(rv: RecyclerView, adapter: PosterAdapter) {
@@ -532,7 +511,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
                 FOCUS_MUSIC_TRACKS -> restoreRowFocus(b.rvMusicTracks, FOCUS_MUSIC_TRACKS)
                 FOCUS_TOPBAR -> {
                     val id = viewModel.focusMemory.restore(SCOPE_TOPBAR_ID) ?: View.NO_ID
-                    root.findViewById<View>(id)?.takeIf { it.visibility == View.VISIBLE }?.requestFocus()
+                    root.findViewById<View>(id)?.takeIf { it.visibility == View.VISIBLE && it.isFocusable }?.requestFocus()
                         ?: requestFallbackFocus()
                 }
                 else -> requestFallbackFocus()
@@ -583,8 +562,6 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             PosterWallFilter.MUSIC
         )
         private const val PREFETCH_THRESHOLD = 12
-        private const val MENU_USER = 1
-        private const val MENU_LOGOUT = 2
         private const val SCOPE_TARGET = "home_target"
         private const val SCOPE_TOPBAR_ID = "home_topbar_id"
         private const val FOCUS_TOPBAR = 1
