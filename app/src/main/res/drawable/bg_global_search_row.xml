@@ -2,8 +2,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_surface_variant" />
-            <stroke android:width="1.5dp" android:color="@color/focus_stroke" />
+            <solid android:color="#3DFFFFFF" />
             <corners android:radius="@dimen/control_corner_radius" />
         </shape>
     </item>
@@ -26,4 +25,3 @@
         </shape>
     </item>
 </selector>
-

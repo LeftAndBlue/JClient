@@ -3,7 +3,6 @@
     <item android:state_focused="true">
         <shape android:shape="oval">
             <solid android:color="#FFFFFFFF" />
-            <stroke android:width="2.5dp" android:color="@color/accent_primary" />
         </shape>
     </item>
     <item android:state_pressed="true">

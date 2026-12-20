@@ -5,6 +5,7 @@
     <style name="Widget.JellyLite.CategoryTab" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginEnd">6dp</item>
         <item name="android:background">@drawable/bg_tab_underline</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
@@ -33,6 +34,7 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">10dp</item>
+        <item name="android:clipChildren">false</item>
         <item name="android:clipToPadding">false</item>
     </style>
 </resources>

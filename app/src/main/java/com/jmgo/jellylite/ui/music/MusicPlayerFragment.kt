@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -45,10 +47,21 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
     }
 
     private lateinit var lyricAdapter: LyricAdapter
+    private val seekHandler = Handler(Looper.getMainLooper())
     private var renderedCoverUrl: String? = null
     private var renderedLyrics: List<LyricLine> = emptyList()
     private var lastScrolledIndex: Int = -1
     private var isUserDraggingSeekBar: Boolean = false
+    private var isKeySeeking: Boolean = false
+    private var pendingKeySeekSec: Int = 0
+
+    private val clearKeySeekGuardRunnable = Runnable {
+        isKeySeeking = false
+    }
+
+    private val commitKeySeekRunnable = Runnable {
+        commitKeySeek()
+    }
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -102,20 +115,42 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
             }
         })
 
-        // 遥控器焦点落到进度条时，左右方向键支持 ±5s / 长按 ±15s 快进退
+        // 遥控器焦点落到进度条时，左右方向键支持连续预览 ±5s / 长按 ±15s 并防抖提交跳转
         binding.seekBar.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
-                return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                        val step = if (event.repeatCount > 4) 15 else 5
+                        val maxSec = binding.seekBar.max.coerceAtLeast(1)
+                        val baseSec = if (isKeySeeking) pendingKeySeekSec else binding.seekBar.progress
+                        pendingKeySeekSec = (baseSec + dir * step).coerceIn(0, maxSec)
+                        isKeySeeking = true
+                        binding.seekBar.progress = pendingKeySeekSec
+                        binding.tvPosition.text = formatSec(pendingKeySeekSec.toDouble())
+                        seekHandler.removeCallbacks(clearKeySeekGuardRunnable)
+                        seekHandler.removeCallbacks(commitKeySeekRunnable)
+                        seekHandler.postDelayed(commitKeySeekRunnable, KEY_SEEK_DEBOUNCE_MS)
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        if (isKeySeeking) {
+                            commitKeySeek()
+                        } else {
+                            viewModel.togglePause()
+                        }
+                    }
+                    true
+                }
+                else -> false
             }
-            val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-            val step = if (event.repeatCount > 4) 15 else 5
-            val maxSec = binding.seekBar.max.coerceAtLeast(1)
-            val targetSec = (binding.seekBar.progress + dir * step).coerceIn(0, maxSec)
-            binding.seekBar.progress = targetSec
-            binding.tvPosition.text = formatSec(targetSec.toDouble())
-            viewModel.seekAbsolute(targetSec.toDouble())
-            true
+        }
+        binding.seekBar.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus && isKeySeeking) {
+                commitKeySeek()
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -242,7 +277,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         val totalSec = if (state.durationSec > 0.5) state.durationSec else fallbackDurationSec
         val maxInt = totalSec.toInt().coerceAtLeast(1)
         val posInt = state.positionSec.toInt().coerceIn(0, maxInt)
-        if (!isUserDraggingSeekBar) {
+        if (!isUserDraggingSeekBar && !isKeySeeking) {
             binding.seekBar.max = maxInt
             binding.seekBar.progress = posInt
             binding.tvPosition.text = formatSec(state.positionSec)
@@ -334,6 +369,15 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         }
     }
 
+    private fun commitKeySeek() {
+        seekHandler.removeCallbacks(commitKeySeekRunnable)
+        seekHandler.removeCallbacks(clearKeySeekGuardRunnable)
+        if (!isKeySeeking) return
+        val targetSec = pendingKeySeekSec
+        viewModel.seekAbsolute(targetSec.toDouble())
+        seekHandler.postDelayed(clearKeySeekGuardRunnable, KEY_SEEK_SETTLE_MS)
+    }
+
     private fun formatSec(seconds: Double): String {
         val total = seconds.toLong().coerceAtLeast(0L)
         val m = total / 60L
@@ -342,10 +386,17 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
     }
 
     override fun onDestroyView() {
+        seekHandler.removeCallbacksAndMessages(null)
         renderedCoverUrl = null
         renderedLyrics = emptyList()
         lastScrolledIndex = -1
         isUserDraggingSeekBar = false
+        isKeySeeking = false
         super.onDestroyView()
+    }
+
+    companion object {
+        private const val KEY_SEEK_DEBOUNCE_MS = 350L
+        private const val KEY_SEEK_SETTLE_MS = 300L
     }
 }

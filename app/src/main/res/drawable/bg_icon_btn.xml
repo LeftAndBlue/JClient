@@ -2,8 +2,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="oval">
-            <solid android:color="@color/bg_surface_pressed" />
-            <stroke android:width="@dimen/focus_stroke_width" android:color="@color/focus_stroke" />
+            <solid android:color="#3DFFFFFF" />
         </shape>
     </item>
     <item android:state_pressed="true">
@@ -22,4 +21,3 @@
         </shape>
     </item>
 </selector>
-
