@@ -229,6 +229,7 @@ class PlayerViewModel(
                         }
                         is EngineEvent.EndFile -> {
                             if (event.reason == 0) {
+                                controller.markCurrentPlaybackCompleted()
                                 val nextEp = nextEpisodeOrNull()
                                 if (nextEp != null) {
                                     _uiEvents.tryEmit(PlayerUiEvent.PromptNextEpisode(nextEp))
@@ -552,6 +553,7 @@ class PlayerViewModel(
 
         if (isOutro && hasNextEpisode && nearEnd) {
             _isLoading.value = true
+            controller.markCurrentPlaybackCompleted()
             viewModelScope.launch {
                 val jumped = runCatching { controller.playNext() }.getOrDefault(false)
                 if (!jumped) {

@@ -12,6 +12,25 @@ class JellyfinUrlsTest {
     fun normalizeServerUrlHandlesMissingSchemeAndTrailingSlash() {
         assertEquals("http://192.168.1.10:8096", JellyfinUrls.normalizeServerUrl(" 192.168.1.10:8096/ "))
         assertEquals("https://nas.local/jellyfin", JellyfinUrls.normalizeServerUrl("https://nas.local/jellyfin/"))
+        assertEquals("http://192.168.1.10:8096", JellyfinUrls.normalizeServerUrl("192.168.1.10：8096/"))
+    }
+
+    @Test
+    fun splitComposeAndAlternateSchemeUrlsWorkCorrectly() {
+        assertEquals("https://" to "nas.local:8920", JellyfinUrls.splitServerUrl("https://nas.local:8920/"))
+        assertEquals("http://" to "192.168.1.10:8096", JellyfinUrls.splitServerUrl("http://192.168.1.10:8096"))
+        assertEquals("http://" to "192.168.1.10:8096", JellyfinUrls.splitServerUrl("192.168.1.10：8096/"))
+
+        assertEquals("http://192.168.1.10:8096", JellyfinUrls.composeServerUrl("http://", "192.168.1.10:8096"))
+        assertEquals("https://nas.local:8920", JellyfinUrls.composeServerUrl("https://", "nas.local:8920/"))
+        assertEquals(
+            "https://nas.local:8920",
+            JellyfinUrls.composeServerUrl("http://", "https://nas.local:8920/")
+        )
+        assertEquals("http://192.168.1.10:8096", JellyfinUrls.composeServerUrl("http://", "192.168.1.10：8096"))
+
+        assertEquals("https://192.168.1.10:8096", JellyfinUrls.alternateSchemeUrl("http://192.168.1.10:8096"))
+        assertEquals("http://nas.local:8920", JellyfinUrls.alternateSchemeUrl("https://nas.local:8920"))
     }
 
     @Test
@@ -38,6 +57,34 @@ class JellyfinUrlsTest {
         assertTrue(url.contains("Limit=40"))
         assertFalse(url.contains("MinCommunityRating"))
         assertFalse(url.contains("SearchTerm"))
+    }
+
+    @Test
+    fun resumeAndNextUpUrlsSupportOptionalSeriesFilters() {
+        val base = "http://nas.local:8096/jf/"
+        val resumeAll = JellyfinUrls.resume(base, "u1", limit = 14)
+        assertTrue(resumeAll.startsWith("http://nas.local:8096/jf/Users/u1/Items/Resume?"))
+        assertTrue(resumeAll.contains("Limit=14"))
+        assertTrue(resumeAll.contains("MediaTypes=Video"))
+        assertFalse(resumeAll.contains("ParentId="))
+
+        val resumeSeries = JellyfinUrls.resume(base, "u1", limit = 1, parentId = "series1")
+        assertTrue(resumeSeries.contains("Limit=1"))
+        assertTrue(resumeSeries.contains("ParentId=series1"))
+
+        val nextUpAll = JellyfinUrls.nextUp(base, "u1", limit = 14)
+        assertTrue(nextUpAll.startsWith("http://nas.local:8096/jf/Shows/NextUp?"))
+        assertTrue(nextUpAll.contains("UserId=u1"))
+        assertTrue(nextUpAll.contains("Limit=14"))
+        assertFalse(nextUpAll.contains("SeriesId="))
+
+        val nextUpSeries = JellyfinUrls.nextUp(base, "u1", limit = 1, seriesId = "series1")
+        assertTrue(nextUpSeries.contains("Limit=1"))
+        assertTrue(nextUpSeries.contains("SeriesId=series1"))
+        assertFalse(nextUpSeries.contains("EnableResumable="))
+
+        val nextUpNoResumable = JellyfinUrls.nextUp(base, "u1", limit = 14, enableResumable = false)
+        assertTrue(nextUpNoResumable.contains("EnableResumable=false"))
     }
 
     @Test

@@ -4,7 +4,8 @@
 
     <!-- 登录页 -->
     <string name="login_title">连接 Jellyfin 服务器</string>
-    <string name="login_hint_server">服务器地址（如 http://192.168.1.10:8096）</string>
+    <string name="login_hint_server">服务器地址（如 192.168.1.10:8096）</string>
+    <string name="login_scheme_toggle_desc">切换协议前缀（http 或 https）</string>
     <string name="login_hint_username">用户名</string>
     <string name="login_hint_password">密码</string>
     <string name="login_btn_submit">登录</string>
@@ -30,6 +31,8 @@
     <!-- 详情页 -->
     <string name="detail_play">播放</string>
     <string name="detail_resume">继续播放</string>
+    <string name="detail_resume_episode_fmt">继续播放 · 第%1$d集</string>
+    <string name="detail_play_episode_fmt">播放 · 第%1$d集</string>
     <string name="detail_play_from_start">从头播放</string>
     <string name="detail_favorited">已收藏</string>
     <string name="detail_played">已看</string>

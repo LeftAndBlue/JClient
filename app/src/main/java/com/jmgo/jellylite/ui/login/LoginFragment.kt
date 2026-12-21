@@ -2,6 +2,8 @@ package com.jmgo.jellylite.ui.login
 
 import android.content.res.Configuration
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.network.JellyfinUrls
 import com.jmgo.jellylite.databinding.FragmentLoginBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
@@ -30,6 +33,9 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
         ViewModelFactories.login(appContainer())
     }
 
+    private var selectedScheme: String = "http://"
+    private var syncingSchemeText: Boolean = false
+
     override fun inflateBinding(
         inflater: LayoutInflater,
         container: ViewGroup?
@@ -39,21 +45,53 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
         super.onViewCreated(view, savedInstanceState)
         applyResponsiveLayout()
 
+        applyScheme(selectedScheme)
+        binding.btnServerScheme.setOnClickListener {
+            val next = if (selectedScheme == "http://") "https://" else "http://"
+            applyScheme(next)
+        }
+
+        binding.etServerUrl.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (syncingSchemeText) return
+                val raw = s?.toString().orEmpty()
+                val trimmed = raw.trimStart()
+                val detectedScheme = when {
+                    trimmed.startsWith("https://", ignoreCase = true) -> "https://"
+                    trimmed.startsWith("http://", ignoreCase = true) -> "http://"
+                    else -> null
+                } ?: return
+                val rest = trimmed.substring(detectedScheme.length)
+                syncingSchemeText = true
+                applyScheme(detectedScheme)
+                binding.etServerUrl.setText(rest)
+                binding.etServerUrl.setSelection(rest.length)
+                syncingSchemeText = false
+            }
+        })
+
         viewModel.prefillServerUrl.value?.let { url ->
             if (binding.etServerUrl.text.isNullOrBlank()) {
-                binding.etServerUrl.setText(url)
+                val (scheme, hostPart) = JellyfinUrls.splitServerUrl(url)
+                syncingSchemeText = true
+                applyScheme(scheme)
+                binding.etServerUrl.setText(hostPart)
+                binding.etServerUrl.setSelection(hostPart.length)
+                syncingSchemeText = false
             }
         }
 
         binding.btnLogin.setOnClickListener {
             viewModel.loginByName(
-                serverUrl = binding.etServerUrl.text?.toString().orEmpty(),
+                serverUrl = composeInputServerUrl(),
                 username = binding.etUsername.text?.toString().orEmpty(),
                 password = binding.etPassword.text?.toString().orEmpty()
             )
         }
         binding.btnQuickConnect.setOnClickListener {
-            viewModel.startQuickConnect(binding.etServerUrl.text?.toString().orEmpty())
+            viewModel.startQuickConnect(composeInputServerUrl())
         }
         binding.btnSettings.setOnClickListener {
             Navigator.push(parentFragmentManager, SettingsFragment())
@@ -115,6 +153,19 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
                 Navigator.replaceRoot(parentFragmentManager, HomeFragment())
             }
         }
+    }
+
+    private fun applyScheme(scheme: String) {
+        selectedScheme = if (scheme.equals("https://", ignoreCase = true)) "https://" else "http://"
+        binding.btnServerScheme.text = selectedScheme
+    }
+
+    private fun composeInputServerUrl(): String {
+        val raw = binding.etServerUrl.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return runCatching {
+            JellyfinUrls.composeServerUrl(selectedScheme, raw)
+        }.getOrElse { raw }
     }
 
     private fun setActionsEnabled(enabled: Boolean) {

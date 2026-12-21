@@ -1,6 +1,7 @@
 package com.jmgo.jellylite.ui.player
 
 import android.content.Context
+import android.view.View
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
@@ -20,6 +21,9 @@ class PlayerMediaSheetController(
     private val recyclerView: RecyclerView,
     private val adapter: PlayerMediaCardAdapter
 ) {
+
+    private var pendingFocusRunnable: Runnable? = null
+    private var pendingLayoutListener: View.OnLayoutChangeListener? = null
 
     fun buildEpisodeCards(
         episodes: List<BaseItemDto>,
@@ -104,16 +108,78 @@ class PlayerMediaSheetController(
 
     fun scrollAndFocus(targetIndex: Int, isSheetStillOpen: () -> Boolean) {
         val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
-        val safeIdx = targetIndex.coerceIn(0, (adapter.itemCount - 1).coerceAtLeast(0))
+        val count = adapter.itemCount
+        if (count <= 0) return
+
+        cancelPendingScrollAndFocus()
+
+        val safeIdx = targetIndex.coerceIn(0, count - 1)
         val offsetPx = (20 * context.resources.displayMetrics.density).toInt()
         lm.scrollToPositionWithOffset(safeIdx, offsetPx)
-        if (DeviceFormFactor.isTv(context)) {
-            recyclerView.post {
-                if (isSheetStillOpen()) {
-                    recyclerView.findViewHolderForAdapterPosition(safeIdx)?.itemView?.requestFocus()
+
+        val focusRunnable = object : Runnable {
+            override fun run() {
+                pendingFocusRunnable = null
+                if (!isSheetStillOpen()) return
+                val holder = recyclerView.findViewHolderForAdapterPosition(safeIdx)
+                if (recyclerView.width == 0 || recyclerView.childCount == 0 || holder == null) {
+                    lm.scrollToPositionWithOffset(safeIdx, offsetPx)
+                    attachOneShotLayoutListener(safeIdx, offsetPx, isSheetStillOpen)
+                    return
+                }
+                if (DeviceFormFactor.isTv(context)) {
+                    holder.itemView.requestFocus()
                 }
             }
         }
+        pendingFocusRunnable = focusRunnable
+        recyclerView.post(focusRunnable)
+    }
+
+    private fun attachOneShotLayoutListener(
+        safeIdx: Int,
+        offsetPx: Int,
+        isSheetStillOpen: () -> Boolean
+    ) {
+        val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
+        val listener = object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+                v: View,
+                left: Int,
+                top: Int,
+                right: Int,
+                bottom: Int,
+                oldLeft: Int,
+                oldTop: Int,
+                oldRight: Int,
+                oldBottom: Int
+            ) {
+                recyclerView.removeOnLayoutChangeListener(this)
+                if (pendingLayoutListener === this) {
+                    pendingLayoutListener = null
+                }
+                if (!isSheetStillOpen()) return
+                lm.scrollToPositionWithOffset(safeIdx, offsetPx)
+                if (DeviceFormFactor.isTv(context)) {
+                    val retryRunnable = Runnable {
+                        pendingFocusRunnable = null
+                        if (!isSheetStillOpen()) return@Runnable
+                        recyclerView.findViewHolderForAdapterPosition(safeIdx)?.itemView?.requestFocus()
+                    }
+                    pendingFocusRunnable = retryRunnable
+                    recyclerView.post(retryRunnable)
+                }
+            }
+        }
+        pendingLayoutListener = listener
+        recyclerView.addOnLayoutChangeListener(listener)
+    }
+
+    private fun cancelPendingScrollAndFocus() {
+        pendingFocusRunnable?.let { recyclerView.removeCallbacks(it) }
+        pendingFocusRunnable = null
+        pendingLayoutListener?.let { recyclerView.removeOnLayoutChangeListener(it) }
+        pendingLayoutListener = null
     }
 
     fun episodesCountLabel(count: Int): String =

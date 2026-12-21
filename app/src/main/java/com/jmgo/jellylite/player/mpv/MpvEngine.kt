@@ -326,6 +326,12 @@ class MpvEngine : PlaybackEngine {
     }
 
     private fun handleEndFile(reason: Int, error: Int) {
+        if (reason == 0) {
+            val durSec = _state.value.durationSec
+            if (durSec > 0.0) {
+                _state.update { it.copy(positionSec = durSec) }
+            }
+        }
         _events.tryEmit(EngineEvent.EndFile(reason = reason, error = error))
         if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) {
             _events.tryEmit(EngineEvent.Error(code = error, message = "mpv 播放失败 ($error)"))

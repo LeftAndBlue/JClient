@@ -96,7 +96,8 @@ data class UserItemDataDto(
     @SerialName("PlaybackPositionTicks") val playbackPositionTicks: Long? = null,
     @SerialName("PlayedPercentage") val playedPercentage: Double? = null,
     @SerialName("IsFavorite") val isFavorite: Boolean? = null,
-    @SerialName("Played") val played: Boolean? = null
+    @SerialName("Played") val played: Boolean? = null,
+    @SerialName("LastPlayedDate") val lastPlayedDate: String? = null
 )
 
 @Serializable

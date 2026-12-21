@@ -9,6 +9,7 @@ import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.ui.common.FocusMemory
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
@@ -57,7 +58,8 @@ class HomeViewModel(
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
     private val swrCache: SwrCache<String, Any>,
-    private val appScope: CoroutineScope
+    private val appScope: CoroutineScope,
+    private val playbackReporter: PlaybackReporter? = null
 ) : ViewModel() {
 
     val focusMemory = FocusMemory()
@@ -80,6 +82,7 @@ class HomeViewModel(
                 ?: "Jellyfin"
 
             val cacheKey = "home:${session.userId}"
+            playbackReporter?.awaitPendingStop()
             val hasCached = swrCache.get(cacheKey) != null
             if (!hasCached) {
                 _uiState.value = _uiState.value.copy(
@@ -136,7 +139,26 @@ class HomeViewModel(
         }
         val viewsDeferred = async { apiClient.getUserViews(userId) }
         val resumeDeferred = async { apiClient.getResumeItems(userId, limit = 14) }
-        val nextUpDeferred = async { apiClient.getNextUp(userId, limit = 14) }
+        val nextUpDeferred = async { apiClient.getNextUp(userId, limit = 14, enableResumable = false) }
+        val recentPlayedEpisodesDeferred = async {
+            try {
+                apiClient.getItems(
+                    userId = userId,
+                    query = ItemQuery(
+                        includeItemTypes = listOf("Episode"),
+                        filters = listOf("IsPlayed"),
+                        sortBy = "DatePlayed",
+                        sortOrder = "Descending",
+                        limit = 30,
+                        fields = listOf("BasicSyncInfo")
+                    )
+                ).items.orEmpty()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
         val recentDeferred = async {
             try {
                 apiClient.getItems(
@@ -179,8 +201,13 @@ class HomeViewModel(
         val resolvedUserName = user?.name?.takeIf { it.isNotBlank() } ?: userName
 
         val views = viewsDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
-        val resume = resumeDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
-        val nextUp = nextUpDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
+        val reconciled = HomeResumeReconciler.reconcile(
+            resumeItems = resumeDeferred.await().items.orEmpty(),
+            nextUpItems = nextUpDeferred.await().items.orEmpty(),
+            recentPlayedEpisodes = recentPlayedEpisodesDeferred.await()
+        )
+        val resume = reconciled.resume.map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
+        val nextUp = reconciled.nextUp.map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
         val recentlyAdded = recentDeferred.await().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
         val topRated = topDeferred.await().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
 

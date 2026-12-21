@@ -166,11 +166,20 @@ class JellyfinApiClient(
 
     // ---- B. 影视浏览、继续观看、搜索、筛选与排序 (DESIGN §3.2-B) ----
 
-    suspend fun getResumeItems(userId: String, limit: Int = 12): BaseItemDtoQueryResult =
-        getJson(JellyfinUrls.resume(baseUrl(), userId, limit))
+    suspend fun getResumeItems(
+        userId: String,
+        limit: Int = 12,
+        parentId: String? = null
+    ): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.resume(baseUrl(), userId, limit, parentId))
 
-    suspend fun getNextUp(userId: String, limit: Int = 12): BaseItemDtoQueryResult =
-        getJson(JellyfinUrls.nextUp(baseUrl(), userId, limit))
+    suspend fun getNextUp(
+        userId: String,
+        limit: Int = 12,
+        seriesId: String? = null,
+        enableResumable: Boolean? = null
+    ): BaseItemDtoQueryResult =
+        getJson(JellyfinUrls.nextUp(baseUrl(), userId, limit, seriesId, enableResumable))
 
     suspend fun getItems(userId: String, query: ItemQuery): BaseItemDtoQueryResult =
         getJson(JellyfinUrls.items(baseUrl(), userId, query))

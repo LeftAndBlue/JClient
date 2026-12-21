@@ -417,7 +417,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
                 parentFragmentManager,
                 PlayerFragment.newInstance(
                     itemId = card.item.id,
-                    resumeTicks = card.item.userData?.playbackPositionTicks
+                    resumeTicks = null
                 )
             )
         } else {

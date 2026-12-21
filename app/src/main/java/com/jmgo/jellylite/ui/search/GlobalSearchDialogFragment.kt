@@ -204,7 +204,7 @@ class GlobalSearchDialogFragment : DialogFragment() {
                     fm,
                     PlayerFragment.newInstance(
                         itemId = result.item.id,
-                        resumeTicks = result.item.userData?.playbackPositionTicks
+                        resumeTicks = null
                     )
                 )
             }

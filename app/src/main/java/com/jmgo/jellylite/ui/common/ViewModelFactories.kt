@@ -42,7 +42,8 @@ object ViewModelFactories {
                 apiClient = container.apiClient,
                 authStore = container.authStore,
                 swrCache = container.swrCache,
-                appScope = container.appScope
+                appScope = container.appScope,
+                playbackReporter = container.playbackReporter
             )
         }
     }
@@ -64,7 +65,8 @@ object ViewModelFactories {
             DetailViewModel(
                 apiClient = container.apiClient,
                 authStore = container.authStore,
-                swrCache = container.swrCache
+                swrCache = container.swrCache,
+                playbackReporter = container.playbackReporter
             )
         }
     }

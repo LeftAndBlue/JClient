@@ -87,6 +87,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private var preBoostSpeed: Double? = null
     private var nextCountdownJob: Job? = null
     private var pendingNextEpisode: BaseItemDto? = null
+    private var lastRenderedMediaSheetItemId: String? = null
+    private var lastRenderedMediaSheetCount: Int = 0
+    private var panelReturnFocusViewId: Int = View.NO_ID
 
     private val hideTouchHudRunnable = Runnable {
         hideTouchHud()
@@ -270,7 +273,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             adapter = mediaCardAdapter
         )
         binding.btnMediaSheetClose.setOnClickListener {
-            closePanel()
+            closePanel(restoreFocus = true)
             scheduleHideTouchHud()
         }
 
@@ -279,31 +282,41 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.btnPlayerBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
         binding.btnPlayerChapters.setOnClickListener {
             if (viewModel.chapters().isNotEmpty()) {
-                togglePanel(ActivePanel.CHAPTERS)
+                togglePanel(ActivePanel.CHAPTERS, returnFocusViewId = it.id)
             }
         }
         binding.btnPlayerEpisodes.setOnClickListener {
             if (viewModel.episodes().isNotEmpty()) {
-                togglePanel(ActivePanel.EPISODES)
+                togglePanel(ActivePanel.EPISODES, returnFocusViewId = it.id)
             }
         }
         binding.btnPlayerMenu.setOnClickListener {
-            togglePanel(ActivePanel.MENU)
+            togglePanel(ActivePanel.MENU, returnFocusViewId = it.id)
         }
-        binding.btnPlayerSpeed.setOnClickListener { togglePanel(ActivePanel.SPEED) }
-        binding.btnPlayerSubtitle.setOnClickListener { togglePanel(ActivePanel.SUBTITLE) }
+        binding.btnPlayerSpeed.setOnClickListener {
+            togglePanel(ActivePanel.SPEED, returnFocusViewId = it.id)
+        }
+        binding.btnPlayerSubtitle.setOnClickListener {
+            togglePanel(ActivePanel.SUBTITLE, returnFocusViewId = it.id)
+        }
         binding.btnPanelClose.setOnClickListener {
-            closePanel()
+            closePanel(restoreFocus = true)
             scheduleHideTouchHud()
         }
         binding.btnAspectFit.setOnClickListener {
+            closePanel(restoreFocus = true)
             viewModel.setAspectRatioMode(AspectRatioMode.FIT)
+            scheduleHideTouchHud()
         }
         binding.btnAspect169.setOnClickListener {
+            closePanel(restoreFocus = true)
             viewModel.setAspectRatioMode(AspectRatioMode.RATIO_16_9)
+            scheduleHideTouchHud()
         }
         binding.btnAspectFill.setOnClickListener {
+            closePanel(restoreFocus = true)
             viewModel.setAspectRatioMode(AspectRatioMode.FILL)
+            scheduleHideTouchHud()
         }
         binding.btnPlayerPlayPause.setOnClickListener {
             viewModel.togglePause()
@@ -371,7 +384,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         if (touchHudVisible) {
                             updateBottomBarDynamicButtons()
                         }
-                        if (activePanel == ActivePanel.EPISODES || activePanel == ActivePanel.CHAPTERS) {
+                        if (activePanel == ActivePanel.EPISODES) {
+                            val itemChanged = item?.id != lastRenderedMediaSheetItemId
+                            renderMediaSheet(scrollToActive = itemChanged)
+                        } else if (activePanel == ActivePanel.CHAPTERS) {
                             renderMediaSheet(scrollToActive = false)
                         }
                     }
@@ -397,12 +413,13 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     }
                 }
                 launch {
-                    viewModel.episodesFlow.collect {
+                    viewModel.episodesFlow.collect { eps ->
                         if (touchHudVisible) {
                             updateBottomBarDynamicButtons()
                         }
                         if (activePanel == ActivePanel.EPISODES) {
-                            renderMediaSheet(scrollToActive = false)
+                            val becameNonEmpty = lastRenderedMediaSheetCount == 0 && eps.isNotEmpty()
+                            renderMediaSheet(scrollToActive = becameNonEmpty)
                         }
                     }
                 }
@@ -704,34 +721,60 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         }
     }
 
-    private fun togglePanel(panel: ActivePanel) {
+    private fun togglePanel(panel: ActivePanel, returnFocusViewId: Int? = null) {
         if (activePanel == panel) {
-            closePanel()
+            closePanel(restoreFocus = true)
             scheduleHideTouchHud()
         } else {
-            openPanel(panel)
+            openPanel(panel, returnFocusViewId = returnFocusViewId)
         }
     }
 
-    private fun openPanel(panel: ActivePanel) {
+    private fun openPanel(panel: ActivePanel, returnFocusViewId: Int? = null) {
         if (panel == ActivePanel.EPISODES && viewModel.episodes().isEmpty()) return
         if (panel == ActivePanel.CHAPTERS && viewModel.chapters().isEmpty()) return
+        val wasClosed = activePanel == ActivePanel.NONE
+        if (wasClosed || returnFocusViewId != null) {
+            panelReturnFocusViewId = returnFocusViewId ?: View.NO_ID
+        }
         activePanel = panel
         if (!touchHudVisible) {
             showTouchHud()
         }
         seekHandler.removeCallbacks(hideTouchHudRunnable)
         if (panel == ActivePanel.EPISODES || panel == ActivePanel.CHAPTERS) {
+            binding.layoutPlayerPanel.animate().cancel()
+            binding.layoutPlayerPanel.alpha = 1f
             binding.layoutPlayerPanel.visibility = View.GONE
             UiAnimations.fadeIn(binding.layoutPlayerMediaSheet)
             renderMediaSheet(scrollToActive = true)
         } else {
+            binding.layoutPlayerMediaSheet.animate().cancel()
+            binding.layoutPlayerMediaSheet.alpha = 1f
             binding.layoutPlayerMediaSheet.visibility = View.GONE
             UiAnimations.fadeIn(binding.layoutPlayerPanel)
             renderActivePanel()
             focusActivePanelDefaultItem()
         }
         updatePillHighlights()
+    }
+
+    private fun resolvePanelReturnFocusTarget(panel: ActivePanel): View? {
+        if (panelReturnFocusViewId != View.NO_ID) {
+            val saved = view?.findViewById<View>(panelReturnFocusViewId)
+            if (saved != null && saved.visibility == View.VISIBLE && saved.isFocusable) {
+                return saved
+            }
+        }
+        val fallback = when (panel) {
+            ActivePanel.SPEED -> binding.btnPlayerSpeed
+            ActivePanel.SUBTITLE -> binding.btnPlayerSubtitle
+            ActivePanel.EPISODES -> binding.btnPlayerEpisodes
+            ActivePanel.CHAPTERS -> binding.btnPlayerChapters
+            ActivePanel.AV, ActivePanel.QUALITY, ActivePanel.MENU -> binding.btnPlayerMenu
+            ActivePanel.NONE -> null
+        }
+        return fallback?.takeIf { it.visibility == View.VISIBLE && it.isFocusable }
     }
 
     private fun focusActivePanelDefaultItem() {
@@ -754,11 +797,38 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         }
     }
 
-    private fun closePanel() {
+    private fun closePanel(restoreFocus: Boolean = false) {
+        val closingPanel = activePanel
         activePanel = ActivePanel.NONE
-        if (view == null) return
-        UiAnimations.fadeOut(binding.layoutPlayerPanel)
-        UiAnimations.fadeOut(binding.layoutPlayerMediaSheet)
+        if (view == null) {
+            panelReturnFocusViewId = View.NO_ID
+            return
+        }
+        val focusTarget = if (restoreFocus && touchHudVisible) {
+            resolvePanelReturnFocusTarget(closingPanel)
+        } else {
+            null
+        }
+        panelReturnFocusViewId = View.NO_ID
+        // 先移交焦点再同步隐藏面板，避免 Android 因焦点视图变 GONE 自动回退到最左侧播放按钮或残留选择框
+        focusTarget?.requestFocus()
+        binding.layoutPlayerPanel.animate().cancel()
+        binding.layoutPlayerPanel.alpha = 1f
+        binding.layoutPlayerPanel.visibility = View.GONE
+        binding.layoutPlayerMediaSheet.animate().cancel()
+        binding.layoutPlayerMediaSheet.alpha = 1f
+        binding.layoutPlayerMediaSheet.visibility = View.GONE
+        if (focusTarget != null) {
+            focusTarget.post {
+                if (view != null &&
+                    touchHudVisible &&
+                    activePanel == ActivePanel.NONE &&
+                    focusTarget.visibility == View.VISIBLE
+                ) {
+                    focusTarget.requestFocus()
+                }
+            }
+        }
         updatePillHighlights()
     }
 
@@ -801,6 +871,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
     private fun renderActivePanel() {
         if (view == null) return
+        val focusedTag = if (binding.layoutPlayerPanel.hasFocus()) {
+            binding.layoutPlayerPanel.findFocus()?.tag
+        } else {
+            null
+        }
         val container = binding.panelOptionsContainer
         container.removeAllViews()
         when (activePanel) {
@@ -818,8 +893,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     }
                     container.addView(
                         buildOptionRow(label = label, selected = option == currentBitrate) {
+                            closePanel(restoreFocus = true)
                             viewModel.setBitrate(option)
-                            closePanel()
                             scheduleHideTouchHud()
                         }
                     )
@@ -836,8 +911,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     val selected = kotlin.math.abs(currentSpeed - sp) < 1e-6
                     container.addView(
                         buildOptionRow(label = label, selected = selected) {
+                            closePanel(restoreFocus = true)
                             viewModel.setSpeed(sp)
-                            closePanel()
                             scheduleHideTouchHud()
                         }
                     )
@@ -852,7 +927,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         label = getString(R.string.player_subtitle_off),
                         selected = selectedId < 0
                     ) {
+                        closePanel(restoreFocus = true)
                         viewModel.switchSubtitle(-1)
+                        scheduleHideTouchHud()
                     }
                 )
                 for (track in viewModel.displaySubtitleTracks()) {
@@ -862,7 +939,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                             label = label,
                             selected = track.id == selectedId
                         ) {
+                            closePanel(restoreFocus = true)
                             viewModel.switchSubtitle(track.id)
+                            scheduleHideTouchHud()
                         }
                     )
                 }
@@ -891,7 +970,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                                 label = label,
                                 selected = track.id == selectedId
                             ) {
+                                closePanel(restoreFocus = true)
                                 viewModel.switchAudio(track.id)
+                                scheduleHideTouchHud()
                             }
                         )
                     }
@@ -949,6 +1030,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
             }
         }
+        if (focusedTag != null) {
+            container.findViewWithTag<View>(focusedTag)?.requestFocus()
+        }
     }
 
     private fun buildSubtitleTuningSection(): View {
@@ -969,8 +1053,14 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             )
         }
 
-        fun buildMiniChip(label: String, selected: Boolean, onClick: () -> Unit): TextView {
+        fun buildMiniChip(
+            label: String,
+            selected: Boolean,
+            tag: String,
+            onClick: () -> Unit
+        ): TextView {
             return TextView(ctx).apply {
+                this.tag = tag
                 text = label
                 textSize = 12f
                 gravity = Gravity.CENTER
@@ -992,7 +1082,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         val sizeRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(0.75 to "小", 1.0 to "标准", 1.25 to "大", 1.5 to "特大").forEach { (sc, label) ->
             sizeRow.addView(
-                buildMiniChip(label, kotlin.math.abs(curScale - sc) < 1e-3) {
+                buildMiniChip(
+                    label = label,
+                    selected = kotlin.math.abs(curScale - sc) < 1e-3,
+                    tag = "sub_scale:$sc"
+                ) {
                     viewModel.setSubtitleScale(sc)
                 }
             )
@@ -1003,19 +1097,31 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         val delayStr = String.format(Locale.US, "%+.1fs", curDelay).replace("+0.0s", "0.0s")
         addSectionTitle("${getString(R.string.player_sub_delay_label)}（$delayStr）")
         val delayRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        delayRow.addView(buildMiniChip("-0.5s", false) { viewModel.adjustSubtitleDelay(-0.5) })
         delayRow.addView(
-            buildMiniChip("复位", kotlin.math.abs(curDelay) < 1e-3) { viewModel.resetSubtitleDelay() }
+            buildMiniChip("-0.5s", false, tag = "sub_delay:-0.5") { viewModel.adjustSubtitleDelay(-0.5) }
         )
-        delayRow.addView(buildMiniChip("+0.5s", false) { viewModel.adjustSubtitleDelay(0.5) })
+        delayRow.addView(
+            buildMiniChip("复位", kotlin.math.abs(curDelay) < 1e-3, tag = "sub_delay:reset") {
+                viewModel.resetSubtitleDelay()
+            }
+        )
+        delayRow.addView(
+            buildMiniChip("+0.5s", false, tag = "sub_delay:+0.5") { viewModel.adjustSubtitleDelay(0.5) }
+        )
         wrapper.addView(delayRow)
 
         val curPos = viewModel.subtitlePos.value
         addSectionTitle("${getString(R.string.player_sub_pos_label)}（$curPos%）")
         val posRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        posRow.addView(buildMiniChip("上移", false) { viewModel.adjustSubtitlePos(-5) })
-        posRow.addView(buildMiniChip("复位", curPos == 100) { viewModel.resetSubtitlePos() })
-        posRow.addView(buildMiniChip("下移", false) { viewModel.adjustSubtitlePos(5) })
+        posRow.addView(
+            buildMiniChip("上移", false, tag = "sub_pos:-5") { viewModel.adjustSubtitlePos(-5) }
+        )
+        posRow.addView(
+            buildMiniChip("复位", curPos == 100, tag = "sub_pos:reset") { viewModel.resetSubtitlePos() }
+        )
+        posRow.addView(
+            buildMiniChip("下移", false, tag = "sub_pos:+5") { viewModel.adjustSubtitlePos(5) }
+        )
         wrapper.addView(posRow)
 
         return wrapper
@@ -1039,6 +1145,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     currentItemId = curItem?.id,
                     serverUrl = serverUrl
                 )
+                lastRenderedMediaSheetItemId = curItem?.id
+                lastRenderedMediaSheetCount = eps.size
                 mediaCardAdapter.submitList(cards)
                 if (scrollToActive) {
                     mediaSheetController.scrollAndFocus(activeIdx) {

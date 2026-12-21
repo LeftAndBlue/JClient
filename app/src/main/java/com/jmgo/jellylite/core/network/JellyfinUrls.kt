@@ -16,7 +16,7 @@ object JellyfinUrls {
     private const val RESUME_NEXTUP_FIELDS = "PrimaryImageAspectRatio,MediaStreams"
 
     fun normalizeServerUrl(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/')
+        val trimmed = raw.trim().replace('：', ':').trimEnd('/')
         if (trimmed.isEmpty()) {
             throw IllegalArgumentException("服务器地址不能为空")
         }
@@ -29,6 +29,61 @@ object JellyfinUrls {
             "http://$trimmed"
         }
         return withScheme.toHttpUrl().toString().trimEnd('/')
+    }
+
+    /**
+     * 将服务器地址拆分为协议前缀（`http://` 或 `https://`）与主体部分，用于登录页前缀选择与输入框回填。
+     */
+    fun splitServerUrl(raw: String): Pair<String, String> {
+        val cleaned = raw.trim().replace('：', ':').trimEnd('/')
+        return when {
+            cleaned.startsWith("https://", ignoreCase = true) ->
+                "https://" to cleaned.substring("https://".length).trimEnd('/')
+            cleaned.startsWith("http://", ignoreCase = true) ->
+                "http://" to cleaned.substring("http://".length).trimEnd('/')
+            else ->
+                "http://" to cleaned
+        }
+    }
+
+    /**
+     * 将选中的协议前缀与用户输入拼接并规范化；若用户输入本身已带协议前缀，则尊重用户输入且不重复拼接。
+     */
+    fun composeServerUrl(selectedScheme: String, rawInput: String): String {
+        val cleaned = rawInput.trim().replace('：', ':')
+        if (cleaned.isEmpty()) {
+            throw IllegalArgumentException("服务器地址不能为空")
+        }
+        val withScheme = if (
+            cleaned.startsWith("http://", ignoreCase = true) ||
+            cleaned.startsWith("https://", ignoreCase = true)
+        ) {
+            cleaned
+        } else {
+            val scheme = if (selectedScheme.trim().equals("https://", ignoreCase = true) ||
+                selectedScheme.trim().equals("https", ignoreCase = true)
+            ) {
+                "https://"
+            } else {
+                "http://"
+            }
+            "$scheme${cleaned.trimStart('/')}"
+        }
+        return normalizeServerUrl(withScheme)
+    }
+
+    /**
+     * 返回与当前规范化地址协议相反的候选地址（`http://` ⇄ `https://`），供连接失败时后台自动兜底探测。
+     */
+    fun alternateSchemeUrl(normalizedUrl: String): String? {
+        val trimmed = normalizedUrl.trim()
+        return when {
+            trimmed.startsWith("http://", ignoreCase = true) ->
+                "https://${trimmed.substring("http://".length)}"
+            trimmed.startsWith("https://", ignoreCase = true) ->
+                "http://${trimmed.substring("https://".length)}"
+            else -> null
+        }
     }
 
     /**
@@ -107,21 +162,41 @@ object JellyfinUrls {
 
     // ---- B. 浏览、继续观看、详情与剧集 ----
 
-    fun resume(serverUrl: String, userId: String, limit: Int = 12): String =
-        baseBuilder(serverUrl, "Users/$userId/Items/Resume")
+    fun resume(
+        serverUrl: String,
+        userId: String,
+        limit: Int = 12,
+        parentId: String? = null
+    ): String {
+        val builder = baseBuilder(serverUrl, "Users/$userId/Items/Resume")
             .addQueryParameter("Limit", limit.toString())
             .addQueryParameter("MediaTypes", "Video")
             .addQueryParameter("Fields", RESUME_NEXTUP_FIELDS)
-            .build()
-            .toString()
+        parentId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("ParentId", it)
+        }
+        return builder.build().toString()
+    }
 
-    fun nextUp(serverUrl: String, userId: String, limit: Int = 12): String =
-        baseBuilder(serverUrl, "Shows/NextUp")
+    fun nextUp(
+        serverUrl: String,
+        userId: String,
+        limit: Int = 12,
+        seriesId: String? = null,
+        enableResumable: Boolean? = null
+    ): String {
+        val builder = baseBuilder(serverUrl, "Shows/NextUp")
             .addQueryParameter("UserId", userId)
             .addQueryParameter("Limit", limit.toString())
             .addQueryParameter("Fields", RESUME_NEXTUP_FIELDS)
-            .build()
-            .toString()
+        seriesId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("SeriesId", it)
+        }
+        enableResumable?.let {
+            builder.addQueryParameter("EnableResumable", it.toString())
+        }
+        return builder.build().toString()
+    }
 
     fun items(serverUrl: String, userId: String, query: ItemQuery): String {
         val builder = baseBuilder(serverUrl, "Users/$userId/Items")

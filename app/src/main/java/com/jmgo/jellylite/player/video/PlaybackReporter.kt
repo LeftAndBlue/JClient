@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -24,6 +25,9 @@ class PlaybackReporter(
     private var activeSessionId: String? = null
     private var activePlayMethod: String = "DirectPlay"
     private var periodicJob: Job? = null
+    private var progressJob: Job? = null
+    @Volatile
+    private var pendingStopJob: Job? = null
 
     fun onStart(
         itemId: String,
@@ -66,7 +70,8 @@ class PlaybackReporter(
     }
 
     fun onProgress(positionTicks: Long, isPaused: Boolean) {
-        scope.launch {
+        progressJob?.cancel()
+        progressJob = scope.launch {
             sendProgress(positionTicks, isPaused)
         }
     }
@@ -74,6 +79,8 @@ class PlaybackReporter(
     fun onStopped(positionTicks: Long) {
         periodicJob?.cancel()
         periodicJob = null
+        progressJob?.cancel()
+        progressJob = null
 
         val itemId = activeItemId ?: return
         val msId = activeMediaSourceId
@@ -84,7 +91,7 @@ class PlaybackReporter(
         activeSessionId = null
         activePlayMethod = "DirectPlay"
 
-        scope.launch {
+        pendingStopJob = scope.launch {
             runCatching {
                 apiClient.reportPlaybackStopped(
                     PlaybackReport(
@@ -97,6 +104,12 @@ class PlaybackReporter(
                 )
             }.onFailure { Log.w(TAG, "reportPlaybackStopped 失败: ${it.message}") }
         }
+    }
+
+    suspend fun awaitPendingStop(timeoutMs: Long = 1500L) {
+        val job = pendingStopJob ?: return
+        if (!job.isActive) return
+        withTimeoutOrNull(timeoutMs) { job.join() }
     }
 
     private suspend fun sendProgress(positionTicks: Long, isPaused: Boolean) {

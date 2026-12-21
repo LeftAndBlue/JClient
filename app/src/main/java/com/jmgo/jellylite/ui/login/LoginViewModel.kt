@@ -42,7 +42,12 @@ class LoginViewModel(
         _prefillServerUrl.value = authStore.currentSession()?.serverUrl
     }
 
-    fun loginByName(serverUrl: String, username: String, password: String) {
+    fun loginByName(
+        serverUrl: String,
+        username: String,
+        password: String,
+        allowSchemeFallback: Boolean = true
+    ) {
         val srv = serverUrl.trim()
         val user = username.trim()
         if (srv.isEmpty()) {
@@ -58,8 +63,8 @@ class LoginViewModel(
         viewModelScope.launch {
             _uiState.value = LoginUiState.Loading("正在连接服务器…")
             try {
-                authRepository.checkServer(srv)
-                authRepository.loginByName(srv, user, password)
+                val resolvedUrl = authRepository.resolveServerUrl(srv, allowSchemeFallback)
+                authRepository.loginByName(resolvedUrl, user, password)
                 _uiState.value = LoginUiState.Success
             } catch (ce: CancellationException) {
                 throw ce
@@ -69,7 +74,10 @@ class LoginViewModel(
         }
     }
 
-    fun startQuickConnect(serverUrl: String) {
+    fun startQuickConnect(
+        serverUrl: String,
+        allowSchemeFallback: Boolean = true
+    ) {
         val srv = serverUrl.trim()
         if (srv.isEmpty()) {
             _uiState.value = LoginUiState.Error("请输入服务器地址")
@@ -80,8 +88,8 @@ class LoginViewModel(
         qcJob = viewModelScope.launch {
             _uiState.value = LoginUiState.Loading("正在发起 Quick Connect…")
             try {
-                authRepository.checkServer(srv)
-                val init = authRepository.quickConnectInitiate(srv)
+                val resolvedUrl = authRepository.resolveServerUrl(srv, allowSchemeFallback)
+                val init = authRepository.quickConnectInitiate(resolvedUrl)
                 val secret = init.secret?.takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException("Quick Connect 未返回 Secret")
                 val code = init.code?.takeIf { it.isNotBlank() }
@@ -93,7 +101,7 @@ class LoginViewModel(
                 repeat(MAX_QC_POLLS) {
                     if (!isActive) return@launch
                     delay(QC_POLL_INTERVAL_MS)
-                    val poll = authRepository.quickConnectPoll(srv, secret)
+                    val poll = authRepository.quickConnectPoll(resolvedUrl, secret)
                     if (poll.authenticated == true) {
                         authenticated = true
                         return@repeat
@@ -106,7 +114,7 @@ class LoginViewModel(
                 }
 
                 _uiState.value = LoginUiState.Loading("授权成功，正在完成登录…")
-                authRepository.quickConnectAuthenticate(srv, secret)
+                authRepository.quickConnectAuthenticate(resolvedUrl, secret)
                 _uiState.value = LoginUiState.Success
             } catch (ce: CancellationException) {
                 throw ce

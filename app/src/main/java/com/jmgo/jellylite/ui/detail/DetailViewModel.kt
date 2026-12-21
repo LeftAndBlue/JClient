@@ -5,12 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
+import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.UserItemDataDto
+import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,8 +30,12 @@ data class DetailUiState(
     val backdropUrl: String? = null,
     val badges: List<MediaBadge> = emptyList(),
     val seasons: List<SeasonUi> = emptyList(),
+    val selectedSeasonIndex: Int = -1,
     val episodes: List<EpisodeUi> = emptyList(),
     val rawEpisodes: List<BaseItemDto> = emptyList(),
+    val targetEpisodeId: String? = null,
+    val targetEpisodeIndex: Int = -1,
+    val episodeListRevision: Int = 0,
     val people: List<PersonUi> = emptyList(),
     val similarItems: List<PosterItemUi> = emptyList(),
     val error: String? = null
@@ -39,7 +47,8 @@ data class DetailUiState(
 class DetailViewModel(
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
-    private val swrCache: SwrCache<String, Any>
+    private val swrCache: SwrCache<String, Any>,
+    private val playbackReporter: PlaybackReporter? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailUiState(loading = true))
@@ -51,6 +60,8 @@ class DetailViewModel(
     private var serverUrl: String = ""
     private var userId: String = ""
     private var seriesId: String = ""
+    private var anchorEpisode: BaseItemDto? = null
+    private var episodeListRevision: Int = 0
     private var selectSeasonJob: Job? = null
 
     fun loadDetail(itemId: String) {
@@ -62,6 +73,7 @@ class DetailViewModel(
                 serverUrl = session.serverUrl
                 userId = session.userId
 
+                playbackReporter?.awaitPendingStop()
                 val detail = apiClient.getItemDetail(session.userId, itemId)
                 val posterUrl = detail.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }?.let { tag ->
                     ImageUrlBuilder.primary(session.serverUrl, detail.id, tag, fillWidth = 480, quality = 85)
@@ -78,15 +90,79 @@ class DetailViewModel(
                 val people = mapPeople(detail, session.serverUrl)
 
                 var seasonsUi = emptyList<SeasonUi>()
+                var selectedSeasonIndex = -1
                 var rawEps = emptyList<BaseItemDto>()
                 var episodesUi = emptyList<EpisodeUi>()
+                var targetEpisodeId: String? = null
+                var targetEpisodeIndex = -1
+                var nextRevision = episodeListRevision
 
                 if (detail.type.equals("Series", ignoreCase = true)) {
                     seriesId = detail.id
-                    val seasonDtos = apiClient.getSeasons(detail.id, session.userId).items.orEmpty()
-                    val selectedSeason = seasonDtos.firstOrNull { it.userData?.played != true }
-                        ?: seasonDtos.firstOrNull()
+                    val (seasonDtos, resumeEp, nextUpEp, latestPlayedEp) = coroutineScope {
+                        val seasonsDeferred = async {
+                            apiClient.getSeasons(detail.id, session.userId).items.orEmpty()
+                        }
+                        val resumeDeferred = async {
+                            try {
+                                apiClient.getResumeItems(session.userId, limit = 1, parentId = detail.id)
+                                    .items?.firstOrNull()
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                        val nextUpDeferred = async {
+                            try {
+                                apiClient.getNextUp(
+                                    session.userId,
+                                    limit = 1,
+                                    seriesId = detail.id,
+                                    enableResumable = false
+                                ).items?.firstOrNull()
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                        val latestPlayedDeferred = async {
+                            try {
+                                apiClient.getItems(
+                                    userId = session.userId,
+                                    query = ItemQuery(
+                                        parentId = detail.id,
+                                        includeItemTypes = listOf("Episode"),
+                                        filters = listOf("IsPlayed"),
+                                        sortBy = "DatePlayed",
+                                        sortOrder = "Descending",
+                                        limit = 1,
+                                        fields = listOf("BasicSyncInfo")
+                                    )
+                                ).items?.firstOrNull()
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                        SeriesAnchorInputs(
+                            seasons = seasonsDeferred.await(),
+                            resumeEp = resumeDeferred.await(),
+                            nextUpEp = nextUpDeferred.await(),
+                            latestPlayedEp = latestPlayedDeferred.await()
+                        )
+                    }
+                    val anchor = DetailEpisodeLocator.selectSeriesAnchor(
+                        resumeEpisode = resumeEp,
+                        nextUpEpisode = nextUpEp,
+                        latestPlayedEpisode = latestPlayedEp
+                    )
+                    anchorEpisode = anchor
+                    val selectedSeason = DetailEpisodeLocator.selectInitialSeason(seasonDtos, anchor)
                     if (selectedSeason != null) {
+                        selectedSeasonIndex = seasonDtos.indexOfFirst { it.id == selectedSeason.id }
                         seasonsUi = seasonDtos.map { s ->
                             SeasonUi(
                                 id = s.id,
@@ -95,8 +171,25 @@ class DetailViewModel(
                             )
                         }
                         rawEps = apiClient.getEpisodes(detail.id, session.userId, selectedSeason.id).items.orEmpty()
-                        episodesUi = rawEps.map { it.toEpisodeUi(session.serverUrl) }
+                        val targetEp = DetailEpisodeLocator.selectTargetEpisode(rawEps, anchor?.id)
+                        targetEpisodeId = targetEp?.id
+                        targetEpisodeIndex = if (targetEp != null) {
+                            rawEps.indexOfFirst { it.id == targetEp.id }
+                        } else {
+                            -1
+                        }
+                        episodesUi = rawEps.map { ep ->
+                            ep.toEpisodeUi(
+                                server = session.serverUrl,
+                                isCurrentTarget = ep.id == targetEpisodeId
+                            )
+                        }
+                        episodeListRevision += 1
+                        nextRevision = episodeListRevision
                     }
+                } else {
+                    seriesId = ""
+                    anchorEpisode = null
                 }
 
                 // Series 容器自身通常无 MediaSources，回退取当前季首集 MediaSource 解析 4K/DV/Atmos 角标
@@ -138,8 +231,12 @@ class DetailViewModel(
                     backdropUrl = backdropUrl,
                     badges = badges,
                     seasons = seasonsUi,
+                    selectedSeasonIndex = selectedSeasonIndex,
                     episodes = episodesUi,
                     rawEpisodes = rawEps,
+                    targetEpisodeId = targetEpisodeId,
+                    targetEpisodeIndex = targetEpisodeIndex,
+                    episodeListRevision = nextRevision,
                     people = people,
                     similarItems = similarItems,
                     error = null
@@ -166,10 +263,29 @@ class DetailViewModel(
                 val updatedSeasons = _uiState.value.seasons.map { s ->
                     s.copy(selected = s.id == seasonId)
                 }
+                val selectedSeasonIndex = updatedSeasons.indexOfFirst { it.id == seasonId }
+                val seasonAnchorId = anchorEpisode?.takeIf { it.seasonId == seasonId }?.id
+                val targetEp = DetailEpisodeLocator.selectTargetEpisode(rawEps, seasonAnchorId)
+                val targetEpisodeId = targetEp?.id
+                val targetEpisodeIndex = if (targetEp != null) {
+                    rawEps.indexOfFirst { it.id == targetEp.id }
+                } else {
+                    -1
+                }
+                episodeListRevision += 1
                 _uiState.value = _uiState.value.copy(
                     seasons = updatedSeasons,
+                    selectedSeasonIndex = selectedSeasonIndex,
                     rawEpisodes = rawEps,
-                    episodes = rawEps.map { it.toEpisodeUi(serverUrl) }
+                    episodes = rawEps.map { ep ->
+                        ep.toEpisodeUi(
+                            server = serverUrl,
+                            isCurrentTarget = ep.id == targetEpisodeId
+                        )
+                    },
+                    targetEpisodeId = targetEpisodeId,
+                    targetEpisodeIndex = targetEpisodeIndex,
+                    episodeListRevision = episodeListRevision
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -201,13 +317,14 @@ class DetailViewModel(
         val state = _uiState.value
         val item = state.item ?: return null
         if (item.type.equals("Series", ignoreCase = true)) {
-            val ep = state.rawEpisodes.firstOrNull { it.userData?.played != true }
-                ?: state.rawEpisodes.firstOrNull()
+            val ep = state.targetEpisodeId?.let { id ->
+                state.rawEpisodes.firstOrNull { it.id == id }
+            } ?: DetailEpisodeLocator.selectTargetEpisode(state.rawEpisodes)
                 ?: return null
-            val ticks = if (restart) 0L else ep.userData?.playbackPositionTicks
+            val ticks = if (restart) 0L else null
             return ep.id to ticks
         }
-        val ticks = if (restart) 0L else item.userData?.playbackPositionTicks
+        val ticks = if (restart) 0L else null
         return item.id to ticks
     }
 
@@ -269,7 +386,7 @@ class DetailViewModel(
         }
     }
 
-    private fun BaseItemDto.toEpisodeUi(server: String): EpisodeUi {
+    private fun BaseItemDto.toEpisodeUi(server: String, isCurrentTarget: Boolean): EpisodeUi {
         val thumbTag = imageTags?.get("Primary")
         val url = thumbTag?.let { ImageUrlBuilder.primary(server, id, it, fillWidth = 320) }
         return EpisodeUi(
@@ -278,9 +395,18 @@ class DetailViewModel(
             title = name.orEmpty(),
             overview = overview,
             thumbUrl = url,
-            playedPercentage = userData?.playedPercentage
+            playedPercentage = userData?.playedPercentage,
+            isCurrentTarget = isCurrentTarget,
+            isPlayed = userData?.played == true
         )
     }
+
+    private data class SeriesAnchorInputs(
+        val seasons: List<BaseItemDto>,
+        val resumeEp: BaseItemDto?,
+        val nextUpEp: BaseItemDto?,
+        val latestPlayedEp: BaseItemDto?
+    )
 
     companion object {
         private const val MAX_ACTORS = 20

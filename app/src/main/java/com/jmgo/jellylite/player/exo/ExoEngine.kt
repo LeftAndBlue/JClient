@@ -99,6 +99,15 @@ class ExoEngine(
                     }
                 }
                 Player.STATE_ENDED -> {
+                    val durMs = p.duration
+                    val durSec = if (durMs != C.TIME_UNSET && durMs > 0L) {
+                        durMs / 1000.0
+                    } else {
+                        _state.value.durationSec
+                    }
+                    if (durSec > 0.0) {
+                        _state.update { it.copy(positionSec = durSec, durationSec = durSec) }
+                    }
                     _events.tryEmit(EngineEvent.EndFile(reason = 0, error = 0))
                 }
                 else -> Unit
@@ -268,12 +277,13 @@ class ExoEngine(
                 subtitleTracks = emptyList()
             )
         }
-        exo.setMediaItem(mediaItem)
-        exo.prepare()
         val startMs = (startSec * 1000.0).toLong().coerceAtLeast(0L)
         if (startMs > 0L) {
-            exo.seekTo(startMs)
+            exo.setMediaItem(mediaItem, startMs)
+        } else {
+            exo.setMediaItem(mediaItem)
         }
+        exo.prepare()
         exo.playWhenReady = true
         startPolling()
     }

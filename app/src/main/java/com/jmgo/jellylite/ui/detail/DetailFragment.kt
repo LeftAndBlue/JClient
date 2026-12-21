@@ -49,6 +49,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private var backdropLoaded = false
     private var renderedPosterUrl: String? = null
     private var renderedBadges: List<MediaBadge>? = null
+    private var lastScrolledEpisodeRevision: Int = -1
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -64,12 +65,11 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             viewModel.selectSeason(season.id)
         }
         episodeAdapter = EpisodeAdapter { ep ->
-            val raw = viewModel.uiState.value.rawEpisodes.firstOrNull { it.id == ep.id }
             Navigator.push(
                 parentFragmentManager,
                 PlayerFragment.newInstance(
                     itemId = ep.id,
-                    resumeTicks = raw?.userData?.playbackPositionTicks
+                    resumeTicks = null
                 )
             )
         }
@@ -194,10 +194,29 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         binding.tvTagline.visibility = if (tagline.isNotEmpty()) View.VISIBLE else View.GONE
         binding.tvOverview.text = item.overview.orEmpty()
 
-        val hasResume = (item.userData?.playbackPositionTicks ?: 0L) > 0L ||
-            state.rawEpisodes.any { (it.userData?.playbackPositionTicks ?: 0L) > 0L }
-        binding.btnPlay.setText(if (hasResume) R.string.detail_resume else R.string.detail_play)
-        binding.btnPlayRestart.visibility = if (hasResume) View.VISIBLE else View.GONE
+        val isSeries = item.type.equals("Series", ignoreCase = true)
+        if (isSeries) {
+            val targetEp = state.targetEpisodeId?.let { id ->
+                state.rawEpisodes.firstOrNull { it.id == id }
+            } ?: state.rawEpisodes.firstOrNull()
+            val targetHasResume = (targetEp?.userData?.playbackPositionTicks ?: 0L) > 0L
+            val hasProgressBeyondFirst = state.targetEpisodeIndex > 0
+            val epNum = targetEp?.indexNumber?.takeIf { it > 0 }
+            if (targetHasResume || hasProgressBeyondFirst) {
+                binding.btnPlay.text = if (epNum != null) {
+                    getString(R.string.detail_resume_episode_fmt, epNum)
+                } else {
+                    getString(R.string.detail_resume)
+                }
+            } else {
+                binding.btnPlay.setText(R.string.detail_play)
+            }
+            binding.btnPlayRestart.visibility = if (targetHasResume) View.VISIBLE else View.GONE
+        } else {
+            val hasResume = (item.userData?.playbackPositionTicks ?: 0L) > 0L
+            binding.btnPlay.setText(if (hasResume) R.string.detail_resume else R.string.detail_play)
+            binding.btnPlayRestart.visibility = if (hasResume) View.VISIBLE else View.GONE
+        }
 
         val isFav = item.userData?.isFavorite == true
         val isPlayed = item.userData?.played == true
@@ -254,6 +273,27 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         val hasEpisodes = state.episodes.isNotEmpty()
         binding.tvEpisodesTitle.visibility = if (hasEpisodes) View.VISIBLE else View.GONE
         binding.rvEpisodes.visibility = if (hasEpisodes) View.VISIBLE else View.GONE
+
+        if (state.episodeListRevision != lastScrolledEpisodeRevision) {
+            lastScrolledEpisodeRevision = state.episodeListRevision
+            val offsetPx = (16 * resources.displayMetrics.density).toInt()
+            if (hasSeasons && state.selectedSeasonIndex >= 0) {
+                val seasonIdx = state.selectedSeasonIndex
+                binding.rvSeasons.post {
+                    val b = bindingOrNull ?: return@post
+                    (b.rvSeasons.layoutManager as? LinearLayoutManager)
+                        ?.scrollToPositionWithOffset(seasonIdx, offsetPx)
+                }
+            }
+            if (hasEpisodes && state.targetEpisodeIndex >= 0) {
+                val epIdx = state.targetEpisodeIndex
+                binding.rvEpisodes.post {
+                    val b = bindingOrNull ?: return@post
+                    (b.rvEpisodes.layoutManager as? LinearLayoutManager)
+                        ?.scrollToPositionWithOffset(epIdx, offsetPx)
+                }
+            }
+        }
 
         peopleAdapter.submitList(state.people)
         val hasPeople = state.people.isNotEmpty()
@@ -329,6 +369,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         backdropLoaded = false
         renderedPosterUrl = null
         renderedBadges = null
+        lastScrolledEpisodeRevision = -1
         super.onDestroyView()
     }
 

@@ -314,13 +314,22 @@ class VideoPlaybackController(
             val targetItemId = detail.id
             episodesJob = scope.launch {
                 try {
-                    val result = apiClient.getEpisodes(
+                    var items = apiClient.getEpisodes(
                         seriesId = detail.seriesId,
                         userId = session.userId,
                         seasonId = detail.seasonId
-                    )
+                    ).items.orEmpty()
+                    if (!detail.seasonId.isNullOrBlank() &&
+                        (items.isEmpty() || items.none { it.id == targetItemId })
+                    ) {
+                        items = apiClient.getEpisodes(
+                            seriesId = detail.seriesId,
+                            userId = session.userId,
+                            seasonId = null
+                        ).items.orEmpty()
+                    }
                     if (_currentItem.value?.id == targetItemId) {
-                        _episodes.value = result.items.orEmpty()
+                        _episodes.value = items
                     }
                 } catch (ce: CancellationException) {
                     throw ce
@@ -617,6 +626,17 @@ class VideoPlaybackController(
         } finally {
             fallbackInProgress = false
         }
+    }
+
+    fun markCurrentPlaybackCompleted() {
+        val current = _currentItem.value ?: return
+        val st = _activeEngine.value?.state?.value
+        val currentPosTicks = ((st?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+        val engineDurTicks = ((st?.durationSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+        val itemDurTicks = current.runTimeTicks ?: 0L
+        val finalTicks = maxOf(currentPosTicks, engineDurTicks, itemDurTicks).coerceAtLeast(0L)
+        reporter.onStopped(finalTicks)
+        swrCache.clear()
     }
 
     fun stop() {

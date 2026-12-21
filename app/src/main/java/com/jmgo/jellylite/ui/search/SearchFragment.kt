@@ -127,7 +127,7 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
                     parentFragmentManager,
                     PlayerFragment.newInstance(
                         itemId = result.item.id,
-                        resumeTicks = result.item.userData?.playbackPositionTicks
+                        resumeTicks = null
                     )
                 )
             }

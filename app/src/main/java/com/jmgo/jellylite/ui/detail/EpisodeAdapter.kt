@@ -4,10 +4,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
+import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.ItemEpisodeBinding
 import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.UiAnimations
@@ -22,7 +24,9 @@ data class EpisodeUi(
     val title: String,
     val overview: String? = null,
     val thumbUrl: String? = null,
-    val playedPercentage: Double? = null
+    val playedPercentage: Double? = null,
+    val isCurrentTarget: Boolean = false,
+    val isPlayed: Boolean = false
 )
 
 /**
@@ -77,16 +81,32 @@ class EpisodeAdapter(
         }
 
         fun bind(item: EpisodeUi) {
-            val epBadge = item.indexNumber?.takeIf { it > 0 }?.let { "第${it}集" }
+            val ctx = binding.root.context
+            binding.root.isSelected = item.isCurrentTarget
+            val baseBadge = item.indexNumber?.takeIf { it > 0 }?.let { "第${it}集" }
+            val epBadge = if (item.isCurrentTarget) {
+                if (baseBadge != null) "▶ $baseBadge" else "▶ 当前"
+            } else {
+                baseBadge
+            }
             if (epBadge != null) {
                 binding.tvEpisodeBadge.text = epBadge
+                binding.tvEpisodeBadge.setBackgroundResource(
+                    if (item.isCurrentTarget) R.drawable.bg_player_card_badge_active else R.drawable.bg_player_card_badge
+                )
+                binding.tvEpisodeBadge.setTextColor(
+                    ContextCompat.getColor(
+                        ctx,
+                        if (item.isCurrentTarget) R.color.on_accent else R.color.media_text_primary
+                    )
+                )
                 binding.tvEpisodeBadge.visibility = View.VISIBLE
             } else {
                 binding.tvEpisodeBadge.visibility = View.GONE
             }
             val cleanTitle = MediaTitleFormatter.cleanEpisodeTitle(item.title, item.indexNumber)
             binding.tvEpisodeTitle.text = cleanTitle.ifBlank {
-                epBadge ?: MediaTitleFormatter.cleanDisplayTitle(item.title)
+                baseBadge ?: MediaTitleFormatter.cleanDisplayTitle(item.title)
             }
             binding.tvEpisodeOverview.text = item.overview.orEmpty()
             val pct = item.playedPercentage
