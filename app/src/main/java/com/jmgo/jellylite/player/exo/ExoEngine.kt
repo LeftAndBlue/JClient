@@ -1,9 +1,13 @@
 package com.jmgo.jellylite.player.exo
 
 import android.content.Context
+import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -15,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -24,6 +29,7 @@ import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
@@ -152,7 +158,7 @@ class ExoEngine(
         }
 
         override fun onCues(cueGroup: CueGroup) {
-            subtitleView?.setCues(cueGroup.cues)
+            subtitleView?.setCues(stripCueBackgrounds(cueGroup.cues))
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -221,6 +227,7 @@ class ExoEngine(
 
     fun attachSubtitleView(view: SubtitleView?) {
         subtitleView = view
+        view?.setStyle(NO_BACKGROUND_CAPTION_STYLE)
     }
 
     override fun load(request: PlaybackRequest) {
@@ -389,5 +396,43 @@ class ExoEngine(
     companion object {
         private const val POLL_INTERVAL_MS = 500L
         private const val TRACK_GROUP_STRIDE = 10_000
+
+        internal val NO_BACKGROUND_CAPTION_STYLE = CaptionStyleCompat(
+            Color.WHITE,
+            Color.TRANSPARENT,
+            Color.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+            Color.BLACK,
+            null
+        )
+
+        internal fun stripCueBackgrounds(cues: List<Cue>): List<Cue> {
+            if (cues.isEmpty()) return cues
+            return cues.map(::stripCueBackground)
+        }
+
+        internal fun stripCueBackground(cue: Cue): Cue {
+            val text = cue.text
+            val cleanedText: CharSequence? = if (text is Spanned) {
+                val bgSpans = text.getSpans(0, text.length, BackgroundColorSpan::class.java)
+                if (bgSpans.isNotEmpty()) {
+                    SpannableStringBuilder(text).apply {
+                        bgSpans.forEach { removeSpan(it) }
+                    }
+                } else {
+                    text
+                }
+            } else {
+                text
+            }
+            if (!cue.windowColorSet && cleanedText === text) {
+                return cue
+            }
+            val builder = cue.buildUpon().clearWindowColor()
+            if (cleanedText != null && cleanedText !== text) {
+                builder.setText(cleanedText)
+            }
+            return builder.build()
+        }
     }
 }

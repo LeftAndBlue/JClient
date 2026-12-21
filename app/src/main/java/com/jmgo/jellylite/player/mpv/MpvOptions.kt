@@ -34,6 +34,7 @@ object MpvOptions {
         "sub-auto" to "no",
         "sub-ass-override" to "no",
         "blend-subtitles" to "no",
+        "sub-back-color" to "#00000000",
         "sub-border-size" to "2.4",
         "sub-shadow-offset" to "1",
         // 局域网秒开 + 防抖缓冲策略
