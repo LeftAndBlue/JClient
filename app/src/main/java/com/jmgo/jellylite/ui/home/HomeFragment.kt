@@ -3,11 +3,13 @@ package com.jmgo.jellylite.ui.home
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.jmgo.jellylite.ui.common.GlassDialogs
@@ -20,17 +22,19 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
+import coil3.request.crossfade
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentHomeBinding
+import com.jmgo.jellylite.databinding.ItemHomeLibraryShelfBinding
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
-import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
+import com.jmgo.jellylite.ui.library.LibraryFragment
 import com.jmgo.jellylite.ui.music.MusicFragment
 import com.jmgo.jellylite.ui.music.MusicPlayerFragment
 import com.jmgo.jellylite.ui.music.MusicUiState
@@ -48,8 +52,8 @@ import com.jmgo.jellylite.ui.settings.SettingsFragment
 import kotlinx.coroutines.launch
 
 /**
- * B 站风格首页：顶部头像/搜索/图标按钮 + 分类 Tab（推荐 / 电影 / 剧集 / 音乐）。
- * 推荐 Tab 展示媒体库入口与多排货架；其余 Tab 展示全宽分类海报网格。
+ * Jellyfin 影院级首页：静态氛围底图 + 单行极简顶栏 + 横竖混排货架与按媒体库拆行。
+ * 其余 Tab（电影 / 剧集 / 音乐）展示全宽分类海报网格与歌曲列表。
  */
 class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
@@ -69,18 +73,28 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     private var nextUpCards: List<HomeCardUi> = emptyList()
     private var recentCards: List<HomeCardUi> = emptyList()
     private var topRatedCards: List<HomeCardUi> = emptyList()
+    private var libraryShelvesMap: Map<String, HomeLibraryShelfUi> = emptyMap()
     private var musicRawTracks: List<BaseItemDto> = emptyList()
     private var renderedAvatarUrl: String? = null
+    private var renderedBackdropUrl: String? = null
+    private var savedLibraryShelfId: String? = null
 
-    private lateinit var resumeAdapter: PosterAdapter
-    private lateinit var nextUpAdapter: PosterAdapter
-    private lateinit var recentAdapter: PosterAdapter
-    private lateinit var topRatedAdapter: PosterAdapter
+    private lateinit var resumeAdapter: HomeMediaCardAdapter
+    private lateinit var nextUpAdapter: HomeMediaCardAdapter
+    private lateinit var recentAdapter: HomeMediaCardAdapter
+    private lateinit var topRatedAdapter: HomeMediaCardAdapter
+    private val shelfHolders: LinkedHashMap<String, LibraryShelfViewHolder> = LinkedHashMap()
     private lateinit var categoryAdapter: PosterWallAdapter
     private lateinit var categoryLayoutManager: GridLayoutManager
     private lateinit var musicTrackAdapter: TrackAdapter
     private lateinit var musicTrackLayoutManager: LinearLayoutManager
     private var pendingFocusRestore: Boolean = false
+
+    private class LibraryShelfViewHolder(
+        val libraryId: String,
+        val binding: ItemHomeLibraryShelfBinding,
+        val adapter: HomeMediaCardAdapter
+    )
 
     private val tabViews: List<TextView>
         get() = listOf(binding.tabRecommended, binding.tabMovies, binding.tabSeries, binding.tabMusic)
@@ -93,20 +107,20 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        resumeAdapter = PosterAdapter { poster ->
-            val card = resumeCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
+        resumeAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
+            val card = resumeCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        nextUpAdapter = PosterAdapter { poster ->
-            val card = nextUpCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
+        nextUpAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
+            val card = nextUpCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        recentAdapter = PosterAdapter { poster ->
-            val card = recentCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
+        recentAdapter = HomeMediaCardAdapter(HomeCardStyle.POSTER) { poster ->
+            val card = recentCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        topRatedAdapter = PosterAdapter { poster ->
-            val card = topRatedCards.firstOrNull { it.poster.id == poster.id } ?: return@PosterAdapter
+        topRatedAdapter = HomeMediaCardAdapter(HomeCardStyle.POSTER) { poster ->
+            val card = topRatedCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
         categoryAdapter = PosterWallAdapter(
@@ -172,6 +186,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.btnUserAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
         binding.btnUserAvatar.clipToOutline = true
 
+        applyTopbarResponsive()
         selectTab(viewModel.selectedTab, initial = true)
 
         val musicPlayer = appContainer().musicPlayer
@@ -200,6 +215,25 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         categoryLayoutManager.spanCount = categorySpan()
+        applyTopbarResponsive()
+    }
+
+    private fun applyTopbarResponsive() {
+        val b = bindingOrNull ?: return
+        val compact = DeviceFormFactor.isCompactWidth(requireContext())
+        b.tvBrandName.visibility = if (compact) View.GONE else View.VISIBLE
+        val lp = b.layoutHomeTabs.layoutParams
+        if (lp is FrameLayout.LayoutParams) {
+            val targetGravity = if (compact) {
+                Gravity.START or Gravity.CENTER_VERTICAL
+            } else {
+                Gravity.CENTER
+            }
+            if (lp.gravity != targetGravity) {
+                lp.gravity = targetGravity
+                b.layoutHomeTabs.layoutParams = lp
+            }
+        }
     }
 
     private fun categorySpan(): Int =
@@ -279,7 +313,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
-    private fun setupHorizontalRow(rv: RecyclerView, adapter: PosterAdapter) {
+    private fun setupHorizontalRow(rv: RecyclerView, adapter: RecyclerView.Adapter<*>) {
         rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         rv.adapter = adapter
         rv.setHasFixedSize(false)
@@ -290,13 +324,16 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         nextUpCards = state.nextUp
         recentCards = state.recentlyAdded
         topRatedCards = state.topRated
+        libraryShelvesMap = state.libraryShelves.associateBy { it.libraryId }
 
         val initial = state.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "J"
         binding.tvUserAvatar.text = initial
         renderUserAvatar(state.avatarUrl)
+        renderAmbientBackdrop(state.ambientBackdropUrl)
 
         resumeAdapter.submitList(state.resume.map { it.poster })
         nextUpAdapter.submitList(state.nextUp.map { it.poster })
+        renderLibraryShelves(state.libraryShelves)
         recentAdapter.submitList(state.recentlyAdded.map { it.poster })
         topRatedAdapter.submitList(state.topRated.map { it.poster })
 
@@ -308,7 +345,10 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.tvNextUpTitle.visibility = if (hasNextUp) View.VISIBLE else View.GONE
         binding.rvNextUp.visibility = if (hasNextUp) View.VISIBLE else View.GONE
 
-        val hasRecent = state.recentlyAdded.isNotEmpty()
+        val hasLibraryShelves = state.libraryShelves.isNotEmpty()
+        binding.layoutLibraryShelves.visibility = if (hasLibraryShelves) View.VISIBLE else View.GONE
+
+        val hasRecent = !hasLibraryShelves && state.recentlyAdded.isNotEmpty()
         binding.tvRecentTitle.visibility = if (hasRecent) View.VISIBLE else View.GONE
         binding.rvRecentlyAdded.visibility = if (hasRecent) View.VISIBLE else View.GONE
 
@@ -316,7 +356,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.tvTopRatedTitle.visibility = if (hasTop) View.VISIBLE else View.GONE
         binding.rvTopRated.visibility = if (hasTop) View.VISIBLE else View.GONE
 
-        val hasAnyShelf = hasResume || hasNextUp || hasRecent || hasTop
+        val hasAnyShelf = hasResume || hasNextUp || hasLibraryShelves || hasRecent || hasTop
         when {
             state.error != null -> {
                 binding.tvStatus.visibility = View.VISIBLE
@@ -336,6 +376,89 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         if (pendingFocusRestore && !state.loading && hasAnyShelf && DeviceFormFactor.isTv(requireContext())) {
             pendingFocusRestore = false
             dispatchFocusRestore()
+        }
+    }
+
+    private fun renderAmbientBackdrop(url: String?) {
+        if (url == renderedBackdropUrl) return
+        renderedBackdropUrl = url
+        if (url.isNullOrBlank()) {
+            binding.ivHomeBackdrop.setImageDrawable(null)
+            binding.ivHomeBackdrop.visibility = View.GONE
+            return
+        }
+        binding.ivHomeBackdrop.visibility = View.VISIBLE
+        binding.ivHomeBackdrop.load(url) {
+            crossfade(300)
+        }
+    }
+
+    private fun renderLibraryShelves(shelves: List<HomeLibraryShelfUi>) {
+        val container = binding.layoutLibraryShelves
+        val desiredIds = shelves.map { it.libraryId }
+        val currentIds = shelfHolders.keys.toList()
+
+        if (desiredIds != currentIds) {
+            container.removeAllViews()
+            shelfHolders.clear()
+            val inflater = LayoutInflater.from(requireContext())
+            for (shelf in shelves) {
+                val shelfBinding = ItemHomeLibraryShelfBinding.inflate(inflater, container, false)
+                val libId = shelf.libraryId
+                val adapter = HomeMediaCardAdapter(HomeCardStyle.POSTER) { poster ->
+                    val currentShelf = libraryShelvesMap[libId] ?: return@HomeMediaCardAdapter
+                    val card = currentShelf.items.firstOrNull { it.poster.id == poster.id }
+                        ?: return@HomeMediaCardAdapter
+                    openLibraryShelfItem(currentShelf, card)
+                }
+                setupHorizontalRow(shelfBinding.rvShelfItems, adapter)
+                shelfBinding.tvShelfTitle.setOnClickListener {
+                    val currentShelf = libraryShelvesMap[libId] ?: return@setOnClickListener
+                    openLibraryPage(currentShelf)
+                }
+                shelfHolders[libId] = LibraryShelfViewHolder(libId, shelfBinding, adapter)
+                container.addView(shelfBinding.root)
+            }
+        }
+
+        for (shelf in shelves) {
+            val holder = shelfHolders[shelf.libraryId] ?: continue
+            holder.binding.tvShelfTitle.text =
+                getString(R.string.home_section_latest_library_fmt, shelf.libraryName) + "  ›"
+            holder.adapter.submitList(shelf.items.map { it.poster })
+        }
+    }
+
+    private fun openLibraryPage(shelf: HomeLibraryShelfUi) {
+        if (shelf.collectionType.equals("music", ignoreCase = true)) {
+            Navigator.push(
+                parentFragmentManager,
+                MusicFragment.newInstance(libraryId = shelf.libraryId, title = shelf.libraryName)
+            )
+        } else {
+            Navigator.push(
+                parentFragmentManager,
+                LibraryFragment.newInstance(
+                    libraryId = shelf.libraryId,
+                    title = shelf.libraryName,
+                    collectionType = shelf.collectionType
+                )
+            )
+        }
+    }
+
+    private fun openLibraryShelfItem(shelf: HomeLibraryShelfUi, card: HomeCardUi) {
+        if (card.item.type.equals("MusicAlbum", ignoreCase = true)) {
+            Navigator.push(
+                parentFragmentManager,
+                MusicFragment.newInstance(
+                    libraryId = shelf.libraryId,
+                    title = card.poster.title,
+                    initialAlbumId = card.item.id
+                )
+            )
+        } else {
+            Navigator.push(parentFragmentManager, DetailFragment.newInstance(card.item.id))
         }
     }
 
@@ -476,6 +599,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         if (b != null && focused != null) {
             val saved = saveRowFocus(focused, b.rvResume, FOCUS_RESUME) ||
                 saveRowFocus(focused, b.rvNextUp, FOCUS_NEXT_UP) ||
+                saveLibraryShelfFocus(focused) ||
                 saveRowFocus(focused, b.rvRecentlyAdded, FOCUS_RECENT) ||
                 saveRowFocus(focused, b.rvTopRated, FOCUS_TOP) ||
                 saveRowFocus(focused, b.rvCategory, FOCUS_CATEGORY) ||
@@ -505,6 +629,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             when (target) {
                 FOCUS_RESUME -> restoreRowFocus(b.rvResume, FOCUS_RESUME)
                 FOCUS_NEXT_UP -> restoreRowFocus(b.rvNextUp, FOCUS_NEXT_UP)
+                FOCUS_LIBRARY_SHELF -> restoreLibraryShelfFocus()
                 FOCUS_RECENT -> restoreRowFocus(b.rvRecentlyAdded, FOCUS_RECENT)
                 FOCUS_TOP -> restoreRowFocus(b.rvTopRated, FOCUS_TOP)
                 FOCUS_CATEGORY -> restoreRowFocus(b.rvCategory, FOCUS_CATEGORY)
@@ -549,8 +674,59 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
+    private fun saveLibraryShelfFocus(focused: View): Boolean {
+        for ((libId, holder) in shelfHolders) {
+            if (focused === holder.binding.tvShelfTitle) {
+                viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_LIBRARY_SHELF)
+                savedLibraryShelfId = libId
+                viewModel.focusMemory.save("lib_row_header_$libId", 1)
+                return true
+            }
+            val rv = holder.binding.rvShelfItems
+            val vh = rv.findContainingViewHolder(focused) ?: continue
+            val pos = vh.bindingAdapterPosition
+            if (pos == RecyclerView.NO_POSITION) continue
+            viewModel.focusMemory.save(SCOPE_TARGET, FOCUS_LIBRARY_SHELF)
+            savedLibraryShelfId = libId
+            viewModel.focusMemory.save("lib_row_header_$libId", 0)
+            viewModel.focusMemory.save("lib_row_$libId", pos)
+            return true
+        }
+        return false
+    }
+
+    private fun restoreLibraryShelfFocus() {
+        val libId = savedLibraryShelfId ?: return requestFallbackFocus()
+        val holder = shelfHolders[libId]
+        if (holder == null) {
+            pendingFocusRestore = true
+            requestFallbackFocus()
+            return
+        }
+        if (viewModel.focusMemory.restore("lib_row_header_$libId") == 1) {
+            holder.binding.tvShelfTitle.requestFocus()
+            return
+        }
+        val rv = holder.binding.rvShelfItems
+        val count = rv.adapter?.itemCount ?: 0
+        if (count <= 0) {
+            pendingFocusRestore = true
+            requestFallbackFocus()
+            return
+        }
+        val pos = (viewModel.focusMemory.restore("lib_row_$libId") ?: 0).coerceIn(0, count - 1)
+        rv.scrollToPosition(pos)
+        rv.post {
+            if (!isAdded || view == null) return@post
+            rv.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+                ?: requestFallbackFocus()
+        }
+    }
+
     override fun onDestroyView() {
         renderedAvatarUrl = null
+        renderedBackdropUrl = null
+        shelfHolders.clear()
         super.onDestroyView()
     }
 
@@ -571,5 +747,6 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         private const val FOCUS_TOP = 5
         private const val FOCUS_CATEGORY = 7
         private const val FOCUS_MUSIC_TRACKS = 8
+        private const val FOCUS_LIBRARY_SHELF = 9
     }
 }

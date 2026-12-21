@@ -88,6 +88,25 @@ class JellyfinUrlsTest {
     }
 
     @Test
+    fun latestItemsAndThumbImageUrlsAreBuiltCorrectly() {
+        val base = "http://nas.local:8096/jf/"
+        val latest = JellyfinUrls.latestItems(base, "u1", parentId = "libMovies", limit = 16)
+        assertTrue(latest.startsWith("http://nas.local:8096/jf/Users/u1/Items/Latest?"))
+        assertTrue(latest.contains("ParentId=libMovies"))
+        assertTrue(latest.contains("Limit=16"))
+        assertTrue(latest.contains("Fields=PrimaryImageAspectRatio"))
+
+        val latestAll = JellyfinUrls.latestItems(base, "u1", parentId = null, limit = 10)
+        assertFalse(latestAll.contains("ParentId="))
+
+        val thumb = ImageUrlBuilder.thumb(base, "it1", tag = "t123", fillWidth = 560, quality = 78)
+        assertEquals(
+            "http://nas.local:8096/jf/Items/it1/Images/Thumb?fillWidth=560&quality=78&format=WebP&tag=t123",
+            thumb
+        )
+    }
+
+    @Test
     fun videoStreamAndTrickplayUrlsAreBuiltCorrectly() {
         val stream = JellyfinUrls.videoStream("192.168.1.5:8096", "item9", "ms1")
         assertEquals("http://192.168.1.5:8096/Videos/item9/stream?static=true&mediaSourceId=ms1", stream)

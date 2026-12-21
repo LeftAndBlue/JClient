@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="screen_padding">32dp</dimen>
+    <dimen name="screen_padding">28dp</dimen>
+    <dimen name="home_landscape_card_width">220dp</dimen>
+    <dimen name="home_landscape_image_width">212dp</dimen>
+    <dimen name="home_landscape_image_height">119dp</dimen>
+    <dimen name="home_poster_card_width">134dp</dimen>
+    <dimen name="home_poster_image_width">126dp</dimen>
+    <dimen name="home_poster_image_height">189dp</dimen>
+    <dimen name="home_card_spacing">12dp</dimen>
+    <dimen name="home_section_margin_top">24dp</dimen>
+    <dimen name="home_section_title_size">18sp</dimen>
+    <dimen name="home_card_title_size">14sp</dimen>
+    <dimen name="home_card_subtitle_size">12sp</dimen>
 </resources>

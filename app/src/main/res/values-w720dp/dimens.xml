@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="screen_padding">32dp</dimen>
-    <dimen name="home_topbar_padding_horizontal">44dp</dimen>
-    <dimen name="home_tabs_padding_horizontal">32dp</dimen>
-    <dimen name="home_topbar_item_gap">24dp</dimen>
-    <dimen name="home_topbar_icon_gap">12dp</dimen>
+    <dimen name="home_topbar_padding_horizontal">32dp</dimen>
+    <dimen name="home_tabs_padding_horizontal">12dp</dimen>
+    <dimen name="home_topbar_item_gap">18dp</dimen>
+    <dimen name="home_topbar_icon_gap">8dp</dimen>
+
+    <dimen name="home_landscape_card_width">224dp</dimen>
+    <dimen name="home_landscape_image_width">216dp</dimen>
+    <dimen name="home_landscape_image_height">122dp</dimen>
+    <dimen name="home_poster_card_width">146dp</dimen>
+    <dimen name="home_poster_image_width">138dp</dimen>
+    <dimen name="home_poster_image_height">207dp</dimen>
+    <dimen name="home_card_spacing">14dp</dimen>
+    <dimen name="home_section_margin_top">24dp</dimen>
+    <dimen name="home_section_title_size">19sp</dimen>
+    <dimen name="home_card_title_size">14sp</dimen>
+    <dimen name="home_card_subtitle_size">12sp</dimen>
 </resources>

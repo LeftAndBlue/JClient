@@ -1,11 +1,13 @@
 package com.jmgo.jellylite.ui.detail
 
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -26,6 +28,7 @@ import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
+import com.jmgo.jellylite.ui.common.TvScrollMath
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.person.PersonFragment
@@ -50,6 +53,12 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private var renderedPosterUrl: String? = null
     private var renderedBadges: List<MediaBadge>? = null
     private var lastScrolledEpisodeRevision: Int = -1
+    private val focusRect = Rect()
+    private val globalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
+        if (newFocus != null) {
+            ensureFocusedSectionVisible(newFocus)
+        }
+    }
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -137,9 +146,77 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         if (itemId.isNotBlank()) {
             viewModel.loadDetail(itemId)
         }
+        binding.scrollDetail.viewTreeObserver.addOnGlobalFocusChangeListener(globalFocusListener)
         if (isTv) {
             binding.btnPlay.requestFocus()
         }
+    }
+
+    private fun ensureFocusedSectionVisible(focused: View) {
+        val b = bindingOrNull ?: return
+        val scroll = b.scrollDetail
+        if (focused === b.btnPlay || focused === b.btnPlayRestart ||
+            focused === b.btnFavorite || focused === b.btnPlayed || focused === b.btnBack
+        ) {
+            if (scroll.scrollY > 0) {
+                scroll.post { bindingOrNull?.scrollDetail?.smoothScrollTo(0, 0) }
+            }
+            return
+        }
+
+        val sectionPair = when {
+            isDescendantOf(focused, b.rvSeasons) -> b.tvSeasonsTitle to focused
+            isDescendantOf(focused, b.rvEpisodes) -> b.tvEpisodesTitle to focused
+            isDescendantOf(focused, b.rvPeople) -> b.tvPeopleTitle to focused
+            isDescendantOf(focused, b.rvSimilar) -> b.tvSimilarTitle to focused
+            else -> null
+        } ?: return
+
+        val (titleView, cardView) = sectionPair
+        scroll.post {
+            val cur = bindingOrNull ?: return@post
+            val sv = cur.scrollDetail
+            val viewportHeight = sv.height - sv.paddingTop - sv.paddingBottom
+            if (viewportHeight <= 0) return@post
+
+            val marginPx = (28 * resources.displayMetrics.density).toInt()
+            val sectionTop = if (titleView.visibility == View.VISIBLE) {
+                titleView.getDrawingRect(focusRect)
+                sv.offsetDescendantRectToMyCoords(titleView, focusRect)
+                focusRect.top
+            } else {
+                cardView.getDrawingRect(focusRect)
+                sv.offsetDescendantRectToMyCoords(cardView, focusRect)
+                focusRect.top
+            }
+            cardView.getDrawingRect(focusRect)
+            sv.offsetDescendantRectToMyCoords(cardView, focusRect)
+            val cardBottom = focusRect.bottom
+
+            val rawDelta = TvScrollMath.computeScrollDelta(
+                scrollY = sv.scrollY,
+                viewportHeight = viewportHeight,
+                targetTop = sectionTop,
+                targetBottom = cardBottom,
+                marginPx = marginPx
+            )
+            if (rawDelta != 0 && sv.childCount > 0) {
+                val maxScrollY = (sv.getChildAt(0).bottom - viewportHeight).coerceAtLeast(0)
+                val targetY = (sv.scrollY + rawDelta).coerceIn(0, maxScrollY)
+                if (targetY != sv.scrollY) {
+                    sv.smoothScrollBy(0, targetY - sv.scrollY)
+                }
+            }
+        }
+    }
+
+    private fun isDescendantOf(view: View, ancestor: View): Boolean {
+        var cur: View? = view
+        while (cur != null) {
+            if (cur === ancestor) return true
+            cur = cur.parent as? View
+        }
+        return false
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -365,6 +442,11 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     }
 
     override fun onDestroyView() {
+        bindingOrNull?.scrollDetail?.viewTreeObserver?.let { observer ->
+            if (observer.isAlive) {
+                observer.removeOnGlobalFocusChangeListener(globalFocusListener)
+            }
+        }
         // 视图销毁时重置图片与角标渲染标记，确保从播放页返回重建视图时背景大图与封面正常恢复
         backdropLoaded = false
         renderedPosterUrl = null

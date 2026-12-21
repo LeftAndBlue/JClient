@@ -14,16 +14,21 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
-    <ScrollView
+    <com.jmgo.jellylite.ui.common.TvScrollView
+        android:id="@+id/scroll_detail"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="@dimen/screen_padding">
+        android:clipToPadding="false"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
-            android:paddingBottom="48dp">
+            android:padding="@dimen/screen_padding"
+            android:paddingBottom="56dp">
 
             <ImageView
                 android:id="@+id/btn_back"
@@ -214,11 +219,13 @@
                 android:textSize="16sp"
                 android:visibility="gone" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_seasons"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:visibility="gone" />
 
             <TextView
@@ -231,11 +238,13 @@
                 android:textSize="16sp"
                 android:visibility="gone" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_episodes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:visibility="gone" />
 
             <TextView
@@ -248,11 +257,13 @@
                 android:textSize="16sp"
                 android:visibility="gone" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_people"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:visibility="gone" />
 
             <TextView
@@ -266,16 +277,17 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_similar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:clipChildren="false"
                 android:clipToPadding="false"
                 android:visibility="gone" />
 
         </LinearLayout>
 
-    </ScrollView>
+    </com.jmgo.jellylite.ui.common.TvScrollView>
 
 </FrameLayout>

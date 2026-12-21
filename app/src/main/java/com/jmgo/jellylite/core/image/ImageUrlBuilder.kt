@@ -26,6 +26,26 @@ object ImageUrlBuilder {
         }
     }
 
+    fun thumb(
+        serverUrl: String,
+        itemId: String,
+        tag: String? = null,
+        fillWidth: Int = 560,
+        quality: Int = 78
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        return buildString {
+            append(base)
+            append("/Items/").append(itemId)
+            append("/Images/Thumb?fillWidth=").append(fillWidth)
+            append("&quality=").append(quality)
+            append("&format=WebP")
+            if (!tag.isNullOrBlank()) {
+                append("&tag=").append(tag)
+            }
+        }
+    }
+
     fun person(
         serverUrl: String,
         personId: String,

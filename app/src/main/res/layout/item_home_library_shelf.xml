@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/tv_shelf_title"
+        style="@style/TextAppearance.JellyLite.SectionTitle"
+        android:layout_marginStart="-6dp"
+        android:background="@drawable/bg_shelf_header"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp" />
+
+    <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+        android:id="@+id/rv_shelf_items"
+        style="@style/Widget.JellyLite.Shelf" />
+
+</LinearLayout>

@@ -26,12 +26,21 @@ data class HomeCardUi(
     val item: BaseItemDto
 )
 
+data class HomeLibraryShelfUi(
+    val libraryId: String,
+    val libraryName: String,
+    val collectionType: String?,
+    val items: List<HomeCardUi>
+)
+
 data class HomeDataBundle(
     val resume: List<HomeCardUi>,
     val nextUp: List<HomeCardUi>,
+    val libraryShelves: List<HomeLibraryShelfUi>,
     val recentlyAdded: List<HomeCardUi>,
     val topRated: List<HomeCardUi>,
     val views: List<HomeCardUi>,
+    val ambientBackdropUrl: String? = null,
     val serverName: String,
     val userName: String,
     val avatarUrl: String? = null
@@ -41,9 +50,11 @@ data class HomeUiState(
     val loading: Boolean = false,
     val resume: List<HomeCardUi> = emptyList(),
     val nextUp: List<HomeCardUi> = emptyList(),
+    val libraryShelves: List<HomeLibraryShelfUi> = emptyList(),
     val recentlyAdded: List<HomeCardUi> = emptyList(),
     val topRated: List<HomeCardUi> = emptyList(),
     val views: List<HomeCardUi> = emptyList(),
+    val ambientBackdropUrl: String? = null,
     val serverName: String = "",
     val userName: String = "",
     val avatarUrl: String? = null,
@@ -81,7 +92,7 @@ class HomeViewModel(
                 ?.takeIf { it.isNotBlank() }
                 ?: "Jellyfin"
 
-            val cacheKey = "home:${session.userId}"
+            val cacheKey = "home_v2:${session.userId}"
             playbackReporter?.awaitPendingStop()
             val hasCached = swrCache.get(cacheKey) != null
             if (!hasCached) {
@@ -159,23 +170,6 @@ class HomeViewModel(
                 emptyList()
             }
         }
-        val recentDeferred = async {
-            try {
-                apiClient.getItems(
-                    userId = userId,
-                    query = ItemQuery(
-                        includeItemTypes = listOf("Movie", "Series"),
-                        sortBy = "DateCreated",
-                        sortOrder = "Descending",
-                        limit = 14
-                    )
-                ).items.orEmpty()
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                emptyList()
-            }
-        }
         val topDeferred = async {
             try {
                 apiClient.getItems(
@@ -200,27 +194,103 @@ class HomeViewModel(
         }
         val resolvedUserName = user?.name?.takeIf { it.isNotBlank() } ?: userName
 
-        val views = viewsDeferred.await().items.orEmpty().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
+        val rawViews = viewsDeferred.await().items.orEmpty()
+        val views = rawViews.map { it.toPosterHomeCard(serverUrl) }
+
+        val shelfViews = rawViews
+            .filter { HomeImageResolver.isHomeShelfLibrary(it) }
+            .take(MAX_LIBRARY_SHELVES)
+
+        val shelfResults = shelfViews.map { view ->
+            async {
+                val rawItems = fetchLatestForLibrary(userId = userId, libraryId = view.id)
+                view to rawItems
+            }
+        }.map { it.await() }
+
+        val libraryShelves = shelfResults.mapNotNull { (view, rawItems) ->
+            if (rawItems.isEmpty()) return@mapNotNull null
+            HomeLibraryShelfUi(
+                libraryId = view.id,
+                libraryName = view.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
+                collectionType = view.collectionType,
+                items = rawItems.map { it.toPosterHomeCard(serverUrl) }
+            )
+        }
+        val rawLibraryItems = shelfResults.flatMap { it.second }
+
+        val rawRecentItems = if (libraryShelves.isEmpty()) {
+            try {
+                apiClient.getItems(
+                    userId = userId,
+                    query = ItemQuery(
+                        includeItemTypes = listOf("Movie", "Series"),
+                        sortBy = "DateCreated",
+                        sortOrder = "Descending",
+                        limit = 14
+                    )
+                ).items.orEmpty()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+
         val reconciled = HomeResumeReconciler.reconcile(
             resumeItems = resumeDeferred.await().items.orEmpty(),
             nextUpItems = nextUpDeferred.await().items.orEmpty(),
             recentPlayedEpisodes = recentPlayedEpisodesDeferred.await()
         )
-        val resume = reconciled.resume.map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
-        val nextUp = reconciled.nextUp.map { it.toHomeCard(serverUrl, preferSeriesPoster = true) }
-        val recentlyAdded = recentDeferred.await().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
-        val topRated = topDeferred.await().map { it.toHomeCard(serverUrl, preferSeriesPoster = false) }
+        val resume = reconciled.resume.map { it.toLandscapeHomeCard(serverUrl) }
+        val nextUp = reconciled.nextUp.map { it.toLandscapeHomeCard(serverUrl) }
+        val recentlyAdded = rawRecentItems.map { it.toPosterHomeCard(serverUrl) }
+        val topRated = topDeferred.await().map { it.toPosterHomeCard(serverUrl) }
+        val ambientBackdropUrl = HomeImageResolver.resolveAmbientBackdropUrl(
+            serverUrl = serverUrl,
+            candidates = reconciled.resume + reconciled.nextUp + rawLibraryItems + rawRecentItems
+        )
 
         HomeDataBundle(
             resume = resume,
             nextUp = nextUp,
+            libraryShelves = libraryShelves,
             recentlyAdded = recentlyAdded,
             topRated = topRated,
             views = views,
+            ambientBackdropUrl = ambientBackdropUrl,
             serverName = serverName,
             userName = resolvedUserName,
             avatarUrl = avatarUrl
         )
+    }
+
+    private suspend fun fetchLatestForLibrary(userId: String, libraryId: String): List<BaseItemDto> {
+        val latest = try {
+            apiClient.getLatestItems(userId = userId, parentId = libraryId, limit = LATEST_SHELF_LIMIT)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        if (latest.isNotEmpty()) return latest
+        return try {
+            apiClient.getItems(
+                userId = userId,
+                query = ItemQuery(
+                    parentId = libraryId,
+                    sortBy = "DateCreated",
+                    sortOrder = "Descending",
+                    limit = LATEST_SHELF_LIMIT
+                )
+            ).items.orEmpty()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     private fun applyBundle(bundle: HomeDataBundle) {
@@ -228,9 +298,11 @@ class HomeViewModel(
             loading = false,
             resume = bundle.resume,
             nextUp = bundle.nextUp,
+            libraryShelves = bundle.libraryShelves,
             recentlyAdded = bundle.recentlyAdded,
             topRated = bundle.topRated,
             views = bundle.views,
+            ambientBackdropUrl = bundle.ambientBackdropUrl,
             serverName = bundle.serverName,
             userName = bundle.userName,
             avatarUrl = bundle.avatarUrl,
@@ -238,29 +310,16 @@ class HomeViewModel(
         )
     }
 
-    private fun BaseItemDto.toHomeCard(serverUrl: String, preferSeriesPoster: Boolean): HomeCardUi {
+    private fun BaseItemDto.toLandscapeHomeCard(serverUrl: String): HomeCardUi {
         val isEpisode = type.equals("Episode", ignoreCase = true)
-        val sId = seriesId
-        val seriesTag = seriesPrimaryImageTag?.takeIf { it.isNotBlank() }
-        val ownPrimaryTag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
-        val useSeries = preferSeriesPoster && isEpisode && !sId.isNullOrBlank() && seriesTag != null
-        val imgItemId = if (useSeries) sId else id
-        val imgTag = if (useSeries) seriesTag else ownPrimaryTag
-        val imageUrl = imgTag?.let { tag ->
-            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = imgItemId, tag = tag)
-        }
         val hasSeriesTitle = isEpisode && !seriesName.isNullOrBlank()
         val title = if (hasSeriesTitle) seriesName else name.orEmpty()
-        val episodeBadge = if (isEpisode) {
-            PosterItemUi.formatEpisodeBadge(parentIndexNumber, indexNumber)
-        } else {
-            null
-        }
         val subtitleOverride = if (hasSeriesTitle) {
             PosterItemUi.formatEpisodeSubtitle(parentIndexNumber, indexNumber, name)
         } else {
-            null
+            productionYear?.takeIf { it > 0 }?.toString()
         }
+        val imageUrl = HomeImageResolver.resolveLandscapeImageUrl(serverUrl, this)
 
         return HomeCardUi(
             poster = PosterItemUi(
@@ -273,9 +332,40 @@ class HomeViewModel(
                 played = userData?.played == true,
                 progressPercent = userData?.playedPercentage,
                 showUnwatchedBadge = false,
-                resolutionBadge = PosterItemUi.resolveResolutionBadge(this),
+                resolutionBadge = null,
                 subtitleOverride = subtitleOverride,
-                episodeBadge = episodeBadge
+                episodeBadge = null
+            ),
+            item = this
+        )
+    }
+
+    private fun BaseItemDto.toPosterHomeCard(serverUrl: String): HomeCardUi {
+        val isEpisode = type.equals("Episode", ignoreCase = true)
+        val isMusicAlbum = type.equals("MusicAlbum", ignoreCase = true)
+        val hasSeriesTitle = isEpisode && !seriesName.isNullOrBlank()
+        val title = if (hasSeriesTitle) seriesName else name.orEmpty()
+        val subtitleOverride = when {
+            hasSeriesTitle -> PosterItemUi.formatEpisodeSubtitle(parentIndexNumber, indexNumber, name)
+            isMusicAlbum -> albumArtist?.takeIf { it.isNotBlank() } ?: productionYear?.takeIf { it > 0 }?.toString()
+            else -> productionYear?.takeIf { it > 0 }?.toString()
+        }
+        val imageUrl = HomeImageResolver.resolvePosterImageUrl(serverUrl, this)
+
+        return HomeCardUi(
+            poster = PosterItemUi(
+                id = id,
+                title = title,
+                year = productionYear,
+                rating = communityRating,
+                imageUrl = imageUrl,
+                isFavorite = userData?.isFavorite == true,
+                played = userData?.played == true,
+                progressPercent = userData?.playedPercentage,
+                showUnwatchedBadge = false,
+                resolutionBadge = null,
+                subtitleOverride = subtitleOverride,
+                episodeBadge = null
             ),
             item = this
         )
@@ -283,5 +373,7 @@ class HomeViewModel(
 
     companion object {
         private const val HOME_TTL_MS = 5 * 60 * 1000L
+        private const val MAX_LIBRARY_SHELVES = 6
+        private const val LATEST_SHELF_LIMIT = 16
     }
 }

@@ -184,6 +184,13 @@ class JellyfinApiClient(
     suspend fun getItems(userId: String, query: ItemQuery): BaseItemDtoQueryResult =
         getJson(JellyfinUrls.items(baseUrl(), userId, query))
 
+    suspend fun getLatestItems(
+        userId: String,
+        parentId: String? = null,
+        limit: Int = 16
+    ): List<BaseItemDto> =
+        getJson(JellyfinUrls.latestItems(baseUrl(), userId, parentId, limit))
+
     suspend fun getFilters(userId: String, parentId: String): QueryFiltersLegacy =
         getJson(JellyfinUrls.filters(baseUrl(), userId, parentId))
 

@@ -198,6 +198,21 @@ object JellyfinUrls {
         return builder.build().toString()
     }
 
+    fun latestItems(
+        serverUrl: String,
+        userId: String,
+        parentId: String? = null,
+        limit: Int = 16
+    ): String {
+        val builder = baseBuilder(serverUrl, "Users/$userId/Items/Latest")
+            .addQueryParameter("Limit", limit.toString())
+            .addQueryParameter("Fields", "PrimaryImageAspectRatio")
+        parentId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("ParentId", it)
+        }
+        return builder.build().toString()
+    }
+
     fun items(serverUrl: String, userId: String, query: ItemQuery): String {
         val builder = baseBuilder(serverUrl, "Users/$userId/Items")
             .addQueryParameter("Recursive", "true")
