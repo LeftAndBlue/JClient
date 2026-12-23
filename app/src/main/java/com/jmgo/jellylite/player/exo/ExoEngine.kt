@@ -2,6 +2,7 @@ package com.jmgo.jellylite.player.exo
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,9 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
+import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
+import com.jmgo.jellylite.core.settings.SubtitleSizeOption
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
@@ -64,6 +68,7 @@ class ExoEngine(
     private var pendingFileLoaded: Boolean = false
     private var latestTrackGroups: List<Tracks.Group> = emptyList()
     private var externalSubTitles: Set<String> = emptySet()
+    private var currentSubtitleStyle: SubtitleStyleConfig = SubtitleStyleConfig.DEFAULT
 
     private val dataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -227,7 +232,59 @@ class ExoEngine(
 
     fun attachSubtitleView(view: SubtitleView?) {
         subtitleView = view
-        view?.setStyle(NO_BACKGROUND_CAPTION_STYLE)
+        if (view != null) {
+            applySubtitleStyleToView(view)
+        }
+    }
+
+    override fun setSubtitleStyle(style: SubtitleStyleConfig) {
+        currentSubtitleStyle = style
+        subtitleView?.let { applySubtitleStyleToView(it) }
+    }
+
+    override fun setSubtitleScale(scale: Double) {
+        setSubtitleStyle(currentSubtitleStyle.copy(size = SubtitleSizeOption.fromScale(scale)))
+    }
+
+    override fun setSubtitlePos(pos: Int) {
+        setSubtitleStyle(currentSubtitleStyle.copy(bottomPosition = SubtitleStyleConfig.clampPosition(pos)))
+    }
+
+    private fun applySubtitleStyleToView(view: SubtitleView) {
+        val style = currentSubtitleStyle
+        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * style.scale.toFloat())
+        view.setBottomPaddingFraction(SubtitleStyleConfig.exoBottomPaddingFraction(style.bottomPosition))
+        view.setApplyEmbeddedFontSizes(false)
+        view.setApplyEmbeddedStyles(style.isDefaultAppearance)
+
+        val (bgColor, edgeType, edgeColor) = when (style.backgroundStyle) {
+            SubtitleBackgroundStyle.OUTLINE -> Triple(
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK
+            )
+            SubtitleBackgroundStyle.SHADOW -> Triple(
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                0xCC000000.toInt()
+            )
+            SubtitleBackgroundStyle.TRANSLUCENT_BOX -> Triple(
+                0x99000000.toInt(),
+                CaptionStyleCompat.EDGE_TYPE_NONE,
+                Color.TRANSPARENT
+            )
+        }
+        val typeface = if (style.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        view.setStyle(
+            CaptionStyleCompat(
+                style.textColor.argb,
+                bgColor,
+                Color.TRANSPARENT,
+                edgeType,
+                edgeColor,
+                typeface
+            )
+        )
     }
 
     override fun load(request: PlaybackRequest) {
@@ -245,12 +302,7 @@ class ExoEngine(
 
         val extLabels = mutableSetOf<String>()
         val subConfigs = request.externalSubtitles.mapIndexedNotNull { idx, sub ->
-            val mimeType = when (sub.codec?.lowercase()) {
-                "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
-                "ass", "ssa" -> MimeTypes.TEXT_SSA
-                "vtt", "webvtt" -> MimeTypes.TEXT_VTT
-                else -> null
-            } ?: return@mapIndexedNotNull null
+            val mimeType = resolveSubtitleMimeType(sub.codec, sub.url) ?: return@mapIndexedNotNull null
 
             val label = sub.title?.takeIf { it.isNotBlank() } ?: "外挂字幕 #${idx + 1}"
             extLabels += label
@@ -338,6 +390,9 @@ class ExoEngine(
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
             subtitleView?.setCues(emptyList())
+            _state.update { st ->
+                st.copy(subtitleTracks = st.subtitleTracks.map { it.copy(selected = false) })
+            }
             return
         }
         val groupIdx = trackId / TRACK_GROUP_STRIDE
@@ -386,6 +441,23 @@ class ExoEngine(
         player = null
         exo.removeListener(playerListener)
         exo.release()
+    }
+
+    private fun resolveSubtitleMimeType(codec: String?, url: String): String? {
+        return when (codec?.lowercase()) {
+            "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+            null, "" -> {
+                val lowerUrl = url.substringBefore('?').lowercase()
+                when {
+                    lowerUrl.endsWith(".ass") || lowerUrl.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+                    lowerUrl.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+                    else -> MimeTypes.APPLICATION_SUBRIP
+                }
+            }
+            else -> null
+        }
     }
 
     private fun startPolling() {

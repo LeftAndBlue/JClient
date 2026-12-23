@@ -2,6 +2,7 @@ package com.jmgo.jellylite.player.engine
 
 import android.content.Context
 import android.view.Surface
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,6 +27,7 @@ interface PlaybackEngine {
     fun setSubtitleTrack(trackId: Int)
     fun setSpeed(speed: Double)
     fun setAspectRatioMode(mode: AspectRatioMode) {}
+    fun setSubtitleStyle(style: SubtitleStyleConfig) {}
     fun setSubtitleScale(scale: Double) {}
     fun setSubtitleDelay(delaySec: Double) {}
     fun setSubtitlePos(pos: Int) {}

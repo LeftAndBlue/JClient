@@ -32,6 +32,8 @@ import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
+import com.jmgo.jellylite.core.settings.SubtitleSizeOption
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.databinding.FragmentPlayerBinding
 import com.jmgo.jellylite.player.engine.AspectRatioMode
@@ -945,9 +947,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         }
                     )
                 }
-                if (viewModel.activeEngine.value is MpvEngine) {
-                    container.addView(buildSubtitleTuningSection())
-                }
+                container.addView(buildSubtitleTuningSection())
             }
             ActivePanel.AV -> {
                 binding.tvPanelTitle.setText(R.string.player_panel_av_title)
@@ -1063,66 +1063,77 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 this.tag = tag
                 text = label
                 textSize = 12f
+                maxLines = 1
                 gravity = Gravity.CENTER
                 isSelected = selected
                 isClickable = true
                 isFocusable = true
                 setBackgroundResource(R.drawable.bg_player_option_item)
-                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setPadding(dp(4), dp(6), dp(4), dp(6))
                 setTextColor(ContextCompat.getColorStateList(ctx, R.color.selector_player_pill_text))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(5)
+                    marginEnd = dp(4)
                 }
                 setOnClickListener { onClick() }
             }
         }
 
-        val curScale = viewModel.subtitleScale.value
+        val curSize = viewModel.subtitleStyle.value.size
         addSectionTitle(getString(R.string.player_sub_size_label))
         val sizeRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(0.75 to "小", 1.0 to "标准", 1.25 to "大", 1.5 to "特大").forEach { (sc, label) ->
+        SubtitleSizeOption.entries.forEach { option ->
             sizeRow.addView(
                 buildMiniChip(
-                    label = label,
-                    selected = kotlin.math.abs(curScale - sc) < 1e-3,
-                    tag = "sub_scale:$sc"
+                    label = option.shortLabel,
+                    selected = curSize == option,
+                    tag = "sub_scale:${option.name}"
                 ) {
-                    viewModel.setSubtitleScale(sc)
+                    viewModel.setSubtitleSize(option)
                 }
             )
         }
         wrapper.addView(sizeRow)
 
-        val curDelay = viewModel.subtitleDelaySec.value
-        val delayStr = String.format(Locale.US, "%+.1fs", curDelay).replace("+0.0s", "0.0s")
-        addSectionTitle("${getString(R.string.player_sub_delay_label)}（$delayStr）")
-        val delayRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        delayRow.addView(
-            buildMiniChip("-0.5s", false, tag = "sub_delay:-0.5") { viewModel.adjustSubtitleDelay(-0.5) }
-        )
-        delayRow.addView(
-            buildMiniChip("复位", kotlin.math.abs(curDelay) < 1e-3, tag = "sub_delay:reset") {
-                viewModel.resetSubtitleDelay()
-            }
-        )
-        delayRow.addView(
-            buildMiniChip("+0.5s", false, tag = "sub_delay:+0.5") { viewModel.adjustSubtitleDelay(0.5) }
-        )
-        wrapper.addView(delayRow)
-
         val curPos = viewModel.subtitlePos.value
         addSectionTitle("${getString(R.string.player_sub_pos_label)}（$curPos%）")
         val posRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         posRow.addView(
-            buildMiniChip("上移", false, tag = "sub_pos:-5") { viewModel.adjustSubtitlePos(-5) }
+            buildMiniChip("上移", false, tag = "sub_pos:-5") {
+                viewModel.adjustSubtitlePos(-SubtitleStyleConfig.POSITION_STEP)
+            }
         )
         posRow.addView(
-            buildMiniChip("复位", curPos == 100, tag = "sub_pos:reset") { viewModel.resetSubtitlePos() }
+            buildMiniChip(
+                "复位",
+                curPos == SubtitleStyleConfig.DEFAULT_POSITION,
+                tag = "sub_pos:reset"
+            ) { viewModel.resetSubtitlePos() }
         )
         posRow.addView(
-            buildMiniChip("下移", false, tag = "sub_pos:+5") { viewModel.adjustSubtitlePos(5) }
+            buildMiniChip("下移", false, tag = "sub_pos:+5") {
+                viewModel.adjustSubtitlePos(SubtitleStyleConfig.POSITION_STEP)
+            }
         )
         wrapper.addView(posRow)
+
+        if (viewModel.activeEngine.value is MpvEngine) {
+            val curDelay = viewModel.subtitleDelaySec.value
+            val delayStr = String.format(Locale.US, "%+.1fs", curDelay).replace("+0.0s", "0.0s")
+            addSectionTitle("${getString(R.string.player_sub_delay_label)}（$delayStr）")
+            val delayRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            delayRow.addView(
+                buildMiniChip("-0.5s", false, tag = "sub_delay:-0.5") { viewModel.adjustSubtitleDelay(-0.5) }
+            )
+            delayRow.addView(
+                buildMiniChip("复位", kotlin.math.abs(curDelay) < 1e-3, tag = "sub_delay:reset") {
+                    viewModel.resetSubtitleDelay()
+                }
+            )
+            delayRow.addView(
+                buildMiniChip("+0.5s", false, tag = "sub_delay:+0.5") { viewModel.adjustSubtitleDelay(0.5) }
+            )
+            wrapper.addView(delayRow)
+        }
 
         return wrapper
     }

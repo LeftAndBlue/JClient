@@ -12,6 +12,11 @@ import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.core.settings.SeekStepOption
+import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
+import com.jmgo.jellylite.core.settings.SubtitleLanguagePreference
+import com.jmgo.jellylite.core.settings.SubtitleSizeOption
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
+import com.jmgo.jellylite.core.settings.SubtitleTextColor
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
@@ -58,6 +63,13 @@ class SettingsViewModel(
 
     val seekStep: StateFlow<SeekStepOption> = playbackSettings.seekStepOption
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeekStepOption.DEFAULT)
+
+    val subtitleLangPref: StateFlow<SubtitleLanguagePreference> =
+        playbackSettings.subtitleLanguagePreference
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SubtitleLanguagePreference.DEFAULT)
+
+    val subtitleStyle: StateFlow<SubtitleStyleConfig> = playbackSettings.subtitleStyle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SubtitleStyleConfig.DEFAULT)
 
     private val _capabilitiesSummary = MutableStateFlow("")
     val capabilitiesSummary: StateFlow<String> = _capabilitiesSummary.asStateFlow()
@@ -172,5 +184,53 @@ class SettingsViewModel(
 
     fun cycleSeekStepOption(delta: Int = 1) {
         setSeekStepOption(seekStep.value.next(delta))
+    }
+
+    fun cycleSubtitleLanguagePreference(delta: Int = 1) {
+        val next = subtitleLangPref.value.next(delta)
+        viewModelScope.launch {
+            playbackSettings.setSubtitleLanguagePreference(next)
+        }
+    }
+
+    fun cycleSubtitleSize(delta: Int = 1) {
+        val next = subtitleStyle.value.size.next(delta)
+        viewModelScope.launch {
+            playbackSettings.setSubtitleSize(next)
+        }
+    }
+
+    fun cycleSubtitlePosition(delta: Int = 1) {
+        val next = SubtitleStyleConfig.cyclePosition(subtitleStyle.value.bottomPosition, delta)
+        viewModelScope.launch {
+            playbackSettings.setSubtitleBottomPosition(next)
+        }
+    }
+
+    fun cycleSubtitleTextColor(delta: Int = 1) {
+        val next = subtitleStyle.value.textColor.next(delta)
+        viewModelScope.launch {
+            playbackSettings.setSubtitleTextColor(next)
+        }
+    }
+
+    fun cycleSubtitleBackgroundStyle(delta: Int = 1) {
+        val next = subtitleStyle.value.backgroundStyle.next(delta)
+        viewModelScope.launch {
+            playbackSettings.setSubtitleBackgroundStyle(next)
+        }
+    }
+
+    fun toggleSubtitleBold() {
+        val next = !subtitleStyle.value.bold
+        viewModelScope.launch {
+            playbackSettings.setSubtitleBold(next)
+        }
+    }
+
+    fun resetSubtitleStyle() {
+        viewModelScope.launch {
+            playbackSettings.resetSubtitleStyle()
+        }
     }
 }

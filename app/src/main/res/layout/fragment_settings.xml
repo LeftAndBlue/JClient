@@ -164,10 +164,161 @@
             android:textSize="16sp" />
 
         <TextView
-            android:id="@+id/item_check_update"
+            android:id="@+id/tv_section_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/setting_section_subtitle"
+            android:textColor="@color/text_tertiary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/layout_subtitle_preview"
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_subtitle_preview"
+            android:clipChildren="true"
+            android:focusable="false"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
+
+            <TextView
+                android:id="@+id/tv_subtitle_preview"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/setting_subtitle_preview_sample"
+                android:textColor="@color/media_text_primary"
+                android:textSize="15sp" />
+
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/item_subtitle_lang"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_subtitle"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_subtitle_size"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_subtitle"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_subtitle_pos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_subtitle"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_subtitle_color"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_subtitle"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_subtitle_bg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_subtitle"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_subtitle_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_subtitle"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/item_subtitle_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_outlined"
+            android:clickable="true"
+            android:drawablePadding="12dp"
+            android:drawableStart="@drawable/ic_replay"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:text="@string/setting_subtitle_reset"
+            android:textColor="@color/text_secondary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/tv_section_system"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/setting_section_system"
+            android:textColor="@color/text_tertiary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/item_check_update"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_btn_outlined"
             android:clickable="true"
             android:drawablePadding="12dp"

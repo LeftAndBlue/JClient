@@ -1,11 +1,17 @@
 package com.jmgo.jellylite.ui.settings
 
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -15,6 +21,8 @@ import com.jmgo.jellylite.BuildConfig
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
+import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.databinding.FragmentSettingsBinding
 import com.jmgo.jellylite.ui.MainActivity
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
@@ -51,59 +59,19 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         binding.frameSettingsAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
         binding.frameSettingsAvatar.clipToOutline = true
 
-        binding.itemAudioPassthrough.setOnClickListener {
-            viewModel.cycleAudioPassthroughMode(1)
-        }
-        binding.itemAudioPassthrough.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        viewModel.cycleAudioPassthroughMode(-1)
-                        return@setOnKeyListener true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        viewModel.cycleAudioPassthroughMode(1)
-                        return@setOnKeyListener true
-                    }
-                }
-            }
-            false
-        }
-        binding.itemDvEngine.setOnClickListener {
-            viewModel.cycleDolbyVisionEngineMode(1)
-        }
-        binding.itemDvEngine.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        viewModel.cycleDolbyVisionEngineMode(-1)
-                        return@setOnKeyListener true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        viewModel.cycleDolbyVisionEngineMode(1)
-                        return@setOnKeyListener true
-                    }
-                }
-            }
-            false
-        }
-        binding.itemSeekStep.setOnClickListener {
-            viewModel.cycleSeekStepOption(1)
-        }
-        binding.itemSeekStep.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        viewModel.cycleSeekStepOption(-1)
-                        return@setOnKeyListener true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        viewModel.cycleSeekStepOption(1)
-                        return@setOnKeyListener true
-                    }
-                }
-            }
-            false
+        bindCycleSetting(binding.itemAudioPassthrough) { viewModel.cycleAudioPassthroughMode(it) }
+        bindCycleSetting(binding.itemDvEngine) { viewModel.cycleDolbyVisionEngineMode(it) }
+        bindCycleSetting(binding.itemSeekStep) { viewModel.cycleSeekStepOption(it) }
+
+        bindCycleSetting(binding.itemSubtitleLang) { viewModel.cycleSubtitleLanguagePreference(it) }
+        bindCycleSetting(binding.itemSubtitleSize) { viewModel.cycleSubtitleSize(it) }
+        bindCycleSetting(binding.itemSubtitlePos) { viewModel.cycleSubtitlePosition(it) }
+        bindCycleSetting(binding.itemSubtitleColor) { viewModel.cycleSubtitleTextColor(it) }
+        bindCycleSetting(binding.itemSubtitleBg) { viewModel.cycleSubtitleBackgroundStyle(it) }
+        bindCycleSetting(binding.itemSubtitleBold) { viewModel.toggleSubtitleBold() }
+        binding.itemSubtitleReset.setOnClickListener {
+            viewModel.resetSubtitleStyle()
+            Toast.makeText(requireContext(), R.string.setting_subtitle_reset_done, Toast.LENGTH_SHORT).show()
         }
         binding.itemCheckUpdate.text =
             getString(R.string.setting_check_update_fmt, BuildConfig.VERSION_NAME)
@@ -159,6 +127,32 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                     }
                 }
                 launch {
+                    viewModel.subtitleLangPref.collect { pref ->
+                        binding.itemSubtitleLang.text =
+                            getString(R.string.setting_subtitle_lang_fmt, pref.displayLabel)
+                    }
+                }
+                launch {
+                    viewModel.subtitleStyle.collect { style ->
+                        binding.itemSubtitleSize.text =
+                            getString(R.string.setting_subtitle_size_fmt, style.size.displayLabel)
+                        binding.itemSubtitlePos.text = getString(
+                            R.string.setting_subtitle_pos_fmt,
+                            SubtitleStyleConfig.formatPositionLabel(style.bottomPosition)
+                        )
+                        binding.itemSubtitleColor.text =
+                            getString(R.string.setting_subtitle_color_fmt, style.textColor.displayLabel)
+                        binding.itemSubtitleBg.text =
+                            getString(R.string.setting_subtitle_bg_fmt, style.backgroundStyle.displayLabel)
+                        val boldLabel = getString(
+                            if (style.bold) R.string.setting_toggle_on else R.string.setting_toggle_off
+                        )
+                        binding.itemSubtitleBold.text =
+                            getString(R.string.setting_subtitle_bold_fmt, boldLabel)
+                        renderSubtitlePreview(style)
+                    }
+                }
+                launch {
                     viewModel.capabilitiesSummary.collect { summary ->
                         binding.tvCapabilities.text = summary
                     }
@@ -179,6 +173,63 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                 null
             }
             (target ?: binding.itemAudioPassthrough).requestFocus()
+        }
+    }
+
+    private fun bindCycleSetting(view: View, onCycle: (Int) -> Unit) {
+        view.setOnClickListener { onCycle(1) }
+        view.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        onCycle(-1)
+                        return@setOnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        onCycle(1)
+                        return@setOnKeyListener true
+                    }
+                }
+            }
+            false
+        }
+    }
+
+    private fun renderSubtitlePreview(style: SubtitleStyleConfig) {
+        val density = resources.displayMetrics.density
+        val preview = binding.tvSubtitlePreview
+        preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, (14f * style.scale.toFloat()).coerceIn(10f, 26f))
+        preview.setTextColor(style.textColor.argb)
+        preview.setTypeface(if (style.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
+
+        val lp = preview.layoutParams as FrameLayout.LayoutParams
+        val offsetRatio = (SubtitleStyleConfig.MAX_POSITION - style.bottomPosition) /
+            (SubtitleStyleConfig.MAX_POSITION - SubtitleStyleConfig.MIN_POSITION).toFloat()
+        lp.bottomMargin = ((4f + offsetRatio * 42f) * density).toInt()
+        preview.layoutParams = lp
+
+        when (style.backgroundStyle) {
+            SubtitleBackgroundStyle.OUTLINE -> {
+                preview.background = null
+                preview.setPadding(0, 0, 0, 0)
+                preview.setShadowLayer(4f * density, 0f, 1.5f * density, Color.BLACK)
+            }
+            SubtitleBackgroundStyle.SHADOW -> {
+                preview.background = null
+                preview.setPadding(0, 0, 0, 0)
+                preview.setShadowLayer(6f * density, 1.5f * density, 2.5f * density, 0xDD000000.toInt())
+            }
+            SubtitleBackgroundStyle.TRANSLUCENT_BOX -> {
+                preview.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+                preview.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 6f * density
+                    setColor(0x99000000.toInt())
+                }
+                val padH = (10 * density).toInt()
+                val padV = (4 * density).toInt()
+                preview.setPadding(padH, padV, padH, padV)
+            }
         }
     }
 

@@ -2,6 +2,9 @@ package com.jmgo.jellylite.player.mpv
 
 import android.content.Context
 import android.view.Surface
+import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
+import com.jmgo.jellylite.core.settings.SubtitleSizeOption
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
@@ -48,6 +51,9 @@ class MpvEngine : PlaybackEngine {
     @Volatile
     private var voOutWidth: Long = 0L
 
+    @Volatile
+    private var currentSubtitleStyle: SubtitleStyleConfig = SubtitleStyleConfig.DEFAULT
+
     override val kind: EngineKind = EngineKind.MPV
 
     private val _state = MutableStateFlow(EngineState())
@@ -91,7 +97,9 @@ class MpvEngine : PlaybackEngine {
         instance.observeProperty("vo-configured", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("video-out-params/w", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         instance.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+        instance.observeProperty("track-list/count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
 
+        applySubtitleStyleToMpv(instance, currentSubtitleStyle)
         mpv = instance
     }
 
@@ -277,8 +285,14 @@ class MpvEngine : PlaybackEngine {
         _state.update { it.copy(aspectRatioMode = mode) }
     }
 
+    override fun setSubtitleStyle(style: SubtitleStyleConfig) {
+        currentSubtitleStyle = style
+        mpv?.let { applySubtitleStyleToMpv(it, style) }
+    }
+
     override fun setSubtitleScale(scale: Double) {
-        val clamped = scale.coerceIn(0.5, 2.0)
+        val clamped = scale.coerceIn(0.5, 2.5)
+        currentSubtitleStyle = currentSubtitleStyle.copy(size = SubtitleSizeOption.fromScale(clamped))
         mpv?.setPropertyDouble("sub-scale", clamped)
     }
 
@@ -288,8 +302,40 @@ class MpvEngine : PlaybackEngine {
     }
 
     override fun setSubtitlePos(pos: Int) {
-        val clamped = pos.coerceIn(50, 100)
+        val clamped = SubtitleStyleConfig.clampPosition(pos)
+        currentSubtitleStyle = currentSubtitleStyle.copy(bottomPosition = clamped)
         mpv?.setPropertyInt("sub-pos", clamped)
+    }
+
+    private fun applySubtitleStyleToMpv(instance: MPVLib, style: SubtitleStyleConfig) {
+        instance.setPropertyDouble("sub-scale", style.scale.coerceIn(0.5, 2.5))
+        instance.setPropertyInt("sub-pos", SubtitleStyleConfig.clampPosition(style.bottomPosition))
+        instance.setPropertyString("sub-color", style.textColor.mpvColor)
+        instance.setPropertyString("sub-bold", if (style.bold) "yes" else "no")
+        when (style.backgroundStyle) {
+            SubtitleBackgroundStyle.OUTLINE -> {
+                instance.setPropertyString("sub-border-style", "outline-and-shadow")
+                instance.setPropertyString("sub-border-color", "0.0/0.0/0.0/1.0")
+                instance.setPropertyDouble("sub-border-size", 2.4)
+                instance.setPropertyDouble("sub-shadow-offset", 1.0)
+                instance.setPropertyString("sub-back-color", "#00000000")
+            }
+            SubtitleBackgroundStyle.SHADOW -> {
+                instance.setPropertyString("sub-border-style", "outline-and-shadow")
+                instance.setPropertyString("sub-border-color", "0.0/0.0/0.0/0.85")
+                instance.setPropertyDouble("sub-border-size", 0.8)
+                instance.setPropertyDouble("sub-shadow-offset", 2.4)
+                instance.setPropertyString("sub-back-color", "#00000000")
+            }
+            SubtitleBackgroundStyle.TRANSLUCENT_BOX -> {
+                instance.setPropertyString("sub-border-style", "opaque-box")
+                instance.setPropertyString("sub-border-color", "0.0/0.0/0.0/0.0")
+                instance.setPropertyDouble("sub-border-size", 2.0)
+                instance.setPropertyDouble("sub-shadow-offset", 0.0)
+                instance.setPropertyString("sub-back-color", "0.0/0.0/0.0/0.55")
+            }
+        }
+        instance.setPropertyString("sub-ass-override", if (style.isDefaultAppearance) "no" else "yes")
     }
 
     override fun stop() {
@@ -357,10 +403,15 @@ class MpvEngine : PlaybackEngine {
     }
 
     private fun handlePropertyLong(property: String, value: Long) {
-        if (property == "video-out-params/w") {
-            voOutWidth = value
-            if (voConfigured && voOutWidth > 0L) {
-                _state.update { it.copy(firstFrameRendered = true) }
+        when (property) {
+            "video-out-params/w" -> {
+                voOutWidth = value
+                if (voConfigured && voOutWidth > 0L) {
+                    _state.update { it.copy(firstFrameRendered = true) }
+                }
+            }
+            "track-list/count" -> {
+                refreshTracks()
             }
         }
     }

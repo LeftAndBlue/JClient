@@ -12,6 +12,8 @@ import com.jmgo.jellylite.core.network.dto.ChapterInfoDto
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.core.settings.SeekStepOption
+import com.jmgo.jellylite.core.settings.SubtitleSizeOption
+import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
@@ -100,14 +102,19 @@ class PlayerViewModel(
     private val _aspectRatioMode = MutableStateFlow(AspectRatioMode.FIT)
     val aspectRatioMode: StateFlow<AspectRatioMode> = _aspectRatioMode.asStateFlow()
 
-    private val _subtitleScale = MutableStateFlow(1.0)
-    val subtitleScale: StateFlow<Double> = _subtitleScale.asStateFlow()
+    val subtitleStyle: StateFlow<SubtitleStyleConfig> = playbackSettings.subtitleStyle
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SubtitleStyleConfig.DEFAULT)
+
+    val subtitleScale: StateFlow<Double> = subtitleStyle
+        .map { it.scale }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SubtitleStyleConfig.DEFAULT.scale)
 
     private val _subtitleDelaySec = MutableStateFlow(0.0)
     val subtitleDelaySec: StateFlow<Double> = _subtitleDelaySec.asStateFlow()
 
-    private val _subtitlePos = MutableStateFlow(100)
-    val subtitlePos: StateFlow<Int> = _subtitlePos.asStateFlow()
+    val subtitlePos: StateFlow<Int> = subtitleStyle
+        .map { it.bottomPosition }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SubtitleStyleConfig.DEFAULT_POSITION)
 
     private var lastSeriesId: String? = null
 
@@ -209,19 +216,13 @@ class PlayerViewModel(
                     when (event) {
                         is EngineEvent.FileLoaded -> {
                             _isLoading.value = false
-                            // 切集 / 重载后自动恢复同剧倍速、字幕缩放/位置与延迟偏好
+                            // 切集 / 重载后自动恢复同剧倍速、画面比例与延迟偏好（字幕样式由 controller 统一持久化同步）
                             val sp = _selectedSpeed.value
                             if (kotlin.math.abs(sp - 1.0) > 1e-6) {
                                 controller.setSpeed(sp)
                             }
                             if (_aspectRatioMode.value != AspectRatioMode.FIT) {
                                 controller.setAspectRatioMode(_aspectRatioMode.value)
-                            }
-                            if (kotlin.math.abs(_subtitleScale.value - 1.0) > 1e-6) {
-                                controller.setSubtitleScale(_subtitleScale.value)
-                            }
-                            if (_subtitlePos.value != 100) {
-                                controller.setSubtitlePos(_subtitlePos.value)
                             }
                             if (kotlin.math.abs(_subtitleDelaySec.value) > 1e-6) {
                                 controller.setSubtitleDelay(_subtitleDelaySec.value)
@@ -384,10 +385,15 @@ class PlayerViewModel(
         controller.setAspectRatioMode(mode)
     }
 
+    fun setSubtitleSize(size: SubtitleSizeOption) {
+        controller.setSubtitleStyle(subtitleStyle.value.copy(size = size))
+        viewModelScope.launch {
+            playbackSettings.setSubtitleSize(size)
+        }
+    }
+
     fun setSubtitleScale(scale: Double) {
-        val clamped = scale.coerceIn(0.75, 1.5)
-        _subtitleScale.value = clamped
-        controller.setSubtitleScale(clamped)
+        setSubtitleSize(SubtitleSizeOption.fromScale(scale))
     }
 
     fun adjustSubtitleDelay(deltaSec: Double) {
@@ -403,14 +409,19 @@ class PlayerViewModel(
     }
 
     fun adjustSubtitlePos(delta: Int) {
-        val clamped = (_subtitlePos.value + delta).coerceIn(70, 100)
-        _subtitlePos.value = clamped
-        controller.setSubtitlePos(clamped)
+        val clamped = SubtitleStyleConfig.clampPosition(subtitlePos.value + delta)
+        controller.setSubtitleStyle(subtitleStyle.value.copy(bottomPosition = clamped))
+        viewModelScope.launch {
+            playbackSettings.setSubtitleBottomPosition(clamped)
+        }
     }
 
     fun resetSubtitlePos() {
-        _subtitlePos.value = 100
-        controller.setSubtitlePos(100)
+        val defPos = SubtitleStyleConfig.DEFAULT_POSITION
+        controller.setSubtitleStyle(subtitleStyle.value.copy(bottomPosition = defPos))
+        viewModelScope.launch {
+            playbackSettings.setSubtitleBottomPosition(defPos)
+        }
     }
 
     fun displayAudioTracks(): List<EngineTrack> {
