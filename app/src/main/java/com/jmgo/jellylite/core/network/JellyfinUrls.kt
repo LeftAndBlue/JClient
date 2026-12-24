@@ -348,7 +348,9 @@ object JellyfinUrls {
         deviceId: String,
         audioStreamIndex: Int? = null,
         maxWidth: Int? = null,
-        maxHeight: Int? = null
+        maxHeight: Int? = null,
+        subtitleStreamIndex: Int? = null,
+        subtitleMethod: String? = null
     ): String {
         val audioBitrate = if (maxBitrateBps <= 2_000_000) 128_000 else 192_000
         val videoBitrate = (maxBitrateBps - audioBitrate).coerceAtLeast(300_000)
@@ -375,6 +377,10 @@ object JellyfinUrls {
         }
         audioStreamIndex?.let {
             builder.addQueryParameter("audioStreamIndex", it.toString())
+        }
+        subtitleStreamIndex?.let {
+            builder.addQueryParameter("subtitleStreamIndex", it.toString())
+            builder.addQueryParameter("subtitleMethod", subtitleMethod ?: "Encode")
         }
         return builder.build().toString()
     }

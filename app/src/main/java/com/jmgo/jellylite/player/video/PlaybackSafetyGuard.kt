@@ -34,20 +34,42 @@ class PlaybackSafetyGuard(context: Context) {
     private var circuitBroken: Boolean = false
 
     init {
+        val now = System.currentTimeMillis()
         val wasDirty = prefs.getBoolean(KEY_MPV_DIRTY_START, false)
         val storedBroken = prefs.getBoolean(KEY_MPV_CIRCUIT_BROKEN, false)
+        val brokenAtMs = prefs.getLong(KEY_MPV_CIRCUIT_BROKEN_AT_MS, 0L)
         if (wasDirty) {
             circuitBroken = true
             prefs.edit()
                 .putBoolean(KEY_MPV_DIRTY_START, false)
                 .putBoolean(KEY_MPV_CIRCUIT_BROKEN, true)
+                .putLong(KEY_MPV_CIRCUIT_BROKEN_AT_MS, now)
                 .apply()
+        } else if (storedBroken) {
+            val expired = brokenAtMs <= 0L || (now - brokenAtMs) >= CIRCUIT_BREAKER_TTL_MS
+            if (expired) {
+                circuitBroken = false
+                prefs.edit()
+                    .putBoolean(KEY_MPV_CIRCUIT_BROKEN, false)
+                    .remove(KEY_MPV_CIRCUIT_BROKEN_AT_MS)
+                    .apply()
+            } else {
+                circuitBroken = true
+            }
         } else {
-            circuitBroken = storedBroken
+            circuitBroken = false
         }
     }
 
-    fun isMpvCircuitBroken(): Boolean = circuitBroken
+    fun isMpvCircuitBroken(): Boolean {
+        if (!circuitBroken) return false
+        val brokenAtMs = prefs.getLong(KEY_MPV_CIRCUIT_BROKEN_AT_MS, 0L)
+        if (brokenAtMs > 0L && (System.currentTimeMillis() - brokenAtMs) >= CIRCUIT_BREAKER_TTL_MS) {
+            resetMpvCircuitBreaker()
+            return false
+        }
+        return true
+    }
 
     /**
      * 在 libmpv 视频起播前同步落盘标记；若驱动死锁导致系统断电重启，下次启动即可检测并触发熔断。
@@ -70,6 +92,7 @@ class PlaybackSafetyGuard(context: Context) {
         prefs.edit()
             .putBoolean(KEY_MPV_DIRTY_START, false)
             .putBoolean(KEY_MPV_CIRCUIT_BROKEN, true)
+            .putLong(KEY_MPV_CIRCUIT_BROKEN_AT_MS, System.currentTimeMillis())
             .apply()
     }
 
@@ -78,6 +101,7 @@ class PlaybackSafetyGuard(context: Context) {
         prefs.edit()
             .putBoolean(KEY_MPV_DIRTY_START, false)
             .putBoolean(KEY_MPV_CIRCUIT_BROKEN, false)
+            .remove(KEY_MPV_CIRCUIT_BROKEN_AT_MS)
             .apply()
     }
 
@@ -85,6 +109,8 @@ class PlaybackSafetyGuard(context: Context) {
         private const val PREFS_NAME = "jellylite_playback_safety"
         private const val KEY_MPV_DIRTY_START = "mpv_video_dirty_start"
         private const val KEY_MPV_CIRCUIT_BROKEN = "mpv_circuit_broken"
+        private const val KEY_MPV_CIRCUIT_BROKEN_AT_MS = "mpv_circuit_broken_at_ms"
+        private const val CIRCUIT_BREAKER_TTL_MS = 24L * 60 * 60 * 1000
 
         const val FIRST_FRAME_TIMEOUT_MS = 6_000L
         const val AUDIO_ONLY_BLACK_SCREEN_TIMEOUT_MS = 3_500L

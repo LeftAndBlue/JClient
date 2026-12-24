@@ -4,9 +4,13 @@ import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
 
 /**
@@ -131,6 +135,7 @@ object UiAnimations {
         )
         val alreadyAttached = view.getTag(R.id.tag_interactive_motion_state) != null
         view.setTag(R.id.tag_interactive_motion_state, state)
+        ensureUnclippedAncestors(view)
         if (alreadyAttached) {
             applyInteractiveTransform(view, state, animate = false, fromPressRelease = false)
             return
@@ -141,7 +146,9 @@ object UiAnimations {
             previousFocusListener?.onFocusChange(v, hasFocus)
             val st = v.getTag(R.id.tag_interactive_motion_state) as? InteractiveState ?: return@setOnFocusChangeListener
             st.isFocused = hasFocus
-            if (!hasFocus) {
+            if (hasFocus) {
+                ensureUnclippedAncestors(v)
+            } else {
                 st.isPressed = false
             }
             applyInteractiveTransform(v, st, animate = true, fromPressRelease = false)
@@ -256,6 +263,31 @@ object UiAnimations {
             st.isFocused -> st.style.focusedElevationDp * density
             st.isHovered -> (st.style.focusedElevationDp * 0.5f) * density
             else -> 0f
+        }
+    }
+
+    /**
+     * 防止聚焦放大（scaleX/scaleY）与向上微抬（translationY < 0）时，按钮的上边框或左边框被父容器默认裁剪。
+     * 仅对直接包裹按钮的非滚动容器关闭 clipChildren / clipToPadding，遇滚动容器或圆角裁切卡片即止步，避免滚动内容溢出。
+     */
+    private fun ensureUnclippedAncestors(view: View) {
+        var current = view.parent
+        var depth = 0
+        while (current is ViewGroup && depth < 3) {
+            if (current.id == android.R.id.content) break
+            if (current.clipToOutline) break
+            if (current is ScrollView || current is HorizontalScrollView || current is RecyclerView) {
+                current.clipToPadding = false
+                break
+            }
+            if (current.clipChildren) {
+                current.clipChildren = false
+            }
+            if (current.clipToPadding) {
+                current.clipToPadding = false
+            }
+            current = current.parent
+            depth++
         }
     }
 

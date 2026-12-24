@@ -37,13 +37,13 @@ object MpvOptions {
         "sub-back-color" to "#00000000",
         "sub-border-size" to "2.4",
         "sub-shadow-offset" to "1",
-        // 局域网秒开 + 防抖缓冲策略
+        // 局域网秒开 + 防抖缓冲策略（限制 48MiB 防止 4K 高码率占满 TV 内存，30s 超时防止外挂字幕提取过早中断）
         "cache" to "yes",
         "cache-secs" to DEFAULT_CACHE_SECS,
-        "demuxer-max-bytes" to "64MiB",
+        "demuxer-max-bytes" to "48MiB",
         "demuxer-max-back-bytes" to "16MiB",
         "demuxer-readahead-secs" to "15",
-        "network-timeout" to "10",
+        "network-timeout" to "30",
         // 音频输出
         "ao" to "audiotrack,opensles"
     )

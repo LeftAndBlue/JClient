@@ -131,6 +131,32 @@ class EngineSelector(
             return norm.split(',').any { it.trim() in EXO_FRIENDLY_CONTAINERS }
         }
 
+        /**
+         * 判断杜比视界片源是否具备 Media3 ExoPlayer 可自动回退硬解的兼容基础层（HDR10 / SDR / HLG）：
+         * - Profile 8（最常见 4K WEB-DL）与 Profile 4 可回退至 HEVC 10-bit 基础层；
+         * - Profile 9 可回退至 H.264 基础层。
+         */
+        fun canExoDecodeDvBaseLayer(
+            dv: DolbyVisionInfo,
+            hardwareProfile: DeviceHardwareProfile,
+            container: String?,
+            width: Int,
+            height: Int,
+            bitDepth: Int?
+        ): Boolean {
+            if (!isExoFriendlyContainer(container) || !dv.blPresent) return false
+            return when (dv.profile) {
+                8 -> {
+                    val compatibleBl = dv.blCompatibilityId == null ||
+                        dv.blCompatibilityId in setOf(1, 2, 4)
+                    compatibleBl && hardwareProfile.supportsHardwareVideo("hevc", width, height, bitDepth ?: 10)
+                }
+                4 -> hardwareProfile.supportsHardwareVideo("hevc", width, height, bitDepth ?: 10)
+                9 -> hardwareProfile.supportsHardwareVideo("h264", width, height, bitDepth ?: 8)
+                else -> false
+            }
+        }
+
         fun decide(
             dv: DolbyVisionInfo?,
             mode: DolbyVisionEngineMode,
@@ -150,10 +176,15 @@ class EngineSelector(
 
             // 熔断保护：若上次 libmpv 触发黑屏/系统卡死，AUTO 模式下自动锁定 ExoPlayer + 必要时服务端转码
             if (mpvCircuitBroken && mode == DolbyVisionEngineMode.AUTO) {
-                val canDirectHw = hardwareProfile == null ||
-                    (dv == null && (videoCodec.isNullOrBlank() ||
+                val canDirectHw = when {
+                    hardwareProfile == null -> dv == null || ((dv.profile == 5 || dv.profile == 8) && hasDecoder(dv.profile))
+                    dv == null -> videoCodec.isNullOrBlank() ||
                         (isExoFriendlyContainer(container) &&
-                            hardwareProfile.supportsHardwareVideo(videoCodec, width, height, bitDepth))))
+                            hardwareProfile.supportsHardwareVideo(videoCodec, width, height, bitDepth))
+                    (dv.profile == 5 || dv.profile == 8) && hasDecoder(dv.profile) ->
+                        isExoFriendlyContainer(container)
+                    else -> canExoDecodeDvBaseLayer(dv, hardwareProfile, container, width, height, bitDepth)
+                }
                 return if (canDirectHw) {
                     Decision(
                         useExo = true,
@@ -165,7 +196,7 @@ class EngineSelector(
                     Decision(
                         useExo = true,
                         streamStrategy = StreamStrategy.TRANSCODE_HLS,
-                        autoMaxBitrateBps = hardwareProfile.maxRecommendedTranscodeBitrateBps,
+                        autoMaxBitrateBps = hardwareProfile?.maxRecommendedTranscodeBitrateBps,
                         reason = "libmpv 熔断保护已触发，自动切换服务端 H.264 转码由 ExoPlayer 播放",
                         warning = WARNING_MPV_CIRCUIT_BROKEN
                     )
@@ -175,11 +206,28 @@ class EngineSelector(
             // 1. 杜比视界专项判断
             if (dv != null) {
                 val dvProfile = dv.profile
-                if (dvProfile == 7) {
-                    return Decision(useExo = false, reason = "杜比视界 Profile 7 双层走 libmpv 播放基础层")
-                }
                 if ((dvProfile == 5 || dvProfile == 8) && hasDecoder(dvProfile)) {
                     return Decision(useExo = true, reason = "杜比视界 Profile $dvProfile 走 ExoPlayer 原生硬解")
+                }
+                // TV / 投影仪平台（MT9669 等）：严禁在无 DV 硬解器时将 4K DV 扔给 libmpv 导致 Mali GPU 卡死
+                if (hardwareProfile?.preferNativeSurfaceEngine == true) {
+                    if (canExoDecodeDvBaseLayer(dv, hardwareProfile, container, width, height, bitDepth)) {
+                        return Decision(
+                            useExo = true,
+                            streamStrategy = StreamStrategy.DIRECT_PLAY,
+                            reason = "杜比视界 Profile $dvProfile 由 ExoPlayer 原生硬解兼容基础层（避免 TV GPU 卡死）"
+                        )
+                    }
+                    return Decision(
+                        useExo = true,
+                        streamStrategy = StreamStrategy.TRANSCODE_HLS,
+                        autoMaxBitrateBps = hardwareProfile.maxRecommendedTranscodeBitrateBps,
+                        reason = "TV/投影仪缺少杜比视界 Profile ${dvProfile ?: "?"} 硬解，自动切换服务端 HLS 转码由 ExoPlayer 稳定播放",
+                        warning = WARNING_AUTO_TRANSCODE
+                    )
+                }
+                if (dvProfile == 7) {
+                    return Decision(useExo = false, reason = "杜比视界 Profile 7 双层走 libmpv 播放基础层")
                 }
                 val warning = if (dvProfile == 5) WARNING_P5_UNSUPPORTED else null
                 return Decision(

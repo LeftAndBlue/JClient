@@ -136,6 +136,8 @@
         android:layout_marginBottom="88dp"
         android:background="@drawable/bg_player_panel"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="10dp"
         android:focusable="false"
         android:orientation="vertical"
@@ -145,6 +147,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -176,13 +180,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:clipToPadding="false"
             android:scrollbars="none">
 
             <LinearLayout
                 android:id="@+id/panel_options_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="4dp" />
 
         </ScrollView>
 
@@ -255,6 +264,8 @@
         android:layout_marginBottom="88dp"
         android:background="@drawable/bg_player_media_sheet"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="10dp"
         android:focusable="false"
         android:orientation="vertical"
@@ -266,6 +277,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -493,6 +506,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -538,6 +553,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:fadingEdgeLength="14dp"
                 android:fillViewport="true"
                 android:requiresFadingEdge="horizontal"
@@ -546,10 +563,12 @@
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="end|center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="2dp"
-                    android:paddingVertical="4dp">
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="6dp">
 
                     <TextView
                         android:id="@+id/btn_player_episodes"

@@ -103,7 +103,8 @@ object ViewModelFactories {
                 swrCache = container.swrCache,
                 filterDictionaryCache = container.filterDictionaryCache,
                 trickplayRepository = container.trickplayRepository,
-                playbackCoordinator = container.playbackCoordinator
+                playbackCoordinator = container.playbackCoordinator,
+                safetyGuard = container.playbackSafetyGuard
             )
         }
     }

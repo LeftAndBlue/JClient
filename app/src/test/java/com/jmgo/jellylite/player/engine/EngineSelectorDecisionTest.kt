@@ -108,6 +108,51 @@ class EngineSelectorDecisionTest {
         assertEquals(StreamStrategy.TRANSCODE_HLS, av14k.streamStrategy)
         assertEquals(20_000_000, av14k.autoMaxBitrateBps)
         assertEquals(EngineSelector.WARNING_AUTO_TRANSCODE, av14k.warning)
+
+        // 4K 杜比视界 Profile 8（如《克拉克森的农场》）无 DV 解码器 -> TV 端仍走 ExoPlayer 直放 HEVC 基础层，绝不切 libmpv 卡死
+        val dv8 = EngineSelector.decide(
+            dv = dv(8),
+            mode = DolbyVisionEngineMode.AUTO,
+            hardwareProfile = mt9669,
+            videoCodec = "hevc",
+            width = 3840,
+            height = 2160,
+            bitDepth = 10,
+            container = "mkv"
+        ) { false }
+        assertTrue(dv8.useExo)
+        assertEquals(StreamStrategy.DIRECT_PLAY, dv8.streamStrategy)
+        assertNull(dv8.warning)
+
+        // 即使熔断已触发，4K DV Profile 8 仍走 ExoPlayer 直放兼容基础层，避免无谓转码丢字幕
+        val dv8CircuitBroken = EngineSelector.decide(
+            dv = dv(8),
+            mode = DolbyVisionEngineMode.AUTO,
+            hardwareProfile = mt9669,
+            videoCodec = "hevc",
+            width = 3840,
+            height = 2160,
+            bitDepth = 10,
+            container = "mkv",
+            mpvCircuitBroken = true
+        ) { false }
+        assertTrue(dv8CircuitBroken.useExo)
+        assertEquals(StreamStrategy.DIRECT_PLAY, dv8CircuitBroken.streamStrategy)
+
+        // TV 端无 DV 解码器的 Profile 5（无 HDR10 兼容基础层）-> 走服务端 HLS 转码由 ExoPlayer 稳定播放，不切 libmpv 挂死 GPU
+        val dv5Tv = EngineSelector.decide(
+            dv = dv(5),
+            mode = DolbyVisionEngineMode.AUTO,
+            hardwareProfile = mt9669,
+            videoCodec = "hevc",
+            width = 3840,
+            height = 2160,
+            bitDepth = 10,
+            container = "mkv"
+        ) { false }
+        assertTrue(dv5Tv.useExo)
+        assertEquals(StreamStrategy.TRANSCODE_HLS, dv5Tv.streamStrategy)
+        assertEquals(EngineSelector.WARNING_AUTO_TRANSCODE, dv5Tv.warning)
     }
 
     @Test

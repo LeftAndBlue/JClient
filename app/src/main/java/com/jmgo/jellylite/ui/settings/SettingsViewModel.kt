@@ -20,6 +20,7 @@ import com.jmgo.jellylite.core.settings.SubtitleTextColor
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import com.jmgo.jellylite.player.video.PlaybackSafetyGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +53,8 @@ class SettingsViewModel(
     private val swrCache: SwrCache<String, Any>,
     private val filterDictionaryCache: FilterDictionaryCache,
     private val trickplayRepository: TrickplayRepository,
-    private val playbackCoordinator: PlaybackCoordinator
+    private val playbackCoordinator: PlaybackCoordinator,
+    private val safetyGuard: PlaybackSafetyGuard? = null
 ) : ViewModel() {
 
     val audioMode: StateFlow<AudioPassthroughMode> = playbackSettings.audioPassthroughMode
@@ -157,6 +159,7 @@ class SettingsViewModel(
     }
 
     fun setDolbyVisionEngineMode(mode: DolbyVisionEngineMode) {
+        safetyGuard?.resetMpvCircuitBreaker()
         viewModelScope.launch {
             playbackSettings.setDolbyVisionEngineMode(mode)
         }

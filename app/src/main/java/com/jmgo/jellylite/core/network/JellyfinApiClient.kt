@@ -252,7 +252,9 @@ class JellyfinApiClient(
         deviceId: String,
         audioStreamIndex: Int? = null,
         maxWidth: Int? = null,
-        maxHeight: Int? = null
+        maxHeight: Int? = null,
+        subtitleStreamIndex: Int? = null,
+        subtitleMethod: String? = null
     ): String = JellyfinUrls.videoTranscodeHls(
         serverUrl = serverUrl,
         itemId = itemId,
@@ -262,7 +264,9 @@ class JellyfinApiClient(
         deviceId = deviceId,
         audioStreamIndex = audioStreamIndex,
         maxWidth = maxWidth,
-        maxHeight = maxHeight
+        maxHeight = maxHeight,
+        subtitleStreamIndex = subtitleStreamIndex,
+        subtitleMethod = subtitleMethod
     )
 
     fun subtitleUrl(

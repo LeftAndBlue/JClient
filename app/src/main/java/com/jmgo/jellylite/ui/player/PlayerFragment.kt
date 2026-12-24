@@ -1079,6 +1079,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         val ctx = requireContext()
         val wrapper = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(0, dp(8), 0, 0)
         }
 
@@ -1120,7 +1122,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
         val curSize = viewModel.subtitleStyle.value.size
         addSectionTitle(getString(R.string.player_sub_size_label))
-        val sizeRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val sizeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+        }
         SubtitleSizeOption.entries.forEach { option ->
             sizeRow.addView(
                 buildMiniChip(
@@ -1136,7 +1142,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
         val curPos = viewModel.subtitlePos.value
         addSectionTitle("${getString(R.string.player_sub_pos_label)}（$curPos%）")
-        val posRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val posRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+        }
         posRow.addView(
             buildMiniChip("上移", false, tag = "sub_pos:-5") {
                 viewModel.adjustSubtitlePos(-SubtitleStyleConfig.POSITION_STEP)
@@ -1160,7 +1170,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             val curDelay = viewModel.subtitleDelaySec.value
             val delayStr = String.format(Locale.US, "%+.1fs", curDelay).replace("+0.0s", "0.0s")
             addSectionTitle("${getString(R.string.player_sub_delay_label)}（$delayStr）")
-            val delayRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            val delayRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                clipChildren = false
+                clipToPadding = false
+            }
             delayRow.addView(
                 buildMiniChip("-0.5s", false, tag = "sub_delay:-0.5") { viewModel.adjustSubtitleDelay(-0.5) }
             )

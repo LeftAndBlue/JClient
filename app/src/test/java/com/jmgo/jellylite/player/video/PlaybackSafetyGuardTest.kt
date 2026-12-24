@@ -1,7 +1,11 @@
 package com.jmgo.jellylite.player.video
 
 import com.jmgo.jellylite.core.network.JellyfinUrls
+import com.jmgo.jellylite.core.network.dto.MediaSourceInfo
+import com.jmgo.jellylite.core.network.dto.MediaStream
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
+import com.jmgo.jellylite.core.settings.SubtitleLanguagePreference
+import com.jmgo.jellylite.core.settings.SubtitleTrackPreference
 import com.jmgo.jellylite.player.capability.DeviceHardwareProfile
 import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.EngineSelector
@@ -104,5 +108,65 @@ class PlaybackSafetyGuardTest {
         assertTrue(url.contains("maxWidth=1280"))
         assertTrue(url.contains("maxHeight=720"))
         assertTrue(url.contains("videoCodec=h264"))
+    }
+
+    @Test
+    fun transcodeHlsUrlAppendsBitmapSubtitleBurnInParams() {
+        val url = JellyfinUrls.videoTranscodeHls(
+            serverUrl = "http://192.168.1.10:8096",
+            itemId = "vid-1",
+            mediaSourceId = "ms-1",
+            maxBitrateBps = 12_000_000,
+            playSessionId = "ps-1",
+            deviceId = "dev-1",
+            subtitleStreamIndex = 4,
+            subtitleMethod = "Encode"
+        )
+        assertTrue(url.contains("subtitleStreamIndex=4"))
+        assertTrue(url.contains("subtitleMethod=Encode"))
+    }
+
+    @Test
+    fun transcodeSelectsPgsSubtitleForBurnInOnlyWhenBestTrackIsBitmap() {
+        val pgsOnlySource = MediaSourceInfo(
+            id = "ms-pgs",
+            mediaStreams = listOf(
+                MediaStream(index = 0, type = "Video", codec = "hevc"),
+                MediaStream(index = 2, type = "Subtitle", codec = "pgssub", language = "eng", displayTitle = "English PGS"),
+                MediaStream(index = 3, type = "Subtitle", codec = "pgssub", language = "chi", displayTitle = "简体中文 PGS")
+            )
+        )
+        assertEquals(
+            3,
+            VideoPlaybackController.selectBitmapBurnInSubtitleIndex(
+                selectedSource = pgsOnlySource,
+                savedPreference = null,
+                languagePreference = SubtitleLanguagePreference.CHINESE
+            )
+        )
+        assertNull(
+            VideoPlaybackController.selectBitmapBurnInSubtitleIndex(
+                selectedSource = pgsOnlySource,
+                savedPreference = SubtitleTrackPreference(disabled = true),
+                languagePreference = SubtitleLanguagePreference.CHINESE
+            )
+        )
+
+        val mixedSource = MediaSourceInfo(
+            id = "ms-mixed",
+            mediaStreams = listOf(
+                MediaStream(index = 2, type = "Subtitle", codec = "subrip", language = "chi", displayTitle = "简体中文 SRT"),
+                MediaStream(index = 3, type = "Subtitle", codec = "pgssub", language = "eng", displayTitle = "English PGS")
+            )
+        )
+        assertNull(
+            VideoPlaybackController.selectBitmapBurnInSubtitleIndex(
+                selectedSource = mixedSource,
+                savedPreference = null,
+                languagePreference = SubtitleLanguagePreference.CHINESE
+            )
+        )
+        assertTrue(VideoPlaybackController.isDeliverableTextSubtitleCodec("mov_text"))
+        assertEquals("vtt", VideoPlaybackController.mapSubtitleExt("mov_text"))
     }
 }

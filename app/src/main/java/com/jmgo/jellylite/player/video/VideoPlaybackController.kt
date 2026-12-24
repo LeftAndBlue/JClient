@@ -21,6 +21,7 @@ import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineChoice
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineKind
+import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.engine.ExternalSubtitle
 import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.engine.PlaybackMode
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 sealed class PlaybackSafetyEvent {
@@ -85,6 +87,8 @@ class VideoPlaybackController(
     private var userOverrodeSubtitleForCurrentLoad: Boolean = false
     @Volatile
     private var lastAutoAppliedSubtitleTrackId: Int = Int.MIN_VALUE
+    @Volatile
+    private var autoApplyAttemptsForCurrentTrackId: Int = 0
     @Volatile
     private var fallbackInProgress: Boolean = false
 
@@ -259,6 +263,11 @@ class VideoPlaybackController(
             val targetBitrateBps = effectiveBitrate.maxBitrateBps
                 ?: choice.autoMaxBitrateBps
                 ?: 16_000_000
+            val burnInSubIdx = selectBitmapBurnInSubtitleIndex(
+                selectedSource = selectedSource,
+                savedPreference = savedSubtitlePref,
+                languagePreference = subtitleLangPref
+            )
             apiClient.videoTranscodeHlsUrl(
                 serverUrl = session.serverUrl,
                 itemId = detail.id,
@@ -266,7 +275,9 @@ class VideoPlaybackController(
                 maxBitrateBps = targetBitrateBps,
                 playSessionId = playSessionId,
                 deviceId = session.deviceId,
-                audioStreamIndex = selectedSource.defaultAudioStreamIndex
+                audioStreamIndex = selectedSource.defaultAudioStreamIndex,
+                subtitleStreamIndex = burnInSubIdx,
+                subtitleMethod = if (burnInSubIdx != null) "Encode" else null
             )
         }
         val playMethod = if (!useTranscode) "DirectPlay" else "Transcode"
@@ -432,12 +443,27 @@ class VideoPlaybackController(
     }
 
     fun switchSubtitle(trackId: Int) {
-        userOverrodeSubtitleForCurrentLoad = true
         val engine = _activeEngine.value ?: return
         val tracks = engine.state.value.subtitleTracks
+        val memoryKey = SubtitleTrackMatcher.memoryKey(_currentItem.value)
+        if (trackId >= 0 && tracks.none { it.id == trackId }) {
+            // 引擎字幕轨尚未上报时（用户点击的是 Jellyfin 回退占位项），仅记录偏好待真实轨道就绪后自动匹配，避免误设覆盖标志
+            if (memoryKey != null) {
+                val source = _currentItem.value?.mediaSources?.firstOrNull { it.id == currentMediaSourceId }
+                    ?: _currentItem.value?.mediaSources?.firstOrNull()
+                val syntheticTracks = buildSyntheticSubtitleTracks(source)
+                if (syntheticTracks.any { it.id == trackId }) {
+                    val pref = SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, syntheticTracks)
+                    scope.launch {
+                        playbackSettings.saveSubtitleTrackPreference(memoryKey, pref)
+                    }
+                }
+            }
+            return
+        }
+        userOverrodeSubtitleForCurrentLoad = true
         engine.setSubtitleTrack(trackId)
-        val memoryKey = SubtitleTrackMatcher.memoryKey(_currentItem.value) ?: return
-        if (trackId < 0 || tracks.any { it.id == trackId }) {
+        if (memoryKey != null && (trackId < 0 || tracks.any { it.id == trackId })) {
             val pref = SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, tracks)
             scope.launch {
                 playbackSettings.saveSubtitleTrackPreference(memoryKey, pref)
@@ -592,9 +618,17 @@ class VideoPlaybackController(
 
             if (failingEngine is MpvEngine) {
                 safetyGuard.tripMpvCircuitBreaker()
+                // 若 libmpv VO 线程已挂死，必须带超时在后台线程停止/解绑，防止阻塞主线程导致整机 ANR 卡死
+                withTimeoutOrNull(1_500L) {
+                    withContext(Dispatchers.IO) {
+                        try { failingEngine.stop() } catch (_: Throwable) {}
+                        try { failingEngine.detachSurface() } catch (_: Throwable) {}
+                    }
+                }
+            } else {
+                failingEngine.stop()
+                failingEngine.detachSurface()
             }
-            failingEngine.stop()
-            failingEngine.detachSurface()
 
             val targetEngine: PlaybackEngine = exoEngine
             val audioDecision = audioOutputPolicy.decide()
@@ -628,6 +662,13 @@ class VideoPlaybackController(
             subtitleSelectionJob = null
 
             val playSessionId = UUID.randomUUID().toString()
+            val burnInSubIdx = fallbackSource?.let { src ->
+                selectBitmapBurnInSubtitleIndex(
+                    selectedSource = src,
+                    savedPreference = savedSubtitlePref,
+                    languagePreference = subtitleLangPref
+                )
+            }
             val streamUrl = apiClient.videoTranscodeHlsUrl(
                 serverUrl = session.serverUrl,
                 itemId = detail.id,
@@ -637,7 +678,9 @@ class VideoPlaybackController(
                 deviceId = session.deviceId,
                 audioStreamIndex = audioStreamIndex,
                 maxWidth = step.maxWidth,
-                maxHeight = step.maxHeight
+                maxHeight = step.maxHeight,
+                subtitleStreamIndex = burnInSubIdx,
+                subtitleMethod = if (burnInSubIdx != null) "Encode" else null
             )
             val headers = if (JellyfinUrls.isSameOrigin(streamUrl, session.serverUrl)) {
                 mapOf("X-Emby-Token" to session.accessToken)
@@ -717,6 +760,7 @@ class VideoPlaybackController(
         subtitleStyleJob = null
         userOverrodeSubtitleForCurrentLoad = false
         lastAutoAppliedSubtitleTrackId = Int.MIN_VALUE
+        autoApplyAttemptsForCurrentTrackId = 0
         currentExternalSubtitles = emptyList()
         fallbackInProgress = false
         currentFallbackTier = 0
@@ -752,6 +796,7 @@ class VideoPlaybackController(
         subtitleStyleJob?.cancel()
         userOverrodeSubtitleForCurrentLoad = false
         lastAutoAppliedSubtitleTrackId = Int.MIN_VALUE
+        autoApplyAttemptsForCurrentTrackId = 0
 
         subtitleStyleJob = scope.launch(Dispatchers.Main) {
             playbackSettings.subtitleStyle.distinctUntilChanged().collect { style ->
@@ -823,8 +868,14 @@ class VideoPlaybackController(
         ) ?: return
 
         val currentId = tracks.firstOrNull { it.selected }?.id ?: -1
-        if (targetId != currentId && targetId != lastAutoAppliedSubtitleTrackId) {
-            lastAutoAppliedSubtitleTrackId = targetId
+        if (targetId != currentId) {
+            if (targetId == lastAutoAppliedSubtitleTrackId) {
+                if (autoApplyAttemptsForCurrentTrackId >= 2) return
+                autoApplyAttemptsForCurrentTrackId++
+            } else {
+                lastAutoAppliedSubtitleTrackId = targetId
+                autoApplyAttemptsForCurrentTrackId = 1
+            }
             engine.setSubtitleTrack(targetId)
         }
     }
@@ -844,36 +895,100 @@ class VideoPlaybackController(
             .mapNotNull { stream ->
                 val idx = stream.index ?: return@mapNotNull null
                 val delivery = stream.deliveryUrl?.takeIf { it.isNotBlank() }
+                val ext = mapSubtitleExt(stream.codec)
                 val subUrl = if (delivery != null) {
                     JellyfinUrls.resolveServerRelativeUrl(serverUrl, delivery)
                 } else {
-                    val ext = mapSubtitleExt(stream.codec)
                     apiClient.subtitleUrl(serverUrl, detail.id, selectedSource.id, idx, ext)
                 }
+                val effectiveCodec = if (delivery != null) stream.codec else ext
                 ExternalSubtitle(
                     url = subUrl,
                     title = stream.displayTitle?.takeIf { it.isNotBlank() } ?: stream.title,
                     lang = stream.language,
-                    codec = stream.codec
+                    codec = effectiveCodec
                 )
             }
     }
 
-    private fun isDeliverableTextSubtitleCodec(codec: String?): Boolean {
-        return when (codec?.lowercase()) {
-            "srt", "subrip", "ass", "ssa", "vtt", "webvtt" -> true
-            else -> false
-        }
-    }
-
-    private fun mapSubtitleExt(codec: String?): String = when (codec?.lowercase()) {
-        "subrip" -> "srt"
-        "webvtt" -> "vtt"
-        null, "" -> "srt"
-        else -> codec.lowercase()
-    }
-
     companion object {
         const val TICKS_PER_SECOND = 10_000_000.0
+
+        private val DELIVERABLE_TEXT_SUBTITLE_CODECS = setOf(
+            "srt", "subrip", "ass", "ssa", "vtt", "webvtt",
+            "mov_text", "tx3g", "ttml", "dfxp", "sami", "smi", "sub"
+        )
+
+        private val BITMAP_SUBTITLE_CODECS = setOf(
+            "pgssub", "hdmv_pgs_subtitle", "pgs",
+            "dvdsub", "vobsub", "dvbsub", "dvb_subtitle", "xsub"
+        )
+
+        internal fun isDeliverableTextSubtitleCodec(codec: String?): Boolean {
+            return codec?.lowercase()?.trim() in DELIVERABLE_TEXT_SUBTITLE_CODECS
+        }
+
+        internal fun isBitmapSubtitleCodec(codec: String?): Boolean {
+            return codec?.lowercase()?.trim() in BITMAP_SUBTITLE_CODECS
+        }
+
+        internal fun mapSubtitleExt(codec: String?): String = when (codec?.lowercase()?.trim()) {
+            "subrip", "srt" -> "srt"
+            "ass" -> "ass"
+            "ssa" -> "ssa"
+            "webvtt", "vtt" -> "vtt"
+            "mov_text", "tx3g", "ttml", "dfxp", "sami", "smi", "sub" -> "vtt"
+            null, "" -> "srt"
+            else -> "vtt"
+        }
+
+        internal fun buildSyntheticSubtitleTracks(source: MediaSourceInfo?): List<EngineTrack> {
+            val streams = source?.mediaStreams.orEmpty()
+            val defaultIdx = source?.defaultSubtitleStreamIndex
+            return streams
+                .filter { it.type.equals("Subtitle", ignoreCase = true) }
+                .mapNotNull { stream ->
+                    val index = stream.index ?: return@mapNotNull null
+                    EngineTrack(
+                        id = index,
+                        type = "sub",
+                        title = stream.displayTitle?.takeIf { it.isNotBlank() } ?: stream.title ?: stream.codec,
+                        lang = stream.language,
+                        external = stream.isExternal == true,
+                        selected = (defaultIdx != null && index == defaultIdx) || stream.isDefault == true
+                    )
+                }
+        }
+
+        /**
+         * 服务端 HLS 转码场景下：若用户偏好或默认应启用的字幕是图形字幕（PGS/VobSub/DVBSub），
+         * 无法作为外挂文本轨下发，因此返回其 streamIndex 交由服务端硬烧录，防止转码后完全无字幕。
+         */
+        internal fun selectBitmapBurnInSubtitleIndex(
+            selectedSource: MediaSourceInfo,
+            savedPreference: SubtitleTrackPreference?,
+            languagePreference: SubtitleLanguagePreference
+        ): Int? {
+            if (savedPreference?.disabled == true) return null
+            if (savedPreference == null && languagePreference == SubtitleLanguagePreference.OFF) return null
+
+            val subtitleStreams = selectedSource.mediaStreams.orEmpty()
+                .filter { it.type.equals("Subtitle", ignoreCase = true) && it.index != null }
+            if (subtitleStreams.none { isBitmapSubtitleCodec(it.codec) }) return null
+
+            val syntheticTracks = buildSyntheticSubtitleTracks(selectedSource)
+            val bestIdx = SubtitleTrackMatcher.selectBestTrack(
+                tracks = syntheticTracks,
+                savedPreference = savedPreference,
+                languagePreference = languagePreference,
+                mediaStreams = selectedSource.mediaStreams.orEmpty(),
+                mediaDefaultStreamIndex = selectedSource.defaultSubtitleStreamIndex,
+                awaitingExternalSubtitles = false
+            ) ?: return null
+            if (bestIdx < 0) return null
+
+            val chosen = subtitleStreams.firstOrNull { it.index == bestIdx } ?: return null
+            return if (isBitmapSubtitleCodec(chosen.codec)) chosen.index else null
+        }
     }
 }

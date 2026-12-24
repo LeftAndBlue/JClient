@@ -31,6 +31,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_home_topbar_scrim"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="@dimen/home_topbar_padding_horizontal"
@@ -68,6 +70,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="6dp"
                 android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:fadingEdgeLength="14dp"
                 android:fillViewport="true"
                 android:requiresFadingEdge="horizontal"
@@ -78,10 +82,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal|center_vertical"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="2dp"
-                    android:paddingVertical="3dp">
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="6dp">
 
                     <TextView
                         android:id="@+id/tab_recommended"
@@ -436,6 +442,8 @@
                     android:id="@+id/layout_music_subtabs"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="@dimen/screen_padding"

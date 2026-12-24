@@ -24,6 +24,7 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioCapabilities
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
  * 杜比视界专用 Media3 ExoPlayer 内核（DESIGN §1.1, §4.3, §4.4）。
@@ -70,7 +72,12 @@ class ExoEngine(
     private var externalSubTitles: Set<String> = emptySet()
     private var currentSubtitleStyle: SubtitleStyleConfig = SubtitleStyleConfig.DEFAULT
 
-    private val dataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
+    // 流媒体与字幕提取专用客户端：放宽 readTimeout 至 90 秒，防止 Jellyfin 从 4K MKV 提取内嵌字幕时在 20 秒超时失败
+    private val mediaOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
+        .readTimeout(MEDIA_READ_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .build()
+
+    private val dataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(mediaOkHttpClient)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override val kind: EngineKind = EngineKind.EXO
@@ -212,8 +219,23 @@ class ExoEngine(
             }
         }.setEnableDecoderFallback(true)
 
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                EXO_MIN_BUFFER_MS,
+                EXO_MAX_BUFFER_MS,
+                EXO_BUFFER_FOR_PLAYBACK_MS,
+                EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+            )
+            .setTargetBufferBytes(EXO_TARGET_BUFFER_BYTES)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            .setLoadOnlySelectedTracks(true)
+
         val exo = ExoPlayer.Builder(appCtx, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
             .build()
         exo.addListener(playerListener)
         currentSurface?.let { exo.setVideoSurface(it) }
@@ -234,6 +256,10 @@ class ExoEngine(
         subtitleView = view
         if (view != null) {
             applySubtitleStyleToView(view)
+            val currentCues = player?.currentCues?.cues.orEmpty()
+            if (currentCues.isNotEmpty()) {
+                view.setCues(stripCueBackgrounds(currentCues))
+            }
         }
     }
 
@@ -444,19 +470,30 @@ class ExoEngine(
     }
 
     private fun resolveSubtitleMimeType(codec: String?, url: String): String? {
-        return when (codec?.lowercase()) {
+        return when (codec?.lowercase()?.trim()) {
             "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
             "ass", "ssa" -> MimeTypes.TEXT_SSA
             "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+            "ttml", "dfxp" -> MimeTypes.APPLICATION_TTML
             null, "" -> {
                 val lowerUrl = url.substringBefore('?').lowercase()
                 when {
                     lowerUrl.endsWith(".ass") || lowerUrl.endsWith(".ssa") -> MimeTypes.TEXT_SSA
                     lowerUrl.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+                    lowerUrl.endsWith(".ttml") || lowerUrl.endsWith(".dfxp") -> MimeTypes.APPLICATION_TTML
                     else -> MimeTypes.APPLICATION_SUBRIP
                 }
             }
-            else -> null
+            else -> {
+                val lowerUrl = url.substringBefore('?').lowercase()
+                when {
+                    lowerUrl.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+                    lowerUrl.endsWith(".ass") || lowerUrl.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+                    lowerUrl.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
+                    lowerUrl.endsWith(".ttml") || lowerUrl.endsWith(".dfxp") -> MimeTypes.APPLICATION_TTML
+                    else -> null
+                }
+            }
         }
     }
 
@@ -468,6 +505,12 @@ class ExoEngine(
     companion object {
         private const val POLL_INTERVAL_MS = 500L
         private const val TRACK_GROUP_STRIDE = 10_000
+        private const val MEDIA_READ_TIMEOUT_SEC = 90L
+        private const val EXO_MIN_BUFFER_MS = 15_000
+        private const val EXO_MAX_BUFFER_MS = 30_000
+        private const val EXO_BUFFER_FOR_PLAYBACK_MS = 1_500
+        private const val EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
+        private const val EXO_TARGET_BUFFER_BYTES = 64 * 1024 * 1024
 
         internal val NO_BACKGROUND_CAPTION_STYLE = CaptionStyleCompat(
             Color.WHITE,
