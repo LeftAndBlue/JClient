@@ -74,6 +74,8 @@
                 android:clipToPadding="false"
                 android:fadingEdgeLength="14dp"
                 android:fillViewport="true"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
                 android:requiresFadingEdge="horizontal"
                 android:scrollbars="none">
 
@@ -324,6 +326,8 @@
                                     android:focusable="true"
                                     android:gravity="center_vertical"
                                     android:minHeight="0dp"
+                                    android:nextFocusLeft="@id/btn_hero_play"
+                                    android:nextFocusRight="@id/btn_hero_detail"
                                     android:paddingHorizontal="20dp"
                                     android:paddingVertical="9dp"
                                     android:stateListAnimator="@null"
@@ -341,6 +345,8 @@
                                     android:focusable="true"
                                     android:gravity="center_vertical"
                                     android:minHeight="0dp"
+                                    android:nextFocusLeft="@id/btn_hero_play"
+                                    android:nextFocusRight="@id/btn_hero_detail"
                                     android:paddingHorizontal="16dp"
                                     android:paddingVertical="9dp"
                                     android:stateListAnimator="@null"
@@ -492,7 +498,7 @@
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
-                    <androidx.recyclerview.widget.RecyclerView
+                    <com.jmgo.jellylite.ui.common.TvGridRecyclerView
                         android:id="@+id/rv_category"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"

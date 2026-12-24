@@ -91,6 +91,11 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     private lateinit var categoryLayoutManager: GridLayoutManager
     private lateinit var musicTrackAdapter: TrackAdapter
     private lateinit var musicTrackLayoutManager: LinearLayoutManager
+    private val categoryKeyThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased(
+        maxIntervalMs = 175L,
+        minIntervalMs = 95L,
+        rampDurationMs = 900L
+    )
     private var pendingFocusRestore: Boolean = false
 
     private class LibraryShelfViewHolder(
@@ -761,9 +766,23 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     }
 
     override fun onKey(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
+            code == KeyEvent.KEYCODE_DPAD_DOWN ||
+            code == KeyEvent.KEYCODE_DPAD_LEFT ||
+            code == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (event.action == KeyEvent.ACTION_UP && isDpadDir) {
+            categoryKeyThrottle.reset()
+            return false
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (isDpadDir && event.repeatCount > 0 && viewModel.selectedTab != 0) {
+            if (!categoryKeyThrottle.shouldAccept(code)) {
+                return true
+            }
+        }
         // 遥控器菜单键：快速回到当前分类 Tab
-        if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+        if (code == KeyEvent.KEYCODE_MENU) {
             val b = bindingOrNull ?: return false
             return tabViews.getOrNull(viewModel.selectedTab)?.requestFocus() ?: b.tabRecommended.requestFocus()
         }

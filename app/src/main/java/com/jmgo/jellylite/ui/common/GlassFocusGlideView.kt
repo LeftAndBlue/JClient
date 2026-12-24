@@ -10,7 +10,10 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.animation.PathInterpolator
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
+import android.widget.ScrollView
+import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -50,6 +53,8 @@ class GlassFocusGlideView @JvmOverloads constructor(
     private val currentRect = RectF()
     private val targetRect = RectF()
     private val insetRect = RectF()
+    private val clipRect = RectF()
+    private var hasClipRect: Boolean = false
     private val locOverlay = IntArray(2)
     private val locView = IntArray(2)
 
@@ -59,7 +64,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
     private var overlayAlpha = 0f
 
     private var trackedHost: View? = null
+    private var activeStartView: View? = null
     private var activeTargetView: View? = null
+    private var activeClipContainer: View? = null
     private var glideAnimator: ValueAnimator? = null
     private var fadeOutAnimator: ValueAnimator? = null
     private var lastFocusChangeMs: Long = 0L
@@ -126,7 +133,26 @@ class GlassFocusGlideView @JvmOverloads constructor(
             return
         }
         targetRadius = estimateCornerRadius(newFocus, targetRect)
+        activeStartView = if (!hasLiveStart && oldFocus != null && oldFocus !== newFocus && isEligibleTarget(oldFocus)) {
+            oldFocus
+        } else {
+            null
+        }
         activeTargetView = newFocus
+        activeClipContainer = findScrollableAncestor(newFocus)
+        updateClipRect()
+
+        // 在 RecyclerView 快速连续滚动或目标卡片尚未完全滚入视口时，隐藏跨屏浮层滑移，
+        // 交由目标卡片自身随列表同步移动的聚焦外框呈现，彻底避免白框超前顶到屏幕最上方。
+        val targetRv = activeClipContainer as? RecyclerView
+        if (targetRv != null) {
+            val rvScrolling = targetRv.scrollState != RecyclerView.SCROLL_STATE_IDLE
+            val outsideClip = hasClipRect && isPartiallyOutsideClip(targetRect, clipRect)
+            if (rvScrolling || outsideClip || rapidSwitchStreak >= 2) {
+                cancelAnimations()
+                return
+            }
+        }
 
         if (!hasOldRect) {
             // 首次获焦时执行轻柔玻璃微光淡入淡出，不做跨屏长距离飞入
@@ -161,11 +187,16 @@ class GlassFocusGlideView @JvmOverloads constructor(
             interpolator = glideInterpolator
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
+                val startView = activeStartView
+                if (startView != null && startView.isAttachedToWindow && startView.isShown) {
+                    computeViewRect(startView, startRect)
+                }
                 val target = activeTargetView
                 if (target != null && target.isAttachedToWindow && target.isShown) {
                     computeViewRect(target, targetRect)
                     targetRadius = estimateCornerRadius(target, targetRect)
                 }
+                updateClipRect()
                 currentRect.set(
                     lerp(startRect.left, targetRect.left, f),
                     lerp(startRect.top, targetRect.top, f),
@@ -205,6 +236,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
             duration = 160L
             interpolator = glideInterpolator
             addUpdateListener { anim ->
+                syncCurrentRectToActiveTarget()
                 overlayAlpha = anim.animatedValue as Float
                 invalidate()
             }
@@ -225,6 +257,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
             duration = 80L
             interpolator = glideInterpolator
             addUpdateListener { anim ->
+                syncCurrentRectToActiveTarget()
                 overlayAlpha = anim.animatedValue as Float
                 invalidate()
             }
@@ -237,9 +270,50 @@ class GlassFocusGlideView @JvmOverloads constructor(
         glideAnimator = null
         fadeOutAnimator?.cancel()
         fadeOutAnimator = null
+        activeStartView = null
         activeTargetView = null
+        activeClipContainer = null
+        hasClipRect = false
         overlayAlpha = 0f
         invalidate()
+    }
+
+    private fun syncCurrentRectToActiveTarget() {
+        val target = activeTargetView
+        if (target != null && target.isAttachedToWindow && target.isShown) {
+            if (computeViewRect(target, currentRect)) {
+                currentRadius = estimateCornerRadius(target, currentRect)
+            }
+            updateClipRect()
+        }
+    }
+
+    private fun findScrollableAncestor(view: View): View? {
+        var cur = view.parent
+        while (cur is View) {
+            if (cur is RecyclerView || cur is ScrollView || cur is HorizontalScrollView) {
+                return cur
+            }
+            cur = cur.parent
+        }
+        return null
+    }
+
+    private fun updateClipRect() {
+        val container = activeClipContainer
+        if (container != null && container.isAttachedToWindow && container.isShown) {
+            hasClipRect = computeViewRect(container, clipRect)
+        } else {
+            hasClipRect = false
+        }
+    }
+
+    private fun isPartiallyOutsideClip(rect: RectF, containerRect: RectF): Boolean {
+        val tolerance = 6f * density
+        return rect.top < containerRect.top - tolerance ||
+            rect.bottom > containerRect.bottom + tolerance ||
+            rect.left < containerRect.left - tolerance ||
+            rect.right > containerRect.right + tolerance
     }
 
     private fun isEligibleTarget(v: View): Boolean {
@@ -283,6 +357,11 @@ class GlassFocusGlideView @JvmOverloads constructor(
         super.onDraw(canvas)
         if (overlayAlpha <= 0.01f || currentRect.isEmpty) return
 
+        val saveCount = if (hasClipRect) {
+            canvas.save().also { canvas.clipRect(clipRect) }
+        } else {
+            -1
+        }
         fillPaint.alpha = (34 * overlayAlpha).toInt().coerceIn(0, 255)
         glowRimPaint.alpha = (64 * overlayAlpha).toInt().coerceIn(0, 255)
         specularPaint.alpha = (190 * overlayAlpha).toInt().coerceIn(0, 255)
@@ -302,6 +381,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
             currentRect.bottom - 0.75f * density
         )
         canvas.drawRoundRect(insetRect, currentRadius, currentRadius, specularPaint)
+        if (saveCount >= 0) {
+            canvas.restoreToCount(saveCount)
+        }
     }
 
     override fun onDetachedFromWindow() {

@@ -13,6 +13,8 @@
         android:background="@drawable/bg_shelf_header"
         android:clickable="true"
         android:focusable="true"
+        android:nextFocusLeft="@id/tv_shelf_title"
+        android:nextFocusRight="@id/tv_shelf_title"
         android:paddingHorizontal="6dp"
         android:paddingVertical="2dp" />
 

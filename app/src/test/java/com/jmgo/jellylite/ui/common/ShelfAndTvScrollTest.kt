@@ -73,4 +73,24 @@ class ShelfAndTvScrollTest {
             )
         )
     }
+
+    @Test
+    fun tvGridFocusMathPreventsHorizontalEscapeAndControlsVerticalRows() {
+        // 6 列共 14 项：行尾按右键顺延下一行首项，末项停驻绝不跳回顶栏
+        assertEquals(6, TvGridFocusMath.resolveHorizontalTarget(position = 5, itemCount = 14, spanCount = 6, isMovingEnd = true))
+        assertEquals(TvGridFocusMath.ACTION_STAY, TvGridFocusMath.resolveHorizontalTarget(position = 13, itemCount = 14, spanCount = 6, isMovingEnd = true))
+        assertEquals(5, TvGridFocusMath.resolveHorizontalTarget(position = 6, itemCount = 14, spanCount = 6, isMovingEnd = false))
+        assertEquals(TvGridFocusMath.ACTION_STAY, TvGridFocusMath.resolveHorizontalTarget(position = 0, itemCount = 14, spanCount = 6, isMovingEnd = false))
+
+        // 仅首行按上键允许逃逸到顶栏，非首行严格上移一行
+        assertEquals(TvGridFocusMath.ACTION_ESCAPE, TvGridFocusMath.resolveVerticalTarget(position = 0, itemCount = 14, spanCount = 6, isMovingDown = false))
+        assertEquals(TvGridFocusMath.ACTION_ESCAPE, TvGridFocusMath.resolveVerticalTarget(position = 5, itemCount = 14, spanCount = 6, isMovingDown = false))
+        assertEquals(0, TvGridFocusMath.resolveVerticalTarget(position = 6, itemCount = 14, spanCount = 6, isMovingDown = false))
+        assertEquals(7, TvGridFocusMath.resolveVerticalTarget(position = 13, itemCount = 14, spanCount = 6, isMovingDown = false))
+
+        // 向下移动时末行不满自动吸附到最后一项，已在末行则停驻
+        assertEquals(13, TvGridFocusMath.resolveVerticalTarget(position = 10, itemCount = 14, spanCount = 6, isMovingDown = true))
+        assertEquals(TvGridFocusMath.ACTION_STAY, TvGridFocusMath.resolveVerticalTarget(position = 12, itemCount = 14, spanCount = 6, isMovingDown = true))
+        assertEquals(TvGridFocusMath.ACTION_STAY, TvGridFocusMath.resolveVerticalTarget(position = 13, itemCount = 14, spanCount = 6, isMovingDown = true))
+    }
 }

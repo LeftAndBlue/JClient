@@ -557,6 +557,8 @@
                 android:clipToPadding="false"
                 android:fadingEdgeLength="14dp"
                 android:fillViewport="true"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
                 android:requiresFadingEdge="horizontal"
                 android:scrollbars="none">
 

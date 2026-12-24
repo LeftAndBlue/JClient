@@ -44,7 +44,11 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
     private lateinit var gridLayoutManager: GridLayoutManager
     private lateinit var recentAdapter: PosterAdapter
     private lateinit var topRatedAdapter: PosterAdapter
-    private val keyThrottle = KeyThrottle.eased()
+    private val keyThrottle = KeyThrottle.eased(
+        maxIntervalMs = 175L,
+        minIntervalMs = 95L,
+        rampDurationMs = 900L
+    )
     private var showingRecommended = false
     private var pendingGridFocusRestore = false
 

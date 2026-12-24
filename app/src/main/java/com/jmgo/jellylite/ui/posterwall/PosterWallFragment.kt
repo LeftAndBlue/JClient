@@ -40,7 +40,12 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
 
     private lateinit var adapter: PosterWallAdapter
     private lateinit var gridLayoutManager: GridLayoutManager
-    private val keyThrottle = KeyThrottle.eased()
+    // 垂直 2:3 海报网格单行高度较大，限制连按最低间隔 95ms 确保布局与滚动严密跟手
+    private val keyThrottle = KeyThrottle.eased(
+        maxIntervalMs = 175L,
+        minIntervalMs = 95L,
+        rampDurationMs = 900L
+    )
     private var requestedInitialFocus = false
 
     override fun inflateBinding(
