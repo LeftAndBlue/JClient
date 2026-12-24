@@ -9,10 +9,21 @@
         android:id="@+id/iv_backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.32"
+        android:alpha="0.82"
         android:contentDescription="@null"
         android:scaleType="centerCrop"
         android:visibility="gone" />
+
+    <!-- 双向电影感渐暗遮罩（零模糊）：护住左侧信息区与底部过渡，保留右上剧照通透质感 -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_hero_scrim_horizontal" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_hero_scrim_vertical" />
 
     <com.jmgo.jellylite.ui.common.TvScrollView
         android:id="@+id/scroll_detail"
@@ -28,13 +39,13 @@
             android:clipToPadding="false"
             android:orientation="vertical"
             android:padding="@dimen/screen_padding"
-            android:paddingBottom="56dp">
+            android:paddingBottom="64dp">
 
             <ImageView
                 android:id="@+id/btn_back"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="12dp"
                 android:background="@drawable/bg_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/action_back"
@@ -47,50 +58,63 @@
                 android:id="@+id/layout_detail_header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
                 android:orientation="horizontal">
 
                 <ImageView
                     android:id="@+id/iv_poster"
-                    android:layout_width="150dp"
-                    android:layout_height="225dp"
+                    android:layout_width="@dimen/detail_poster_width"
+                    android:layout_height="@dimen/detail_poster_height"
                     android:background="@drawable/bg_card"
                     android:contentDescription="@null"
+                    android:elevation="12dp"
                     android:scaleType="centerCrop" />
 
                 <LinearLayout
                     android:id="@+id/layout_detail_info"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="24dp"
+                    android:layout_marginStart="28dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/iv_logo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/detail_logo_height"
+                        android:layout_marginBottom="4dp"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="@null"
+                        android:maxWidth="@dimen/detail_logo_max_width"
+                        android:scaleType="fitStart"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/tv_title"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:letterSpacing="-0.01"
+                        android:letterSpacing="-0.015"
                         android:lineSpacingExtra="3dp"
-                        android:shadowColor="#80000000"
+                        android:shadowColor="#99000000"
                         android:shadowDy="2"
-                        android:shadowRadius="6"
+                        android:shadowRadius="8"
                         android:textColor="@color/text_primary"
-                        android:textSize="25sp"
+                        android:textSize="@dimen/detail_title_size"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_meta"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/media_text_secondary"
+                        android:textSize="14.5sp" />
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="10dp"
                         android:scrollbars="none">
 
                         <LinearLayout
@@ -104,23 +128,28 @@
                         android:id="@+id/tv_tagline"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="10dp"
                         android:textColor="@color/accent_primary"
-                        android:textSize="14sp" />
+                        android:textSize="14.5sp"
+                        android:textStyle="italic" />
 
                     <TextView
                         android:id="@+id/tv_overview"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:lineSpacingExtra="4dp"
+                        android:layout_marginTop="12dp"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="false"
+                        android:lineSpacingExtra="5dp"
+                        android:maxLines="4"
                         android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
+                        android:textSize="14.5sp" />
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="20dp"
                         android:fadingEdgeLength="14dp"
                         android:requiresFadingEdge="horizontal"
                         android:scrollbars="none">
@@ -137,33 +166,33 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/bg_btn_primary_pill"
-                                android:drawablePadding="6dp"
+                                android:drawablePadding="8dp"
                                 android:drawableStart="@drawable/ic_play_dark"
-                                android:elevation="5dp"
+                                android:elevation="6dp"
                                 android:focusable="true"
                                 android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="20dp"
-                                android:paddingVertical="10dp"
+                                android:paddingHorizontal="24dp"
+                                android:paddingVertical="11dp"
                                 android:stateListAnimator="@null"
                                 android:text="@string/detail_play"
                                 android:textColor="@color/on_accent"
-                                android:textSize="14sp"
+                                android:textSize="14.5sp"
                                 android:textStyle="bold" />
 
                             <Button
                                 android:id="@+id/btn_play_restart"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="10dp"
+                                android:layout_marginStart="12dp"
                                 android:background="@drawable/bg_btn_outlined"
                                 android:drawablePadding="6dp"
                                 android:drawableStart="@drawable/ic_replay"
                                 android:focusable="true"
                                 android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="16dp"
-                                android:paddingVertical="10dp"
+                                android:paddingHorizontal="18dp"
+                                android:paddingVertical="11dp"
                                 android:stateListAnimator="@null"
                                 android:text="@string/detail_play_from_start"
                                 android:textColor="@color/text_primary"
@@ -174,15 +203,15 @@
                                 android:id="@+id/btn_favorite"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="10dp"
+                                android:layout_marginStart="12dp"
                                 android:background="@drawable/bg_btn_outlined"
                                 android:drawablePadding="6dp"
                                 android:drawableStart="@drawable/ic_heart_outline"
                                 android:focusable="true"
                                 android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="10dp"
+                                android:paddingHorizontal="16dp"
+                                android:paddingVertical="11dp"
                                 android:stateListAnimator="@null"
                                 android:text="@string/action_favorite"
                                 android:textColor="@color/text_primary"
@@ -192,15 +221,15 @@
                                 android:id="@+id/btn_played"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="10dp"
+                                android:layout_marginStart="12dp"
                                 android:background="@drawable/bg_btn_outlined"
                                 android:drawablePadding="6dp"
                                 android:drawableStart="@drawable/ic_check_circle"
                                 android:focusable="true"
                                 android:gravity="center_vertical"
                                 android:minHeight="0dp"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="10dp"
+                                android:paddingHorizontal="16dp"
+                                android:paddingVertical="11dp"
                                 android:stateListAnimator="@null"
                                 android:text="@string/action_mark_played"
                                 android:textColor="@color/text_primary"
@@ -217,17 +246,18 @@
                 android:id="@+id/tv_seasons_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="28dp"
                 android:text="@string/detail_section_seasons"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="18sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_seasons"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:visibility="gone" />
@@ -236,17 +266,18 @@
                 android:id="@+id/tv_episodes_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="24dp"
                 android:text="@string/detail_section_episodes"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="18sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_episodes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:visibility="gone" />
@@ -255,17 +286,18 @@
                 android:id="@+id/tv_people_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="26dp"
                 android:text="@string/detail_section_people"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="18sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <com.jmgo.jellylite.ui.common.ShelfRecyclerView
                 android:id="@+id/rv_people"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:visibility="gone" />
@@ -274,10 +306,10 @@
                 android:id="@+id/tv_similar_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="26dp"
                 android:text="@string/detail_section_similar"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="18sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -285,7 +317,7 @@
                 android:id="@+id/rv_similar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:visibility="gone" />

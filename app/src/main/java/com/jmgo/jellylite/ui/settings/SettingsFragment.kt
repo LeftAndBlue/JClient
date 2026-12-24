@@ -1,9 +1,14 @@
 package com.jmgo.jellylite.ui.settings
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -11,7 +16,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -44,6 +52,10 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
     }
 
     private var renderedAvatarUrl: String? = null
+    private var selectedSection: Int = SECTION_PLAYBACK
+
+    private val navItems: List<TextView>
+        get() = listOf(binding.navPlayback, binding.navSubtitle, binding.navSystem)
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -58,6 +70,25 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
         binding.frameSettingsAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
         binding.frameSettingsAvatar.clipToOutline = true
+
+        selectedSection = savedInstanceState?.getInt(STATE_SELECTED_SECTION, SECTION_PLAYBACK) ?: SECTION_PLAYBACK
+        navItems.forEachIndexed { idx, navView ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                navView,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+            navView.setOnClickListener {
+                com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+                selectSection(idx)
+            }
+            navView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus && selectedSection != idx) {
+                    selectSection(idx)
+                }
+            }
+        }
+        applyResponsiveLayout()
+        selectSection(selectedSection)
 
         bindCycleSetting(binding.itemAudioPassthrough) { viewModel.cycleAudioPassthroughMode(it) }
         bindCycleSetting(binding.itemDvEngine) { viewModel.cycleDolbyVisionEngineMode(it) }
@@ -92,6 +123,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             binding.itemSubtitleColor,
             binding.itemSubtitleBg,
             binding.itemSubtitleBold,
+            binding.itemSubtitleReset,
             binding.itemCheckUpdate,
             binding.itemLogout
         ).forEach { item ->
@@ -128,7 +160,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                             AudioPassthroughMode.DECODE -> getString(R.string.mode_audio_decode)
                         }
                         binding.itemAudioPassthrough.text =
-                            getString(R.string.setting_audio_passthrough_fmt, label)
+                            formatSettingText(getString(R.string.setting_audio_passthrough_fmt, label))
                     }
                 }
                 launch {
@@ -139,38 +171,40 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                             DolbyVisionEngineMode.FORCE_MPV -> getString(R.string.mode_dv_force_mpv)
                         }
                         binding.itemDvEngine.text =
-                            getString(R.string.setting_dv_engine_fmt, label)
+                            formatSettingText(getString(R.string.setting_dv_engine_fmt, label))
                     }
                 }
                 launch {
                     viewModel.seekStep.collect { step ->
                         binding.itemSeekStep.text =
-                            getString(R.string.setting_seek_step_fmt, step.seconds)
+                            formatSettingText(getString(R.string.setting_seek_step_fmt, step.seconds))
                     }
                 }
                 launch {
                     viewModel.subtitleLangPref.collect { pref ->
                         binding.itemSubtitleLang.text =
-                            getString(R.string.setting_subtitle_lang_fmt, pref.displayLabel)
+                            formatSettingText(getString(R.string.setting_subtitle_lang_fmt, pref.displayLabel))
                     }
                 }
                 launch {
                     viewModel.subtitleStyle.collect { style ->
                         binding.itemSubtitleSize.text =
-                            getString(R.string.setting_subtitle_size_fmt, style.size.displayLabel)
-                        binding.itemSubtitlePos.text = getString(
-                            R.string.setting_subtitle_pos_fmt,
-                            SubtitleStyleConfig.formatPositionLabel(style.bottomPosition)
+                            formatSettingText(getString(R.string.setting_subtitle_size_fmt, style.size.displayLabel))
+                        binding.itemSubtitlePos.text = formatSettingText(
+                            getString(
+                                R.string.setting_subtitle_pos_fmt,
+                                SubtitleStyleConfig.formatPositionLabel(style.bottomPosition)
+                            )
                         )
                         binding.itemSubtitleColor.text =
-                            getString(R.string.setting_subtitle_color_fmt, style.textColor.displayLabel)
+                            formatSettingText(getString(R.string.setting_subtitle_color_fmt, style.textColor.displayLabel))
                         binding.itemSubtitleBg.text =
-                            getString(R.string.setting_subtitle_bg_fmt, style.backgroundStyle.displayLabel)
+                            formatSettingText(getString(R.string.setting_subtitle_bg_fmt, style.backgroundStyle.displayLabel))
                         val boldLabel = getString(
                             if (style.bold) R.string.setting_toggle_on else R.string.setting_toggle_off
                         )
                         binding.itemSubtitleBold.text =
-                            getString(R.string.setting_subtitle_bold_fmt, boldLabel)
+                            formatSettingText(getString(R.string.setting_subtitle_bold_fmt, boldLabel))
                         renderSubtitlePreview(style)
                     }
                 }
@@ -194,7 +228,98 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             } else {
                 null
             }
-            (target ?: binding.itemAudioPassthrough).requestFocus()
+            (target ?: navItems.getOrNull(selectedSection) ?: binding.itemAudioPassthrough).requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveLayout()
+    }
+
+    private fun applyResponsiveLayout() {
+        val compact = DeviceFormFactor.isCompactWidth(requireContext())
+        val density = resources.displayMetrics.density
+        binding.layoutSettingsBody.orientation =
+            if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+
+        val navLp = binding.layoutSettingsNav.layoutParams as LinearLayout.LayoutParams
+        val scrollLp = binding.scrollSettingsContent.layoutParams as LinearLayout.LayoutParams
+        val innerLp = binding.layoutSettingsContentInner.layoutParams
+
+        if (compact) {
+            binding.layoutSettingsNav.orientation = LinearLayout.HORIZONTAL
+            navLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            navLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            navLp.marginEnd = 0
+            navLp.bottomMargin = (16 * density).toInt()
+
+            navItems.forEachIndexed { idx, tv ->
+                val itemLp = tv.layoutParams as LinearLayout.LayoutParams
+                itemLp.width = 0
+                itemLp.weight = 1f
+                itemLp.topMargin = 0
+                itemLp.marginStart = if (idx == 0) 0 else (8 * density).toInt()
+                tv.layoutParams = itemLp
+            }
+
+            scrollLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            scrollLp.height = 0
+            scrollLp.weight = 1f
+            innerLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            binding.layoutSettingsNav.orientation = LinearLayout.VERTICAL
+            navLp.width = (224 * density).toInt()
+            navLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            navLp.marginEnd = (28 * density).toInt()
+            navLp.bottomMargin = 0
+
+            navItems.forEachIndexed { idx, tv ->
+                val itemLp = tv.layoutParams as LinearLayout.LayoutParams
+                itemLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                itemLp.weight = 0f
+                itemLp.marginStart = 0
+                itemLp.topMargin = if (idx == 0) 0 else (8 * density).toInt()
+                tv.layoutParams = itemLp
+            }
+
+            scrollLp.width = 0
+            scrollLp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            scrollLp.weight = 1f
+            val availablePx = resources.displayMetrics.widthPixels - (320 * density).toInt()
+            val maxContentPx = (720 * density).toInt()
+            innerLp.width = if (availablePx > maxContentPx) maxContentPx else ViewGroup.LayoutParams.MATCH_PARENT
+        }
+        binding.layoutSettingsNav.layoutParams = navLp
+        binding.scrollSettingsContent.layoutParams = scrollLp
+        binding.layoutSettingsContentInner.layoutParams = innerLp
+    }
+
+    private fun selectSection(index: Int) {
+        selectedSection = index.coerceIn(SECTION_PLAYBACK, SECTION_SYSTEM)
+        val activeColor = ContextCompat.getColor(requireContext(), R.color.accent_primary)
+        val normalColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        navItems.forEachIndexed { i, tv ->
+            val selected = i == selectedSection
+            tv.isSelected = selected
+            tv.setTextColor(if (selected) activeColor else normalColor)
+            tv.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        }
+        binding.panelPlayback.visibility = if (selectedSection == SECTION_PLAYBACK) View.VISIBLE else View.GONE
+        binding.panelSubtitle.visibility = if (selectedSection == SECTION_SUBTITLE) View.VISIBLE else View.GONE
+        binding.panelSystem.visibility = if (selectedSection == SECTION_SYSTEM) View.VISIBLE else View.GONE
+        binding.scrollSettingsContent.scrollTo(0, 0)
+    }
+
+    private fun formatSettingText(fullText: String): CharSequence {
+        val splitIdx = fullText.indexOf('：')
+        if (splitIdx <= 0 || splitIdx >= fullText.length - 1) return fullText
+        val labelColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        val valueColor = ContextCompat.getColor(requireContext(), R.color.text_primary)
+        return SpannableStringBuilder(fullText).apply {
+            setSpan(ForegroundColorSpan(labelColor), 0, splitIdx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(valueColor), splitIdx + 1, fullText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), splitIdx + 1, fullText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -303,6 +428,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putInt(STATE_SELECTED_SECTION, selectedSection)
         val focusedId = view?.findFocus()?.id ?: View.NO_ID
         if (focusedId != View.NO_ID) {
             outState.putInt(STATE_FOCUSED_VIEW_ID, focusedId)
@@ -322,5 +448,9 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
 
     companion object {
         private const val STATE_FOCUSED_VIEW_ID = "focused_view_id"
+        private const val STATE_SELECTED_SECTION = "selected_section"
+        private const val SECTION_PLAYBACK = 0
+        private const val SECTION_SUBTITLE = 1
+        private const val SECTION_SYSTEM = 2
     }
 }

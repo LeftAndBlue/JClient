@@ -26,6 +26,17 @@ data class HomeCardUi(
     val item: BaseItemDto
 )
 
+data class HomeHeroUi(
+    val item: BaseItemDto,
+    val title: String,
+    val meta: String,
+    val source: HeroSource,
+    val backdropUrl: String?,
+    val logoUrl: String?,
+    val isResumable: Boolean,
+    val progressPercent: Double?
+)
+
 data class HomeLibraryShelfUi(
     val libraryId: String,
     val libraryName: String,
@@ -34,6 +45,7 @@ data class HomeLibraryShelfUi(
 )
 
 data class HomeDataBundle(
+    val hero: HomeHeroUi? = null,
     val resume: List<HomeCardUi>,
     val nextUp: List<HomeCardUi>,
     val libraryShelves: List<HomeLibraryShelfUi>,
@@ -48,6 +60,7 @@ data class HomeDataBundle(
 
 data class HomeUiState(
     val loading: Boolean = false,
+    val hero: HomeHeroUi? = null,
     val resume: List<HomeCardUi> = emptyList(),
     val nextUp: List<HomeCardUi> = emptyList(),
     val libraryShelves: List<HomeLibraryShelfUi> = emptyList(),
@@ -247,13 +260,23 @@ class HomeViewModel(
         val resume = reconciled.resume.map { it.toLandscapeHomeCard(serverUrl) }
         val nextUp = reconciled.nextUp.map { it.toLandscapeHomeCard(serverUrl) }
         val recentlyAdded = rawRecentItems.map { it.toPosterHomeCard(serverUrl) }
-        val topRated = topDeferred.await().map { it.toPosterHomeCard(serverUrl) }
+        val rawTopRated = topDeferred.await()
+        val topRated = rawTopRated.map { it.toPosterHomeCard(serverUrl) }
+        val hero = HomeImageResolver.pickHeroCandidate(
+            resume = reconciled.resume,
+            nextUp = reconciled.nextUp,
+            topRated = rawTopRated,
+            latest = rawLibraryItems + rawRecentItems
+        )?.let { (item, source) ->
+            item.toHomeHeroUi(serverUrl, source)
+        }
         val ambientBackdropUrl = HomeImageResolver.resolveAmbientBackdropUrl(
             serverUrl = serverUrl,
             candidates = reconciled.resume + reconciled.nextUp + rawLibraryItems + rawRecentItems
         )
 
         HomeDataBundle(
+            hero = hero,
             resume = resume,
             nextUp = nextUp,
             libraryShelves = libraryShelves,
@@ -296,6 +319,7 @@ class HomeViewModel(
     private fun applyBundle(bundle: HomeDataBundle) {
         _uiState.value = HomeUiState(
             loading = false,
+            hero = bundle.hero,
             resume = bundle.resume,
             nextUp = bundle.nextUp,
             libraryShelves = bundle.libraryShelves,
@@ -307,6 +331,40 @@ class HomeViewModel(
             userName = bundle.userName,
             avatarUrl = bundle.avatarUrl,
             error = null
+        )
+    }
+
+    private fun BaseItemDto.toHomeHeroUi(serverUrl: String, source: HeroSource): HomeHeroUi {
+        val isEpisode = type.equals("Episode", ignoreCase = true)
+        val hasSeriesTitle = isEpisode && !seriesName.isNullOrBlank()
+        val displayTitle = if (hasSeriesTitle) seriesName.orEmpty() else name.orEmpty()
+        val parts = mutableListOf<String>()
+        if (hasSeriesTitle) {
+            PosterItemUi.formatEpisodeSubtitle(parentIndexNumber, indexNumber, name)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { parts.add(it) }
+        }
+        productionYear?.takeIf { it > 0 }?.let { parts.add(it.toString()) }
+        communityRating?.takeIf { it > 0.0 }?.let {
+            parts.add(String.format(java.util.Locale.US, "★ %.1f", it))
+        }
+        officialRating?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+        runTimeTicks?.takeIf { it > 0L }?.let { ticks ->
+            val minutes = (ticks / 600_000_000L).toInt()
+            if (minutes > 0) parts.add("${minutes} 分钟")
+        }
+        val pct = userData?.playedPercentage
+        val isResumable = (userData?.playbackPositionTicks ?: 0L) > 0L ||
+            (pct != null && pct > 0.5 && userData.played != true)
+        return HomeHeroUi(
+            item = this,
+            title = displayTitle,
+            meta = parts.joinToString(" · "),
+            source = source,
+            backdropUrl = HomeImageResolver.resolveHeroBackdropUrl(serverUrl, this),
+            logoUrl = HomeImageResolver.resolveLogoUrl(serverUrl, this),
+            isResumable = isResumable,
+            progressPercent = if (isResumable && pct != null && pct > 0.5) pct else null
         )
     }
 

@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="screen_padding">16dp</dimen>
+    <dimen name="poster_grid_padding_horizontal">11dp</dimen>
     <dimen name="home_topbar_padding_horizontal">12dp</dimen>
     <dimen name="home_tabs_padding_horizontal">4dp</dimen>
     <dimen name="home_topbar_item_gap">10dp</dimen>
     <dimen name="home_topbar_icon_gap">2dp</dimen>
     <dimen name="home_topbar_icon_size">34dp</dimen>
     <dimen name="focus_stroke_width">2dp</dimen>
-    <dimen name="card_corner_radius">6dp</dimen>
-    <dimen name="control_corner_radius">8dp</dimen>
+    <dimen name="card_corner_radius">8dp</dimen>
+    <dimen name="poster_frame_corner_radius">12dp</dimen>
+    <dimen name="hero_card_corner_radius">16dp</dimen>
+    <dimen name="control_corner_radius">10dp</dimen>
     <dimen name="mini_player_height">56dp</dimen>
+
+    <!-- 首页与详情页 Hero 响应式尺寸（手机竖屏 < 600dp） -->
+    <dimen name="home_hero_height">214dp</dimen>
+    <dimen name="home_hero_title_size">20sp</dimen>
+    <dimen name="home_hero_logo_max_width">210dp</dimen>
+    <dimen name="home_hero_logo_height">52dp</dimen>
+    <dimen name="detail_poster_width">144dp</dimen>
+    <dimen name="detail_poster_height">216dp</dimen>
+    <dimen name="detail_title_size">24sp</dimen>
+    <dimen name="detail_logo_max_width">240dp</dimen>
+    <dimen name="detail_logo_height">64dp</dimen>
 
     <!-- 首页响应式卡片尺寸（手机竖屏 < 600dp） -->
     <dimen name="home_landscape_card_width">200dp</dimen>

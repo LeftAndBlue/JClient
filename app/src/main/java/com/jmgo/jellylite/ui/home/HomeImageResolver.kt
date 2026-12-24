@@ -3,6 +3,13 @@ package com.jmgo.jellylite.ui.home
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 
+enum class HeroSource {
+    RESUME,
+    NEXT_UP,
+    FEATURED,
+    LATEST
+}
+
 /**
  * 首页图片与媒体库货架纯逻辑解析器。
  */
@@ -14,6 +21,94 @@ object HomeImageResolver {
         "books",
         "folders"
     )
+
+    private val HERO_VIDEO_TYPES = setOf(
+        "movie",
+        "series",
+        "episode"
+    )
+
+    fun resolveLogoUrl(serverUrl: String, item: BaseItemDto): String? {
+        item.imageTags?.get("Logo")?.takeIf { it.isNotBlank() }?.let { tag ->
+            return ImageUrlBuilder.logo(serverUrl, item.id, tag)
+        }
+        val parentLogoTag = item.parentLogoImageTag?.takeIf { it.isNotBlank() }
+        val parentLogoId = item.parentLogoItemId?.takeIf { it.isNotBlank() }
+            ?: item.seriesId?.takeIf { it.isNotBlank() }
+        if (parentLogoTag != null && parentLogoId != null) {
+            return ImageUrlBuilder.logo(serverUrl, parentLogoId, parentLogoTag)
+        }
+        return null
+    }
+
+    fun resolveHeroBackdropUrl(serverUrl: String, item: BaseItemDto): String? {
+        item.backdropImageTags?.firstOrNull { it.isNotBlank() }?.let { tag ->
+            return ImageUrlBuilder.backdrop(
+                serverUrl = serverUrl,
+                itemId = item.id,
+                tag = tag,
+                index = 0,
+                fillWidth = 1440,
+                quality = 78
+            )
+        }
+        val parentBackdropTag = item.parentBackdropImageTags?.firstOrNull { it.isNotBlank() }
+        val parentBackdropTargetId = item.parentBackdropItemId?.takeIf { it.isNotBlank() }
+            ?: item.seriesId?.takeIf { it.isNotBlank() }
+        if (parentBackdropTag != null && parentBackdropTargetId != null) {
+            return ImageUrlBuilder.backdrop(
+                serverUrl = serverUrl,
+                itemId = parentBackdropTargetId,
+                tag = parentBackdropTag,
+                index = 0,
+                fillWidth = 1440,
+                quality = 78
+            )
+        }
+        return resolveLandscapeImageUrl(serverUrl, item)
+    }
+
+    /**
+     * 按「继续观看 → 追剧下一集 → 高分精选 → 最新入库」优先选出带高清横图的首焦影视条目。
+     * 进页仅执行一次，保证不随遥控器焦点切换全屏大图。
+     */
+    fun pickHeroCandidate(
+        resume: List<BaseItemDto>,
+        nextUp: List<BaseItemDto>,
+        topRated: List<BaseItemDto>,
+        latest: List<BaseItemDto>
+    ): Pair<BaseItemDto, HeroSource>? {
+        val groups = listOf(
+            resume to HeroSource.RESUME,
+            nextUp to HeroSource.NEXT_UP,
+            topRated to HeroSource.FEATURED,
+            latest to HeroSource.LATEST
+        )
+        // 第一轮：优先挑拥有 Backdrop / ParentBackdrop / Thumb 横图的影视条目
+        for ((list, source) in groups) {
+            val match = list.firstOrNull { isHeroVideoItem(it) && hasWideArtwork(it) }
+            if (match != null) return match to source
+        }
+        // 第二轮：兜底挑首个影视条目
+        for ((list, source) in groups) {
+            val match = list.firstOrNull { isHeroVideoItem(it) }
+            if (match != null) return match to source
+        }
+        return null
+    }
+
+    private fun isHeroVideoItem(item: BaseItemDto): Boolean {
+        val type = item.type?.trim()?.lowercase() ?: return false
+        return type in HERO_VIDEO_TYPES
+    }
+
+    private fun hasWideArtwork(item: BaseItemDto): Boolean {
+        return !item.backdropImageTags.isNullOrEmpty() ||
+            !item.parentBackdropImageTags.isNullOrEmpty() ||
+            !item.imageTags?.get("Thumb").isNullOrBlank() ||
+            !item.parentThumbImageTag.isNullOrBlank() ||
+            !item.seriesThumbImageTag.isNullOrBlank()
+    }
 
     fun resolveLandscapeImageUrl(serverUrl: String, item: BaseItemDto): String? {
         item.imageTags?.get("Thumb")?.takeIf { it.isNotBlank() }?.let { tag ->

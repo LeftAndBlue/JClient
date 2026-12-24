@@ -225,11 +225,11 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
             lyricsLp.height = 0
             lyricsLp.weight = 1f
         } else {
-            leftLp.width = (380 * density).toInt()
+            leftLp.width = (400 * density).toInt()
             leftLp.height = ViewGroup.LayoutParams.MATCH_PARENT
-            binding.layoutMusicLeft.setPadding(0, 0, (24 * density).toInt(), 0)
+            binding.layoutMusicLeft.setPadding(0, 0, (28 * density).toInt(), 0)
 
-            val coverPx = (240 * density).toInt()
+            val coverPx = (264 * density).toInt()
             coverLp.width = coverPx
             coverLp.height = coverPx
 

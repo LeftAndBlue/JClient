@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设置页分组导航项：选中暖金柔底 + 聚焦白框 + 悬停微透 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="130"
+    android:exitFadeDuration="130">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/glass_flat_pressed" />
+            <stroke
+                android:width="1.2dp"
+                android:color="@color/glass_rim_pressed" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/glass_flat_focus" />
+            <stroke
+                android:width="1.5dp"
+                android:color="@color/glass_rim_focus" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/glass_flat_selected" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/accent_stroke" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/glass_flat_hover" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</selector>

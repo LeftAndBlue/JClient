@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="112dp"
+    android:layout_width="116dp"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_focusable"
+    android:layout_marginEnd="6dp"
+    android:background="@drawable/bg_poster_frame"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="10dp">
 
     <ImageView
         android:id="@+id/iv_avatar"
-        android:layout_width="96dp"
-        android:layout_height="96dp"
-        android:background="@color/bg_surface"
+        android:layout_width="92dp"
+        android:layout_height="92dp"
+        android:background="@drawable/bg_person_avatar_circle"
         android:contentDescription="@null"
         android:scaleType="centerCrop" />
 
@@ -21,8 +22,9 @@
         android:id="@+id/tv_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
         android:gravity="center"
         android:maxLines="1"
         android:textColor="@color/text_primary"
@@ -32,6 +34,7 @@
         android:id="@+id/tv_role"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"

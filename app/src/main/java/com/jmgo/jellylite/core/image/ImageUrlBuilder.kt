@@ -102,6 +102,28 @@ object ImageUrlBuilder {
         }
     }
 
+    fun logo(
+        serverUrl: String,
+        itemId: String,
+        tag: String? = null,
+        maxWidth: Int = 640,
+        maxHeight: Int = 180,
+        quality: Int = 85
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        return buildString {
+            append(base)
+            append("/Items/").append(itemId)
+            append("/Images/Logo?maxWidth=").append(maxWidth)
+            append("&maxHeight=").append(maxHeight)
+            append("&quality=").append(quality)
+            append("&format=WebP")
+            if (!tag.isNullOrBlank()) {
+                append("&tag=").append(tag)
+            }
+        }
+    }
+
     fun chapter(
         serverUrl: String,
         itemId: String,

@@ -51,6 +51,8 @@ class PersonFragment : BaseBindingFragment<FragmentPersonBinding>() {
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
+        binding.ivPersonAvatar.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        binding.ivPersonAvatar.clipToOutline = true
         binding.tvPersonName.text = name
         if (role.isNotBlank()) {
             binding.tvPersonRole.visibility = View.VISIBLE

@@ -132,12 +132,14 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
     }
 
     private fun applyResponsiveLayout() {
-        val lp = binding.cardLogin.layoutParams
+        val compact = DeviceFormFactor.isCompactWidth(requireContext())
         val density = resources.displayMetrics.density
-        lp.width = if (DeviceFormFactor.isCompactWidth(requireContext())) {
+        binding.layoutLoginBrand.visibility = if (compact) View.GONE else View.VISIBLE
+        val lp = binding.cardLogin.layoutParams
+        lp.width = if (compact) {
             ViewGroup.LayoutParams.MATCH_PARENT
         } else {
-            (480 * density).toInt()
+            (460 * density).toInt()
         }
         binding.cardLogin.layoutParams = lp
     }

@@ -2,6 +2,7 @@ package com.jmgo.jellylite.ui.detail
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
@@ -64,6 +65,8 @@ class PeopleAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         init {
+            binding.ivAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
+            binding.ivAvatar.clipToOutline = true
             com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
                 binding.root,
                 style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.CARD

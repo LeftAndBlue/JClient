@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 电影级水平渐暗遮罩：左侧稳固护住标题与简介可读性，右侧保留剧照通透质感（零实时模糊） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:centerColor="#A6101216"
+        android:centerX="0.46"
+        android:endColor="#12101216"
+        android:startColor="#F2101216"
+        android:type="linear" />
+</shape>

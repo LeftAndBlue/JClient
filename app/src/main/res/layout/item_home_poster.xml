@@ -35,7 +35,7 @@
                 android:id="@+id/view_progress_fill"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:background="@color/cinema_progress_fill" />
+                android:background="@color/accent_primary" />
         </FrameLayout>
 
     </FrameLayout>
@@ -47,10 +47,9 @@
         android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
-        android:gravity="center_horizontal"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:paddingHorizontal="4dp"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/text_primary"
         android:textSize="@dimen/home_card_title_size" />
 
@@ -58,12 +57,11 @@
         android:id="@+id/tv_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
-        android:gravity="center_horizontal"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:paddingHorizontal="4dp"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/text_secondary"
         android:textSize="@dimen/home_card_subtitle_size" />
 

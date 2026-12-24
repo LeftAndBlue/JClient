@@ -69,6 +69,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         ViewModelFactories.music(appContainer())
     }
 
+    private var currentHero: HomeHeroUi? = null
     private var resumeCards: List<HomeCardUi> = emptyList()
     private var nextUpCards: List<HomeCardUi> = emptyList()
     private var recentCards: List<HomeCardUi> = emptyList()
@@ -77,6 +78,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     private var musicRawTracks: List<BaseItemDto> = emptyList()
     private var renderedAvatarUrl: String? = null
     private var renderedBackdropUrl: String? = null
+    private var renderedHeroBackdropUrl: String? = null
+    private var renderedHeroLogoUrl: String? = null
     private var savedLibraryShelfId: String? = null
 
     private lateinit var resumeAdapter: HomeMediaCardAdapter
@@ -216,6 +219,25 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
         binding.btnUserAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND
         binding.btnUserAvatar.clipToOutline = true
+        binding.cardHomeHero.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.cardHomeHero.clipToOutline = true
+
+        listOf(binding.btnHeroPlay, binding.btnHeroDetail).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.BUTTON
+            )
+        }
+        binding.btnHeroPlay.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            val hero = currentHero ?: return@setOnClickListener
+            openHeroPlay(hero)
+        }
+        binding.btnHeroDetail.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            val hero = currentHero ?: return@setOnClickListener
+            openHeroDetail(hero)
+        }
 
         applyTopbarResponsive()
         selectTab(viewModel.selectedTab, initial = true)
@@ -265,6 +287,14 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
                 b.layoutHomeTabs.layoutParams = lp
             }
         }
+        val density = resources.displayMetrics.density
+        val heroContentLp = b.layoutHeroContent.layoutParams
+        heroContentLp.width = if (compact) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            (560 * density).toInt()
+        }
+        b.layoutHeroContent.layoutParams = heroContentLp
     }
 
     private fun categorySpan(): Int =
@@ -357,6 +387,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     }
 
     private fun render(state: HomeUiState) {
+        currentHero = state.hero
         resumeCards = state.resume
         nextUpCards = state.nextUp
         recentCards = state.recentlyAdded
@@ -367,6 +398,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.tvUserAvatar.text = initial
         renderUserAvatar(state.avatarUrl)
         renderAmbientBackdrop(state.ambientBackdropUrl)
+        renderHero(state.hero)
 
         resumeAdapter.submitList(state.resume.map { it.poster })
         nextUpAdapter.submitList(state.nextUp.map { it.poster })
@@ -374,6 +406,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         recentAdapter.submitList(state.recentlyAdded.map { it.poster })
         topRatedAdapter.submitList(state.topRated.map { it.poster })
 
+        val hasHero = state.hero != null
         val hasResume = state.resume.isNotEmpty()
         binding.tvResumeTitle.visibility = if (hasResume) View.VISIBLE else View.GONE
         binding.rvResume.visibility = if (hasResume) View.VISIBLE else View.GONE
@@ -393,7 +426,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.tvTopRatedTitle.visibility = if (hasTop) View.VISIBLE else View.GONE
         binding.rvTopRated.visibility = if (hasTop) View.VISIBLE else View.GONE
 
-        val hasAnyShelf = hasResume || hasNextUp || hasLibraryShelves || hasRecent || hasTop
+        val hasAnyShelf = hasHero || hasResume || hasNextUp || hasLibraryShelves || hasRecent || hasTop
         when {
             state.error != null -> {
                 binding.tvStatus.visibility = View.VISIBLE
@@ -414,6 +447,113 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             pendingFocusRestore = false
             dispatchFocusRestore()
         }
+    }
+
+    private fun renderHero(hero: HomeHeroUi?) {
+        if (hero == null) {
+            binding.cardHomeHero.visibility = View.GONE
+            return
+        }
+        binding.cardHomeHero.visibility = View.VISIBLE
+        binding.tvHeroEyebrow.setText(
+            when (hero.source) {
+                HeroSource.RESUME -> R.string.home_hero_badge_resume
+                HeroSource.NEXT_UP -> R.string.home_hero_badge_next_up
+                HeroSource.FEATURED -> R.string.home_hero_badge_featured
+                HeroSource.LATEST -> R.string.home_hero_badge_latest
+            }
+        )
+        binding.tvHeroTitle.text = com.jmgo.jellylite.ui.common.MediaTitleFormatter.cleanDisplayTitle(hero.title)
+        binding.tvHeroMeta.text = hero.meta
+        binding.tvHeroMeta.visibility = if (hero.meta.isBlank()) View.GONE else View.VISIBLE
+        binding.btnHeroPlay.setText(if (hero.isResumable) R.string.detail_resume else R.string.detail_play)
+
+        val backdropUrl = hero.backdropUrl
+        if (backdropUrl != renderedHeroBackdropUrl) {
+            renderedHeroBackdropUrl = backdropUrl
+            if (backdropUrl.isNullOrBlank()) {
+                binding.ivHeroBackdrop.setImageDrawable(null)
+            } else {
+                binding.ivHeroBackdrop.load(backdropUrl) {
+                    crossfade(240)
+                }
+            }
+        }
+
+        val logoUrl = hero.logoUrl
+        if (logoUrl != renderedHeroLogoUrl) {
+            renderedHeroLogoUrl = logoUrl
+            if (logoUrl.isNullOrBlank()) {
+                binding.ivHeroLogo.setImageDrawable(null)
+                binding.ivHeroLogo.visibility = View.GONE
+                binding.tvHeroTitle.visibility = View.VISIBLE
+            } else {
+                binding.ivHeroLogo.visibility = View.VISIBLE
+                binding.ivHeroLogo.load(logoUrl) {
+                    crossfade(180)
+                    listener(
+                        onSuccess = { _, _ ->
+                            val b = bindingOrNull ?: return@listener
+                            b.ivHeroLogo.visibility = View.VISIBLE
+                            b.tvHeroTitle.visibility = View.GONE
+                        },
+                        onError = { _, _ ->
+                            val b = bindingOrNull ?: return@listener
+                            b.ivHeroLogo.visibility = View.GONE
+                            b.tvHeroTitle.visibility = View.VISIBLE
+                        }
+                    )
+                }
+            }
+        }
+
+        val pct = hero.progressPercent
+        if (pct != null && pct > 0.5) {
+            binding.layoutHeroProgress.visibility = View.VISIBLE
+            val updateProgress = {
+                val totalWidth = binding.cardHomeHero.width
+                if (totalWidth > 0) {
+                    val fillLp = binding.viewHeroProgressFill.layoutParams
+                    fillLp.width = (totalWidth * pct.coerceIn(0.0, 100.0) / 100.0).toInt().coerceAtLeast(1)
+                    binding.viewHeroProgressFill.layoutParams = fillLp
+                }
+            }
+            if (binding.cardHomeHero.width > 0) {
+                updateProgress()
+            } else {
+                binding.cardHomeHero.post {
+                    if (bindingOrNull != null && currentHero?.item?.id == hero.item.id) {
+                        updateProgress()
+                    }
+                }
+            }
+        } else {
+            binding.layoutHeroProgress.visibility = View.GONE
+        }
+    }
+
+    private fun openHeroPlay(hero: HomeHeroUi) {
+        val type = hero.item.type
+        if (type.equals("Movie", true) || type.equals("Episode", true)) {
+            Navigator.push(
+                parentFragmentManager,
+                PlayerFragment.newInstance(
+                    itemId = hero.item.id,
+                    resumeTicks = null
+                )
+            )
+        } else {
+            Navigator.push(parentFragmentManager, DetailFragment.newInstance(hero.item.id))
+        }
+    }
+
+    private fun openHeroDetail(hero: HomeHeroUi) {
+        val targetId = if (hero.item.type.equals("Episode", true) && !hero.item.seriesId.isNullOrBlank()) {
+            hero.item.seriesId
+        } else {
+            hero.item.id
+        }
+        Navigator.push(parentFragmentManager, DetailFragment.newInstance(targetId))
     }
 
     private fun renderAmbientBackdrop(url: String?) {
@@ -763,6 +903,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     override fun onDestroyView() {
         renderedAvatarUrl = null
         renderedBackdropUrl = null
+        renderedHeroBackdropUrl = null
+        renderedHeroLogoUrl = null
         shelfHolders.clear()
         super.onDestroyView()
     }

@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -14,8 +15,10 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import coil3.load
 import com.jmgo.jellylite.JellyLiteApp
 import com.jmgo.jellylite.R
+import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.databinding.ActivityMainBinding
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
@@ -46,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private val dpadRepeatThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
     private var pressedConfirmView: View? = null
     private var exitConfirmDialog: android.app.Dialog? = null
+    private var renderedMiniCoverUrl: String? = null
 
     private var latestSafeInsets: Insets = Insets.NONE
 
@@ -147,6 +151,22 @@ class MainActivity : AppCompatActivity() {
                     container.mpvEngine.state.map { it.paused }.distinctUntilChanged()
                 ) { track, paused -> track to paused }
                     .collect { updateMiniPlayerBar() }
+            }
+        }
+        binding.miniPlayer.frameMiniCover.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.miniPlayer.frameMiniCover.clipToOutline = true
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.mpvEngine.state
+                    .map { st ->
+                        if (st.durationSec > 0.0) {
+                            ((st.positionSec / st.durationSec) * 100.0).toInt().coerceIn(0, 100)
+                        } else {
+                            0
+                        }
+                    }
+                    .distinctUntilChanged()
+                    .collect { pct -> updateMiniPlayerProgress(pct) }
             }
         }
 
@@ -257,6 +277,74 @@ class MainActivity : AppCompatActivity() {
         binding.miniPlayer.btnMiniPlayPause.contentDescription = getString(
             if (state.paused) R.string.music_player_play else R.string.music_player_pause
         )
+
+        val serverUrl = container.authStore.currentSession()?.serverUrl
+        val coverUrl = if (!serverUrl.isNullOrBlank()) {
+            val albumId = track.albumId?.takeIf { it.isNotBlank() }
+            val albumTag = track.albumPrimaryImageTag?.takeIf { it.isNotBlank() }
+            val ownTag = track.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+            when {
+                albumId != null && albumTag != null ->
+                    ImageUrlBuilder.primary(serverUrl, albumId, albumTag, fillWidth = 120, quality = 75)
+                ownTag != null ->
+                    ImageUrlBuilder.primary(serverUrl, track.id, ownTag, fillWidth = 120, quality = 75)
+                else -> null
+            }
+        } else {
+            null
+        }
+        if (coverUrl != renderedMiniCoverUrl) {
+            renderedMiniCoverUrl = coverUrl
+            if (coverUrl.isNullOrBlank()) {
+                binding.miniPlayer.ivMiniCover.setImageDrawable(null)
+                binding.miniPlayer.ivMiniCover.visibility = View.GONE
+                binding.miniPlayer.ivMiniNote.visibility = View.VISIBLE
+            } else {
+                binding.miniPlayer.ivMiniCover.visibility = View.VISIBLE
+                binding.miniPlayer.ivMiniCover.load(coverUrl) {
+                    listener(
+                        onSuccess = { _, _ ->
+                            binding.miniPlayer.ivMiniCover.visibility = View.VISIBLE
+                            binding.miniPlayer.ivMiniNote.visibility = View.GONE
+                        },
+                        onError = { _, _ ->
+                            binding.miniPlayer.ivMiniCover.visibility = View.GONE
+                            binding.miniPlayer.ivMiniNote.visibility = View.VISIBLE
+                        }
+                    )
+                }
+            }
+        }
+        val pct = if (state.durationSec > 0.0) {
+            ((state.positionSec / state.durationSec) * 100.0).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        updateMiniPlayerProgress(pct)
+    }
+
+    private fun updateMiniPlayerProgress(percent: Int) {
+        if (binding.miniPlayer.root.visibility != View.VISIBLE) return
+        val totalWidth = binding.miniPlayer.layoutMiniProgress.width
+        if (totalWidth <= 0) {
+            binding.miniPlayer.layoutMiniProgress.post {
+                if (binding.miniPlayer.root.visibility == View.VISIBLE &&
+                    binding.miniPlayer.layoutMiniProgress.width > 0
+                ) {
+                    val w = binding.miniPlayer.layoutMiniProgress.width
+                    val lp = binding.miniPlayer.viewMiniProgressFill.layoutParams
+                    lp.width = (w * percent.coerceIn(0, 100) / 100).coerceAtLeast(0)
+                    binding.miniPlayer.viewMiniProgressFill.layoutParams = lp
+                }
+            }
+            return
+        }
+        val lp = binding.miniPlayer.viewMiniProgressFill.layoutParams
+        val targetWidth = (totalWidth * percent.coerceIn(0, 100) / 100).coerceAtLeast(0)
+        if (lp.width != targetWidth) {
+            lp.width = targetWidth
+            binding.miniPlayer.viewMiniProgressFill.layoutParams = lp
+        }
     }
 
     fun openGlobalSearch() {

@@ -5,15 +5,16 @@
     android:background="@drawable/bg_canvas_gradient"
     android:orientation="vertical">
 
-    <!-- 轻量单行顶栏：无侧边栏，保留返回、分类胶囊与全局搜索 -->
+    <!-- 轻量单行顶栏：统一全站安全边距，保留返回、分类胶囊与全局搜索 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_home_topbar_scrim"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="6dp">
+        android:paddingHorizontal="@dimen/screen_padding"
+        android:paddingTop="14dp"
+        android:paddingBottom="10dp">
 
         <ImageView
             android:id="@+id/btn_back"
@@ -143,9 +144,9 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingHorizontal="8dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="48dp" />
+            android:paddingHorizontal="@dimen/poster_grid_padding_horizontal"
+            android:paddingTop="6dp"
+            android:paddingBottom="56dp" />
 
         <TextView
             android:id="@+id/tv_status"

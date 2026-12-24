@@ -4,6 +4,9 @@
 
     <!-- 登录页 -->
     <string name="login_title">连接 Jellyfin 服务器</string>
+    <string name="login_hero_subtitle">轻量化家庭影院 · 局域网无损直放</string>
+    <string name="login_hero_feature_1">4K 杜比视界双内核与 ASS 特效字幕直出</string>
+    <string name="login_hero_feature_2">支持 Quick Connect 短码一键授权登录</string>
     <string name="login_hint_server">服务器地址（如 192.168.1.10:8096）</string>
     <string name="login_scheme_toggle_desc">切换协议前缀（http 或 https）</string>
     <string name="login_hint_username">用户名</string>
@@ -27,6 +30,11 @@
     <string name="home_section_views">媒体库</string>
     <string name="home_brand_title">JellyLite</string>
     <string name="home_section_latest_library_fmt">最近添加的 %1$s</string>
+    <string name="home_hero_badge_resume">继续观看</string>
+    <string name="home_hero_badge_next_up">追剧下一集</string>
+    <string name="home_hero_badge_featured">影院精选</string>
+    <string name="home_hero_badge_latest">最新入库</string>
+    <string name="home_hero_btn_detail">查看详情</string>
     <string name="home_feature_coming_soon">该功能将在后续版本提供</string>
     <string name="home_empty_hint">暂无媒体条目，请检查媒体库权限或刷新</string>
 
@@ -94,6 +102,11 @@
 
     <!-- 设置页 -->
     <string name="settings_title">播放与系统设置</string>
+    <string name="setting_nav_playback">播放与画质</string>
+    <string name="setting_nav_subtitle">字幕外观</string>
+    <string name="setting_nav_system">账号与系统</string>
+    <string name="setting_section_playback">播放与解码</string>
+    <string name="setting_section_diagnostics">设备解码能力</string>
     <string name="setting_audio_passthrough_fmt">杜比音效输出：%1$s</string>
     <string name="setting_dv_engine_fmt">视频播放内核：%1$s</string>
     <string name="setting_seek_step_fmt">快进 / 快退步长：%1$d 秒</string>

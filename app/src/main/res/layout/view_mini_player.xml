@@ -3,89 +3,129 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_mini_player"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingHorizontal="14dp"
-    android:paddingVertical="6dp">
+    android:orientation="vertical">
+
+    <!-- 顶部 2dp 暖金播放进度细线 -->
+    <FrameLayout
+        android:id="@+id/layout_mini_progress"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:background="@color/divider">
+
+        <View
+            android:id="@+id/view_mini_progress_fill"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/accent_primary" />
+
+    </FrameLayout>
 
     <LinearLayout
-        android:id="@+id/btn_mini_open"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:background="@drawable/bg_focusable"
-        android:clickable="true"
-        android:focusable="true"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="6dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="7dp">
 
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_marginEnd="10dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_music_note" />
-
-        <TextView
-            android:id="@+id/tv_mini_title"
+        <LinearLayout
+            android:id="@+id/btn_mini_open"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/placeholder_mini_player"
-            android:textColor="@color/text_primary"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:background="@drawable/bg_focusable"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp">
 
-        <TextView
-            android:id="@+id/tv_mini_state"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:text="@string/mini_player_playing"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            <FrameLayout
+                android:id="@+id/frame_mini_cover"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_card">
+
+                <ImageView
+                    android:id="@+id/iv_mini_note"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_music_note" />
+
+                <ImageView
+                    android:id="@+id/iv_mini_cover"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
+
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tv_mini_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/placeholder_mini_player"
+                android:textColor="@color/text_primary"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_mini_state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/mini_player_playing"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/btn_mini_play_pause"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_icon_btn"
+            android:clickable="true"
+            android:contentDescription="@string/music_player_pause"
+            android:focusable="true"
+            android:padding="8dp"
+            android:src="@drawable/ic_pause"
+            android:tint="@color/icon_primary" />
+
+        <ImageView
+            android:id="@+id/btn_mini_next"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_icon_btn"
+            android:clickable="true"
+            android:contentDescription="@string/music_player_next"
+            android:focusable="true"
+            android:padding="8dp"
+            android:src="@drawable/ic_skip_next" />
+
+        <ImageView
+            android:id="@+id/btn_mini_close"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_icon_btn"
+            android:clickable="true"
+            android:contentDescription="@string/music_player_stop_close"
+            android:focusable="true"
+            android:padding="9dp"
+            android:src="@drawable/ic_player_close"
+            android:tint="@color/icon_primary" />
+
     </LinearLayout>
-
-    <ImageView
-        android:id="@+id/btn_mini_play_pause"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="6dp"
-        android:background="@drawable/bg_icon_btn"
-        android:clickable="true"
-        android:contentDescription="@string/music_player_pause"
-        android:focusable="true"
-        android:padding="7dp"
-        android:src="@drawable/ic_pause"
-        android:tint="@color/icon_primary" />
-
-    <ImageView
-        android:id="@+id/btn_mini_next"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="4dp"
-        android:background="@drawable/bg_icon_btn"
-        android:clickable="true"
-        android:contentDescription="@string/music_player_next"
-        android:focusable="true"
-        android:padding="7dp"
-        android:src="@drawable/ic_skip_next" />
-
-    <ImageView
-        android:id="@+id/btn_mini_close"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="4dp"
-        android:background="@drawable/bg_icon_btn"
-        android:clickable="true"
-        android:contentDescription="@string/music_player_stop_close"
-        android:focusable="true"
-        android:padding="8dp"
-        android:src="@drawable/ic_player_close"
-        android:tint="@color/icon_primary" />
 
 </LinearLayout>

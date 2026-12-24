@@ -46,7 +46,7 @@ class PosterWallAdapter(
         private var boundId: String? = null
 
         init {
-            val radiusPx = 8f * binding.root.resources.displayMetrics.density
+            val radiusPx = binding.root.resources.getDimension(com.jmgo.jellylite.R.dimen.card_corner_radius)
             binding.posterContainer.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radiusPx)

@@ -29,12 +29,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@color/bg_overlay"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="10dp"
+        android:background="@drawable/bg_player_loading_pill"
+        android:elevation="8dp"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="11dp"
         android:text="@string/player_loading"
         android:textColor="@color/media_text_primary"
-        android:textSize="16sp" />
+        android:textSize="15sp"
+        android:textStyle="bold" />
 
     <!-- 顶部渐变控制栏（点击画面呼出） -->
     <LinearLayout
@@ -453,20 +455,23 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
+        android:background="@drawable/bg_player_bottom_gradient"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:orientation="vertical"
-        android:paddingHorizontal="20dp"
-        android:paddingTop="24dp"
-        android:paddingBottom="14dp">
+        android:paddingHorizontal="24dp"
+        android:paddingTop="28dp"
+        android:paddingBottom="16dp">
 
         <com.jmgo.jellylite.ui.player.TrickplayPreviewView
             android:id="@+id/trickplay_preview"
-            android:layout_width="160dp"
-            android:layout_height="90dp"
+            android:layout_width="176dp"
+            android:layout_height="99dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="8dp"
-            android:background="@color/bg_surface"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_player_panel"
+            android:elevation="8dp"
+            android:padding="2dp"
             android:visibility="gone" />
 
         <SeekBar

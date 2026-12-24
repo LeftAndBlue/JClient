@@ -54,6 +54,8 @@
     <color name="media_text_secondary">#BFFFFFFF</color>
     <color name="badge_favorite">#FFFF6B81</color>
     <color name="progress_track">#66000000</color>
-    <color name="cinema_progress_fill">#FF00A4DC</color>
-    <color name="focus_ring_white">#E6FFFFFF</color>
+    <color name="cinema_progress_fill">#FFF0B026</color>
+    <color name="focus_ring_white">#F2FFFFFF</color>
+    <color name="hero_eyebrow_bg">#33F0B026</color>
+    <color name="hero_card_stroke">#26FFFFFF</color>
 </resources>

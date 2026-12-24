@@ -27,9 +27,9 @@
 
         <ImageView
             android:id="@+id/iv_person_avatar"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:background="@color/bg_surface"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/bg_person_avatar_circle"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
 

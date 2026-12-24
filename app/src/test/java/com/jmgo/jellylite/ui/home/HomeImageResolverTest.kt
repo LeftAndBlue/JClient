@@ -100,4 +100,68 @@ class HomeImageResolverTest {
         assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "7", collectionType = "books")))
         assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "8", collectionType = "folders")))
     }
+
+    @Test
+    fun logoUrlPrefersOwnLogoThenParentLogoWithSeriesFallback() {
+        val ownLogo = BaseItemDto(
+            id = "m1",
+            type = "Movie",
+            imageTags = mapOf("Logo" to "logoTag1"),
+            parentLogoItemId = "p1",
+            parentLogoImageTag = "pLogo"
+        )
+        assertEquals(
+            "http://nas.local:8096/Items/m1/Images/Logo?maxWidth=640&maxHeight=180&quality=85&format=WebP&tag=logoTag1",
+            HomeImageResolver.resolveLogoUrl(server, ownLogo)
+        )
+
+        val epParentLogo = BaseItemDto(
+            id = "ep1",
+            type = "Episode",
+            seriesId = "s1",
+            parentLogoImageTag = "seriesLogo"
+        )
+        assertEquals(
+            "http://nas.local:8096/Items/s1/Images/Logo?maxWidth=640&maxHeight=180&quality=85&format=WebP&tag=seriesLogo",
+            HomeImageResolver.resolveLogoUrl(server, epParentLogo)
+        )
+
+        assertNull(HomeImageResolver.resolveLogoUrl(server, BaseItemDto(id = "m2", type = "Movie")))
+    }
+
+    @Test
+    fun heroCandidatePrioritizesResumeWithWideArtworkAndSkipsMusic() {
+        val album = BaseItemDto(
+            id = "a1",
+            type = "MusicAlbum",
+            backdropImageTags = listOf("aBd")
+        )
+        val resumeWithoutWide = BaseItemDto(
+            id = "m1",
+            type = "Movie",
+            imageTags = mapOf("Primary" to "p1")
+        )
+        val topMovieWithBackdrop = BaseItemDto(
+            id = "m2",
+            type = "Movie",
+            backdropImageTags = listOf("bd2")
+        )
+        val picked = HomeImageResolver.pickHeroCandidate(
+            resume = listOf(album, resumeWithoutWide),
+            nextUp = emptyList(),
+            topRated = listOf(topMovieWithBackdrop),
+            latest = emptyList()
+        )
+        assertEquals("m2", picked?.first?.id)
+        assertEquals(HeroSource.FEATURED, picked?.second)
+
+        val fallback = HomeImageResolver.pickHeroCandidate(
+            resume = listOf(album, resumeWithoutWide),
+            nextUp = emptyList(),
+            topRated = emptyList(),
+            latest = emptyList()
+        )
+        assertEquals("m1", fallback?.first?.id)
+        assertEquals(HeroSource.RESUME, fallback?.second)
+    }
 }

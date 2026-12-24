@@ -74,20 +74,20 @@ class LyricAdapter(
                 0 -> {
                     binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.accent_primary))
                     binding.tvLyricLine.setTypeface(null, Typeface.BOLD)
-                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                     binding.tvLyricLine.alpha = 1.0f
                 }
                 1 -> {
                     binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
                     binding.tvLyricLine.setTypeface(null, Typeface.NORMAL)
-                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    binding.tvLyricLine.alpha = 0.68f
+                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                    binding.tvLyricLine.alpha = 0.65f
                 }
                 else -> {
                     binding.tvLyricLine.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
                     binding.tvLyricLine.setTypeface(null, Typeface.NORMAL)
-                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    binding.tvLyricLine.alpha = 0.45f
+                    binding.tvLyricLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                    binding.tvLyricLine.alpha = 0.38f
                 }
             }
         }

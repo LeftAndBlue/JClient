@@ -28,6 +28,7 @@ data class DetailUiState(
     val item: BaseItemDto? = null,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
+    val logoUrl: String? = null,
     val badges: List<MediaBadge> = emptyList(),
     val seasons: List<SeasonUi> = emptyList(),
     val selectedSeasonIndex: Int = -1,
@@ -85,6 +86,12 @@ class DetailViewModel(
                     parentId?.let {
                         ImageUrlBuilder.backdrop(session.serverUrl, it, tag, fillWidth = 1440, quality = 75)
                     }
+                }
+                val logoUrl = detail.imageTags?.get("Logo")?.takeIf { it.isNotBlank() }?.let { tag ->
+                    ImageUrlBuilder.logo(session.serverUrl, detail.id, tag)
+                } ?: detail.parentLogoImageTag?.takeIf { it.isNotBlank() }?.let { tag ->
+                    val parentId = detail.parentLogoItemId?.takeIf { it.isNotBlank() } ?: detail.seriesId
+                    parentId?.let { ImageUrlBuilder.logo(session.serverUrl, it, tag) }
                 }
 
                 val people = mapPeople(detail, session.serverUrl)
@@ -229,6 +236,7 @@ class DetailViewModel(
                     item = detail,
                     posterUrl = posterUrl,
                     backdropUrl = backdropUrl,
+                    logoUrl = logoUrl,
                     badges = badges,
                     seasons = seasonsUi,
                     selectedSeasonIndex = selectedSeasonIndex,

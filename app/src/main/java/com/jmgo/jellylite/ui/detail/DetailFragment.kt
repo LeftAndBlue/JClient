@@ -51,6 +51,8 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private lateinit var similarAdapter: PosterAdapter
     private var backdropLoaded = false
     private var renderedPosterUrl: String? = null
+    private var renderedLogoUrl: String? = null
+    private var overviewExpanded = false
     private var renderedBadges: List<MediaBadge>? = null
     private var lastScrolledEpisodeRevision: Int = -1
     private val focusRect = Rect()
@@ -116,6 +118,10 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         val isTv = DeviceFormFactor.isTv(requireContext())
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        binding.tvOverview.setOnClickListener {
+            overviewExpanded = !overviewExpanded
+            binding.tvOverview.maxLines = if (overviewExpanded) Int.MAX_VALUE else OVERVIEW_COLLAPSED_LINES
+        }
         applyResponsiveLayout()
 
         binding.btnPlay.setOnClickListener {
@@ -266,10 +272,13 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         } else {
             infoLp.width = 0
             infoLp.weight = 1f
-            infoLp.marginStart = (24 * density).toInt()
+            infoLp.marginStart = (28 * density).toInt()
             infoLp.topMargin = 0
         }
         binding.layoutDetailInfo.layoutParams = infoLp
+
+        // 宽屏限制简介阅读行宽，留出右侧剧照呼吸感
+        binding.tvOverview.maxWidth = if (compact) Int.MAX_VALUE else (620 * density).toInt()
     }
 
     private fun launchPlay(restart: Boolean) {
@@ -343,8 +352,33 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             backdropLoaded = true
             binding.ivBackdrop.visibility = View.VISIBLE
             binding.ivBackdrop.load(state.backdropUrl) {
-                crossfade(false)
+                crossfade(220)
                 allowRgb565(false)
+            }
+        }
+        if (state.logoUrl != renderedLogoUrl) {
+            renderedLogoUrl = state.logoUrl
+            if (state.logoUrl.isNullOrBlank()) {
+                binding.ivLogo.setImageDrawable(null)
+                binding.ivLogo.visibility = View.GONE
+                binding.tvTitle.visibility = View.VISIBLE
+            } else {
+                binding.ivLogo.visibility = View.VISIBLE
+                binding.ivLogo.load(state.logoUrl) {
+                    crossfade(180)
+                    listener(
+                        onSuccess = { _, _ ->
+                            val b = bindingOrNull ?: return@listener
+                            b.ivLogo.visibility = View.VISIBLE
+                            b.tvTitle.visibility = View.GONE
+                        },
+                        onError = { _, _ ->
+                            val b = bindingOrNull ?: return@listener
+                            b.ivLogo.visibility = View.GONE
+                            b.tvTitle.visibility = View.VISIBLE
+                        }
+                    )
+                }
             }
         }
         if (state.posterUrl != renderedPosterUrl) {
@@ -353,7 +387,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
                 binding.ivPoster.setImageDrawable(null)
             } else {
                 binding.ivPoster.load(state.posterUrl) {
-                    crossfade(false)
+                    crossfade(180)
                     allowRgb565(false)
                 }
             }
@@ -473,6 +507,8 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         // 视图销毁时重置图片与角标渲染标记，确保从播放页返回重建视图时背景大图与封面正常恢复
         backdropLoaded = false
         renderedPosterUrl = null
+        renderedLogoUrl = null
+        overviewExpanded = false
         renderedBadges = null
         lastScrolledEpisodeRevision = -1
         super.onDestroyView()
@@ -480,6 +516,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
 
     companion object {
         const val ARG_ITEM_ID: String = "arg_item_id"
+        private const val OVERVIEW_COLLAPSED_LINES: Int = 4
 
         fun newInstance(itemId: String): DetailFragment {
             return DetailFragment().apply {
