@@ -45,7 +45,11 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
     }
 
     private var guideInitialFocusDone = false
-    private val zapThrottle = KeyThrottle(intervalMs = 280L)
+    private val zapThrottle = KeyThrottle.eased(
+        maxIntervalMs = 280L,
+        minIntervalMs = 100L,
+        rampDurationMs = 1000L
+    )
     private var backgroundPausedChannel: BaseItemDto? = null
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
@@ -92,15 +96,34 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
             }
         }
 
-        binding.btnLivetvBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
-        binding.btnLivetvGuide.setOnClickListener { openGuide() }
+        binding.btnLivetvBack.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playDirectionalNudge(it, direction = -1)
+            Navigator.pop(parentFragmentManager)
+        }
+        binding.btnLivetvGuide.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            openGuide()
+        }
         binding.btnLivetvPrev.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playDirectionalNudge(it, direction = -1)
             viewModel.zap(-1)
             showOsdAutoHide()
         }
         binding.btnLivetvNext.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playDirectionalNudge(it, direction = 1)
             viewModel.zap(1)
             showOsdAutoHide()
+        }
+        listOf(
+            binding.btnLivetvBack,
+            binding.btnLivetvGuide,
+            binding.btnLivetvPrev,
+            binding.btnLivetvNext
+        ).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
         }
 
         channelAdapter = ChannelAdapter { item ->

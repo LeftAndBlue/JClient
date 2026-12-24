@@ -40,7 +40,7 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
 
     private lateinit var adapter: PosterWallAdapter
     private lateinit var gridLayoutManager: GridLayoutManager
-    private val keyThrottle = KeyThrottle(intervalMs = 60L)
+    private val keyThrottle = KeyThrottle.eased()
     private var requestedInitialFocus = false
 
     override fun inflateBinding(
@@ -62,6 +62,24 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
         binding.btnFilterMovies.setOnClickListener { viewModel.selectFilter(PosterWallFilter.MOVIES) }
         binding.btnFilterSeries.setOnClickListener { viewModel.selectFilter(PosterWallFilter.SERIES) }
         binding.btnFilterMusic.setOnClickListener { viewModel.selectFilter(PosterWallFilter.MUSIC) }
+
+        listOf(binding.btnBack, binding.btnSearch).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+            )
+        }
+        listOf(
+            binding.btnFilterAll,
+            binding.btnFilterMovies,
+            binding.btnFilterSeries,
+            binding.btnFilterMusic
+        ).forEach { pill ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                pill,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+        }
 
         adapter = PosterWallAdapter(
             onLongClick = { entry -> showContextDialog(entry) },

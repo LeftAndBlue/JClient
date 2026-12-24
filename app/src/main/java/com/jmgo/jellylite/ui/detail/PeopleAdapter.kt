@@ -63,6 +63,13 @@ class PeopleAdapter(
         private val onClick: (PersonUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                binding.root,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.CARD
+            )
+        }
+
         fun bind(item: PersonUi) {
             binding.tvName.text = item.name
             binding.tvRole.text = item.role.orEmpty()

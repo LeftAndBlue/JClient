@@ -78,6 +78,28 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         binding.itemCheckUpdate.setOnClickListener {
             (requireActivity() as MainActivity).updateUi.checkManually()
         }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnBack,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+        )
+        listOf(
+            binding.itemAudioPassthrough,
+            binding.itemDvEngine,
+            binding.itemSeekStep,
+            binding.itemSubtitleLang,
+            binding.itemSubtitleSize,
+            binding.itemSubtitlePos,
+            binding.itemSubtitleColor,
+            binding.itemSubtitleBg,
+            binding.itemSubtitleBold,
+            binding.itemCheckUpdate,
+            binding.itemLogout
+        ).forEach { item ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                item,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ROW
+            )
+        }
         binding.itemLogout.setOnClickListener {
             val displayName = viewModel.account.value.userName.ifBlank {
                 getString(R.string.setting_account_unknown)

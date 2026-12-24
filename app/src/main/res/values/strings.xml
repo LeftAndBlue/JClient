@@ -116,6 +116,9 @@
     <string name="setting_account_unknown">已登录用户</string>
     <string name="setting_logout_confirm_title">退出登录</string>
     <string name="setting_logout_confirm_msg_fmt">确定退出当前账号（%1$s）吗？</string>
+    <string name="exit_app_confirm_title">退出应用</string>
+    <string name="exit_app_confirm_msg">确定要退出 JellyLite TV 吗？</string>
+    <string name="exit_app_confirm_positive">确认退出</string>
     <string name="action_cancel">取消</string>
     <string name="mode_audio_auto">自动</string>
     <string name="mode_audio_passthrough">强制直通</string>

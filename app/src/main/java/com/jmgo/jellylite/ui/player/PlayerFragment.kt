@@ -87,6 +87,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private var isScreenLocked = false
     private var consumedBackDown = false
     private var preBoostSpeed: Double? = null
+    private var lastRenderedPaused: Boolean? = null
+    private val panelKeyThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
     private var nextCountdownJob: Job? = null
     private var pendingNextEpisode: BaseItemDto? = null
     private var lastRenderedMediaSheetItemId: String? = null
@@ -232,9 +234,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             toggleScreenLock()
         }
         binding.btnNextCancel.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             cancelNextEpisodeCountdown()
         }
         binding.btnNextPlayNow.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             val target = pendingNextEpisode
             cancelNextEpisodeCountdown()
             if (target != null) {
@@ -275,56 +279,71 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             adapter = mediaCardAdapter
         )
         binding.btnMediaSheetClose.setOnClickListener {
+            UiAnimations.playSpinTick(it, degrees = 30f)
             closePanel(restoreFocus = true)
             scheduleHideTouchHud()
         }
 
         binding.btnPlayerBack.visibility =
             if (DeviceFormFactor.isTv(requireContext())) View.GONE else View.VISIBLE
-        binding.btnPlayerBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
+        binding.btnPlayerBack.setOnClickListener {
+            UiAnimations.playDirectionalNudge(it, direction = -1)
+            Navigator.pop(parentFragmentManager)
+        }
         binding.btnPlayerChapters.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             if (viewModel.chapters().isNotEmpty()) {
                 togglePanel(ActivePanel.CHAPTERS, returnFocusViewId = it.id)
             }
         }
         binding.btnPlayerEpisodes.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             if (viewModel.episodes().isNotEmpty()) {
                 togglePanel(ActivePanel.EPISODES, returnFocusViewId = it.id)
             }
         }
         binding.btnPlayerMenu.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             togglePanel(ActivePanel.MENU, returnFocusViewId = it.id)
         }
         binding.btnPlayerSpeed.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             togglePanel(ActivePanel.SPEED, returnFocusViewId = it.id)
         }
         binding.btnPlayerSubtitle.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             togglePanel(ActivePanel.SUBTITLE, returnFocusViewId = it.id)
         }
         binding.btnPanelClose.setOnClickListener {
+            UiAnimations.playSpinTick(it, degrees = 30f)
             closePanel(restoreFocus = true)
             scheduleHideTouchHud()
         }
         binding.btnAspectFit.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             closePanel(restoreFocus = true)
             viewModel.setAspectRatioMode(AspectRatioMode.FIT)
             scheduleHideTouchHud()
         }
         binding.btnAspect169.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             closePanel(restoreFocus = true)
             viewModel.setAspectRatioMode(AspectRatioMode.RATIO_16_9)
             scheduleHideTouchHud()
         }
         binding.btnAspectFill.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             closePanel(restoreFocus = true)
             viewModel.setAspectRatioMode(AspectRatioMode.FILL)
             scheduleHideTouchHud()
         }
         binding.btnPlayerPlayPause.setOnClickListener {
+            UiAnimations.playTogglePulse(it)
             viewModel.togglePause()
             scheduleHideTouchHud()
         }
         binding.btnPlayerNext.setOnClickListener {
+            UiAnimations.playDirectionalNudge(it, direction = 1)
             closePanel()
             viewModel.playNextEpisode()
             scheduleHideTouchHud()
@@ -333,18 +352,31 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         listOf(
             binding.btnPlayerBack,
             binding.btnPlayerLock,
-            binding.btnSkipSegment,
-            binding.btnNextPlayNow,
-            binding.btnNextCancel,
             binding.btnPlayerPlayPause,
             binding.btnPlayerNext,
+            binding.btnPanelClose,
+            binding.btnMediaSheetClose
+        ).forEach { btn ->
+            UiAnimations.attachInteractiveMotion(btn, style = UiAnimations.MotionStyle.ICON_BUTTON)
+        }
+        listOf(
+            binding.btnSkipSegment,
+            binding.btnNextPlayNow,
+            binding.btnNextCancel
+        ).forEach { btn ->
+            UiAnimations.attachInteractiveMotion(btn, style = UiAnimations.MotionStyle.BUTTON)
+        }
+        listOf(
             binding.btnPlayerEpisodes,
             binding.btnPlayerChapters,
             binding.btnPlayerSubtitle,
             binding.btnPlayerSpeed,
-            binding.btnPlayerMenu
+            binding.btnPlayerMenu,
+            binding.btnAspectFit,
+            binding.btnAspect169,
+            binding.btnAspectFill
         ).forEach { btn ->
-            UiAnimations.attachFocusScale(btn, focusedScale = 1.04f)
+            UiAnimations.attachInteractiveMotion(btn, style = UiAnimations.MotionStyle.PILL)
         }
 
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -496,9 +528,16 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         if (binding.surface.keepScreenOn != wantKeepOn) {
                             binding.surface.keepScreenOn = wantKeepOn
                         }
-                        binding.btnPlayerPlayPause.setImageResource(
-                            if (engine.paused) R.drawable.ic_play else R.drawable.ic_pause
-                        )
+                        if (lastRenderedPaused != engine.paused) {
+                            val wasInitialized = lastRenderedPaused != null
+                            lastRenderedPaused = engine.paused
+                            binding.btnPlayerPlayPause.setImageResource(
+                                if (engine.paused) R.drawable.ic_play else R.drawable.ic_pause
+                            )
+                            if (wasInitialized && touchHudVisible) {
+                                UiAnimations.playTogglePulse(binding.btnPlayerPlayPause)
+                            }
+                        }
                         if (touchHudVisible && !isSeeking) {
                             val durMs = effectiveDurationMs()
                             val posMs = (engine.positionSec * 1000.0).toLong().coerceAtLeast(0L)
@@ -575,9 +614,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private fun showTouchHud(focusPauseButton: Boolean = false) {
         if (isScreenLocked) return
         touchHudVisible = true
-        UiAnimations.fadeIn(binding.layoutTouchTop)
+        UiAnimations.slideFadeIn(binding.layoutTouchTop, fromTranslationYDp = -10f, durationMs = 190L, subtleScale = false)
         binding.layoutTouchBottom.setBackgroundResource(R.drawable.bg_player_bottom_gradient)
-        UiAnimations.fadeIn(binding.layoutTouchBottomControls)
+        UiAnimations.slideFadeIn(binding.layoutTouchBottomControls, fromTranslationYDp = 12f, durationMs = 200L, subtleScale = false)
         if (!DeviceFormFactor.isTv(requireContext())) {
             binding.btnPlayerBack.visibility = View.VISIBLE
             UiAnimations.fadeIn(binding.btnPlayerLock)
@@ -620,8 +659,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         closePanel()
         if (view == null) return
         binding.root.clearFocus()
-        UiAnimations.fadeOut(binding.layoutTouchTop)
-        UiAnimations.fadeOut(binding.layoutTouchBottomControls)
+        UiAnimations.slideFadeOut(binding.layoutTouchTop, toTranslationYDp = -8f, durationMs = 150L)
+        UiAnimations.slideFadeOut(binding.layoutTouchBottomControls, toTranslationYDp = 10f, durationMs = 150L)
         if (!isScreenLocked) {
             UiAnimations.fadeOut(binding.btnPlayerLock)
         }
@@ -641,6 +680,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.btnPlayerLock.contentDescription = getString(
             if (isScreenLocked) R.string.player_unlock_screen else R.string.player_lock_screen
         )
+        UiAnimations.playLockWiggle(binding.btnPlayerLock, locked = isScreenLocked)
         if (isScreenLocked) {
             hideTouchHud()
             UiAnimations.fadeIn(binding.btnPlayerLock)
@@ -658,7 +698,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         if (view == null) return
         seekHandler.removeCallbacks(hideGesturePillRunnable)
         binding.tvGesturePill.text = text
-        UiAnimations.fadeIn(binding.tvGesturePill, durationMs = 100L)
+        UiAnimations.slideFadeIn(binding.tvGesturePill, fromTranslationYDp = -6f, durationMs = 130L)
     }
 
     private fun showTransientGesturePill(text: String) {
@@ -748,13 +788,13 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             binding.layoutPlayerPanel.animate().cancel()
             binding.layoutPlayerPanel.alpha = 1f
             binding.layoutPlayerPanel.visibility = View.GONE
-            UiAnimations.fadeIn(binding.layoutPlayerMediaSheet)
+            UiAnimations.slideFadeIn(binding.layoutPlayerMediaSheet, fromTranslationYDp = 16f, durationMs = 210L)
             renderMediaSheet(scrollToActive = true)
         } else {
             binding.layoutPlayerMediaSheet.animate().cancel()
             binding.layoutPlayerMediaSheet.alpha = 1f
             binding.layoutPlayerMediaSheet.visibility = View.GONE
-            UiAnimations.fadeIn(binding.layoutPlayerPanel)
+            UiAnimations.slideFadeIn(binding.layoutPlayerPanel, fromTranslationYDp = 14f, durationMs = 200L)
             renderActivePanel()
             focusActivePanelDefaultItem()
         }
@@ -1221,7 +1261,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             isClickable = onClick != null
             isFocusable = onClick != null
             if (onClick != null) {
-                setOnClickListener { onClick() }
+                UiAnimations.attachInteractiveMotion(this, style = UiAnimations.MotionStyle.ROW)
+                setOnClickListener {
+                    UiAnimations.playPillBounce(this)
+                    onClick()
+                }
             }
         }
         val titleView = TextView(ctx).apply {
@@ -1360,6 +1404,14 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             }
             return false
         }
+        val isDpadDir = event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+            event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+            event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+            event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (event.action == KeyEvent.ACTION_UP && isDpadDir) {
+            panelKeyThrottle.reset()
+            return false
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
         // 防止长按返回键触发 repeat 导致第一次回到全屏后立即二次退出
@@ -1369,6 +1421,12 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
 
         val key = mapKeyCode(event.keyCode)
         val action = PlayerRemoteKeyPolicy.resolve(currentRemoteUiState(), key)
+
+        if (isDpadDir && event.repeatCount > 0 && action == PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM) {
+            if (!panelKeyThrottle.shouldAccept(event.keyCode)) {
+                return true
+            }
+        }
 
         if (touchHudVisible && activePanel == ActivePanel.NONE &&
             action == PlayerRemoteKeyPolicy.Action.PASS_TO_SYSTEM
@@ -1555,8 +1613,9 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             else -> R.string.player_skip_intro
         }
         binding.btnSkipSegment.setText(labelRes)
-        binding.btnSkipSegment.visibility = View.VISIBLE
+        UiAnimations.slideFadeIn(binding.btnSkipSegment, fromTranslationYDp = 10f, durationMs = 190L)
         binding.btnSkipSegment.setOnClickListener {
+            UiAnimations.playPillBounce(it)
             viewModel.skipSegment(segment)
         }
     }
@@ -1584,8 +1643,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     override fun onDestroyView() {
         cancelNextEpisodeCountdown()
         seekHandler.removeCallbacksAndMessages(null)
+        panelKeyThrottle.reset()
         isSeeking = false
         consumedBackDown = false
+        lastRenderedPaused = null
         binding.surface.keepScreenOn = false
         binding.surface.holder.removeCallback(surfaceCallback)
         (viewModel.activeEngine.value as? ExoEngine)?.attachSubtitleView(null)

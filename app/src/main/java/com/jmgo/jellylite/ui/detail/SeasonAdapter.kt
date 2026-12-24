@@ -57,10 +57,20 @@ class SeasonAdapter(
         private val onClick: (SeasonUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                binding.root,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+        }
+
         fun bind(item: SeasonUi) {
             binding.tvSeason.text = item.title
             binding.tvSeason.isSelected = item.selected
-            binding.root.setOnClickListener { onClick(item) }
+            binding.root.setOnClickListener {
+                com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+                onClick(item)
+            }
         }
     }
 }

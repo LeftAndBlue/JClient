@@ -118,15 +118,38 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
         applyResponsiveLayout()
 
-        binding.btnPlay.setOnClickListener { launchPlay(restart = false) }
-        binding.btnPlayRestart.setOnClickListener { launchPlay(restart = true) }
+        binding.btnPlay.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            launchPlay(restart = false)
+        }
+        binding.btnPlayRestart.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            launchPlay(restart = true)
+        }
         binding.btnFavorite.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             val id = viewModel.uiState.value.item?.id ?: return@setOnClickListener
             viewModel.toggleFavorite(id)
         }
         binding.btnPlayed.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             val id = viewModel.uiState.value.item?.id ?: return@setOnClickListener
             viewModel.togglePlayed(id)
+        }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnBack,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+        )
+        listOf(
+            binding.btnPlay,
+            binding.btnPlayRestart,
+            binding.btnFavorite,
+            binding.btnPlayed
+        ).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.BUTTON
+            )
         }
 
         val itemId = arguments?.getString(ARG_ITEM_ID).orEmpty()

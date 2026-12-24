@@ -166,11 +166,41 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         })
 
         tabViews.forEachIndexed { index, tab ->
-            tab.setOnClickListener { selectTab(index) }
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                tab,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+            tab.setOnClickListener {
+                com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+                selectTab(index)
+            }
         }
-        binding.btnHomeMusicAlbums.setOnClickListener { selectMusicSubTab(showAllTracks = false) }
-        binding.btnHomeMusicTracks.setOnClickListener { selectMusicSubTab(showAllTracks = true) }
+        listOf(binding.btnHomeMusicAlbums, binding.btnHomeMusicTracks).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+        }
+        binding.btnHomeMusicAlbums.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            selectMusicSubTab(showAllTracks = false)
+        }
+        binding.btnHomeMusicTracks.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            selectMusicSubTab(showAllTracks = true)
+        }
 
+        listOf(
+            binding.navSearch,
+            binding.btnHomePosterWall,
+            binding.navNowPlayingTop,
+            binding.btnUserAvatar
+        ).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+            )
+        }
         binding.navSearch.setOnClickListener {
             GlobalSearchDialogFragment.show(parentFragmentManager)
         }
@@ -180,7 +210,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.navNowPlayingTop.setOnClickListener {
             Navigator.push(parentFragmentManager, MusicPlayerFragment())
         }
-        binding.navSettings.setOnClickListener {
+        binding.btnUserAvatar.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             Navigator.push(parentFragmentManager, SettingsFragment())
         }
         binding.btnUserAvatar.outlineProvider = ViewOutlineProvider.BACKGROUND

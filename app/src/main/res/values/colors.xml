@@ -15,6 +15,26 @@
     <color name="surface_stroke_strong">#2EFFFFFF</color>
     <color name="divider">#18FFFFFF</color>
 
+    <!-- 玻璃拟态层次（零实时模糊：半透明渐变面 + 顶部高光细描边） -->
+    <color name="glass_fill_top">#24FFFFFF</color>
+    <color name="glass_fill_bottom">#0DFFFFFF</color>
+    <color name="glass_hover_top">#38FFFFFF</color>
+    <color name="glass_hover_bottom">#1AFFFFFF</color>
+    <color name="glass_focus_top">#4DFFFFFF</color>
+    <color name="glass_focus_bottom">#24FFFFFF</color>
+    <color name="glass_pressed_top">#29FFFFFF</color>
+    <color name="glass_pressed_bottom">#14FFFFFF</color>
+    <color name="glass_rim_subtle">#29FFFFFF</color>
+    <color name="glass_rim_hover">#59FFFFFF</color>
+    <color name="glass_rim_focus">#B8FFFFFF</color>
+    <color name="glass_rim_pressed">#80F0B026</color>
+    <color name="glass_sheet_top">#EC242B3A</color>
+    <color name="glass_sheet_bottom">#F2141822</color>
+    <color name="glass_amber_top">#F2F5BE42</color>
+    <color name="glass_amber_bottom">#E0E3A21E</color>
+    <color name="glass_amber_pressed_top">#D9D69718</color>
+    <color name="glass_amber_pressed_bottom">#C7B87D10</color>
+
     <!-- 文字与图标 -->
     <color name="text_primary">#FFF3F5F8</color>
     <color name="text_secondary">#FF9DA6B5</color>

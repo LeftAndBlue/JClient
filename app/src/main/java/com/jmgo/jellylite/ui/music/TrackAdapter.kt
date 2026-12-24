@@ -55,6 +55,13 @@ class TrackAdapter(
         private val onClick: (index: Int, item: TrackItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                binding.root,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ROW
+            )
+        }
+
         fun bind(position: Int, item: TrackItemUi) {
             binding.tvTrackIndex.text = item.indexLabel
             binding.tvTrackTitle.text = item.title

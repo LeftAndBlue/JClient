@@ -52,6 +52,16 @@ class PlayerControlsHelperTest {
         assertEquals(30_000L, PlayerViewModel.computeKeySeekStepMs(30, 0))
         assertEquals(60_000L, PlayerViewModel.computeKeySeekStepMs(30, 6))
         assertEquals(120_000L, PlayerViewModel.computeKeySeekStepMs(30, 16))
+
+        // 中间连发步长应按缓动曲线平滑单调递增，而非突兀阶跃
+        var prev = PlayerViewModel.computeKeySeekStepMs(5, 0)
+        for (repeat in 1..16) {
+            val cur = PlayerViewModel.computeKeySeekStepMs(5, repeat)
+            assertTrue("repeat=$repeat should be >= prev=$prev, got $cur", cur >= prev)
+            prev = cur
+        }
+        val midStep = PlayerViewModel.computeKeySeekStepMs(5, 3)
+        assertTrue("mid repeat=3 should be smoothly between 5s and 30s, got $midStep", midStep in 6_000L..29_000L)
     }
 
     @Test

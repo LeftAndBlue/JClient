@@ -69,7 +69,9 @@ object GlassDialogs {
                 this.isSelected = isSelected
                 isClickable = true
                 isFocusable = true
+                UiAnimations.attachInteractiveMotion(this, style = UiAnimations.MotionStyle.ROW)
                 setOnClickListener {
+                    UiAnimations.playPillBounce(this)
                     dialog.dismiss()
                     onSelect(idx)
                 }
@@ -120,7 +122,8 @@ object GlassDialogs {
         @StringRes neutralTextRes: Int? = null,
         onNeutral: (() -> Unit)? = null,
         @StringRes negativeTextRes: Int? = null,
-        onNegative: (() -> Unit)? = null
+        onNegative: (() -> Unit)? = null,
+        focusNegativeByDefault: Boolean = false
     ): Dialog {
         val binding = DialogGlassSheetBinding.inflate(LayoutInflater.from(context))
         val dialog = createBaseDialog(context, binding, title, cancelable = true)
@@ -137,13 +140,13 @@ object GlassDialogs {
         binding.containerDialogBody.addView(msgView)
 
         binding.layoutDialogActions.visibility = View.VISIBLE
+        var negativeBtn: TextView? = null
         if (negativeTextRes != null) {
-            binding.layoutDialogActions.addView(
-                buildActionPill(context, context.getString(negativeTextRes), primary = false) {
-                    dialog.dismiss()
-                    onNegative?.invoke()
-                }
-            )
+            negativeBtn = buildActionPill(context, context.getString(negativeTextRes), primary = false) {
+                dialog.dismiss()
+                onNegative?.invoke()
+            }
+            binding.layoutDialogActions.addView(negativeBtn)
         }
         if (neutralTextRes != null) {
             binding.layoutDialogActions.addView(
@@ -162,7 +165,11 @@ object GlassDialogs {
         limitBodyHeight(context, binding)
         dialog.show()
         applyWindowWidth(context, dialog)
-        primaryBtn.requestFocus()
+        if (focusNegativeByDefault && negativeBtn != null) {
+            negativeBtn.requestFocus()
+        } else {
+            primaryBtn.requestFocus()
+        }
         return dialog
     }
 
@@ -211,6 +218,10 @@ object GlassDialogs {
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(0.55f)
         }
+        UiAnimations.attachInteractiveMotion(
+            binding.btnDialogClose,
+            style = UiAnimations.MotionStyle.ICON_BUTTON
+        )
         binding.btnDialogClose.setOnClickListener { dialog.dismiss() }
         return dialog
     }
@@ -248,7 +259,11 @@ object GlassDialogs {
             ).apply {
                 marginStart = dp(8)
             }
-            setOnClickListener { onClick() }
+            UiAnimations.attachInteractiveMotion(this, style = UiAnimations.MotionStyle.BUTTON)
+            setOnClickListener {
+                UiAnimations.playPillBounce(this)
+                onClick()
+            }
         }
     }
 

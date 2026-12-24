@@ -16,16 +16,23 @@
         android:layout_gravity="top|center_horizontal"
         android:background="@drawable/bg_global_search_card"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="16dp"
         android:focusable="false"
         android:orientation="vertical">
 
         <LinearLayout
+            android:id="@+id/layout_search_input"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
+            android:layout_height="52dp"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_search_input_glass"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp">
+            android:paddingHorizontal="14dp">
 
             <ImageView
                 android:layout_width="20dp"
@@ -53,7 +60,7 @@
                 android:id="@+id/btn_clear"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/bg_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/search_clear"
                 android:focusable="true"
@@ -96,6 +103,7 @@
             android:id="@+id/rv_results"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
             android:clipToPadding="false"
             android:fadeScrollbars="false"
             android:padding="8dp"
@@ -104,5 +112,10 @@
             android:scrollbars="vertical" />
 
     </LinearLayout>
+
+    <com.jmgo.jellylite.ui.common.GlassFocusGlideView
+        android:id="@+id/glass_focus_glide"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
 </FrameLayout>

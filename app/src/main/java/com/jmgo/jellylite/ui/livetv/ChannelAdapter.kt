@@ -77,6 +77,13 @@ class ChannelAdapter(
         private val onClick: (ChannelUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                binding.root,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ROW
+            )
+        }
+
         fun bind(item: ChannelUi, isActive: Boolean) {
             val ctx = binding.root.context
             binding.tvChannelNumber.text = item.numberLabel

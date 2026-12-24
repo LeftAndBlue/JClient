@@ -54,6 +54,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
     private var isUserDraggingSeekBar: Boolean = false
     private var isKeySeeking: Boolean = false
     private var pendingKeySeekSec: Int = 0
+    private var lastRenderedPaused: Boolean? = null
 
     private val clearKeySeekGuardRunnable = Runnable {
         isKeySeeking = false
@@ -86,14 +87,43 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         binding.rvLyrics.layoutManager = LinearLayoutManager(requireContext())
         binding.rvLyrics.adapter = lyricAdapter
 
-        binding.btnPrev.setOnClickListener { viewModel.prev() }
-        binding.btnPlayPause.setOnClickListener { viewModel.togglePause() }
-        binding.btnNext.setOnClickListener { viewModel.next() }
-        binding.btnRepeat.setOnClickListener { viewModel.cycleRepeatMode() }
-        binding.btnShuffle.setOnClickListener { viewModel.toggleShuffle() }
+        binding.btnPrev.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playDirectionalNudge(it, direction = -1)
+            viewModel.prev()
+        }
+        binding.btnPlayPause.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playTogglePulse(it)
+            viewModel.togglePause()
+        }
+        binding.btnNext.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playDirectionalNudge(it, direction = 1)
+            viewModel.next()
+        }
+        binding.btnRepeat.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playSpinTick(it, degrees = 24f)
+            viewModel.cycleRepeatMode()
+        }
+        binding.btnShuffle.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
+            viewModel.toggleShuffle()
+        }
         binding.btnStopMusic.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             viewModel.stop()
             Navigator.pop(parentFragmentManager)
+        }
+
+        listOf(binding.btnBack, binding.btnPrev, binding.btnPlayPause, binding.btnNext).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+            )
+        }
+        listOf(binding.btnRepeat, binding.btnShuffle, binding.btnStopMusic).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
         }
 
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -121,7 +151,10 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (event.action == KeyEvent.ACTION_DOWN) {
                         val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                        val step = if (event.repeatCount > 4) 15 else 5
+                        val easedT = com.jmgo.jellylite.ui.common.RemoteRepeatEasing.cubicEaseInOut(
+                            (event.repeatCount.toFloat() / 10f).coerceIn(0f, 1f)
+                        )
+                        val step = (5 + kotlin.math.round(13f * easedT).toInt()).coerceIn(5, 18)
                         val maxSec = binding.seekBar.max.coerceAtLeast(1)
                         val baseSec = if (isKeySeeking) pendingKeySeekSec else binding.seekBar.progress
                         pendingKeySeekSec = (baseSec + dir * step).coerceIn(0, maxSec)
@@ -259,9 +292,16 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
             }
         }
 
-        binding.btnPlayPause.setImageResource(
-            if (state.paused) R.drawable.ic_play else R.drawable.ic_pause
-        )
+        if (lastRenderedPaused != state.paused) {
+            val wasInitialized = lastRenderedPaused != null
+            lastRenderedPaused = state.paused
+            binding.btnPlayPause.setImageResource(
+                if (state.paused) R.drawable.ic_play else R.drawable.ic_pause
+            )
+            if (wasInitialized) {
+                com.jmgo.jellylite.ui.common.UiAnimations.playTogglePulse(binding.btnPlayPause)
+            }
+        }
         binding.btnRepeat.setText(
             when (state.repeatMode) {
                 RepeatMode.ALL -> R.string.music_player_repeat_all
@@ -392,6 +432,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         lastScrolledIndex = -1
         isUserDraggingSeekBar = false
         isKeySeeking = false
+        lastRenderedPaused = null
         super.onDestroyView()
     }
 

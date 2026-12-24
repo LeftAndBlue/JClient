@@ -623,11 +623,21 @@ class PlayerViewModel(
 
         fun computeKeySeekStepMs(baseStepSec: Int, repeatCount: Int): Long {
             val baseMs = baseStepSec.coerceAtLeast(1) * 1000L
-            return when {
-                repeatCount > 15 -> maxOf(baseMs * 4L, 60_000L)
-                repeatCount > 5 -> maxOf(baseMs * 2L, 30_000L)
-                else -> baseMs
+            val midMs = maxOf(baseMs * 2L, 30_000L)
+            val maxMs = maxOf(baseMs * 4L, 60_000L)
+            if (repeatCount <= 0) return baseMs
+            if (repeatCount >= 16) return maxMs
+            val interpolated = if (repeatCount <= 6) {
+                val t = repeatCount.toFloat() / 6f
+                val eased = com.jmgo.jellylite.ui.common.RemoteRepeatEasing.cubicEaseInOut(t)
+                baseMs + (midMs - baseMs) * eased
+            } else {
+                val t = (repeatCount - 6).toFloat() / 10f
+                val eased = com.jmgo.jellylite.ui.common.RemoteRepeatEasing.cubicEaseInOut(t)
+                midMs + (maxMs - midMs) * eased
             }
+            val roundedSec = (interpolated / 1000.0).let { kotlin.math.round(it).toLong() }
+            return (roundedSec * 1000L).coerceIn(baseMs, maxMs)
         }
 
         fun buildFallbackTracks(item: BaseItemDto?, streamType: String): List<EngineTrack> {

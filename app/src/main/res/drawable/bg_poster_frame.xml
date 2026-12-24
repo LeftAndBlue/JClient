@@ -1,18 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- 海报与影剧卡片玻璃拟态外框：聚焦柔光玻璃边 + 悬停轻雾亮边 + 按下压暗反馈 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="140"
+    android:exitFadeDuration="140">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="#12FFFFFF"
+                android:startColor="#29FFFFFF" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/accent_primary" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#12FFFFFF" />
+            <gradient
+                android:angle="270"
+                android:endColor="#14FFFFFF"
+                android:startColor="#33FFFFFF" />
             <stroke
                 android:width="2dp"
                 android:color="@color/focus_ring_white" />
-            <corners android:radius="8dp" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="#0DFFFFFF"
+                android:startColor="#24FFFFFF" />
+            <stroke
+                android:width="1.2dp"
+                android:color="@color/glass_rim_hover" />
+            <corners android:radius="10dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#00000000" />
-            <corners android:radius="8dp" />
+            <corners android:radius="10dp" />
         </shape>
     </item>
 </selector>

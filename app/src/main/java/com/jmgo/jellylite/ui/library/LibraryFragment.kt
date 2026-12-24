@@ -44,7 +44,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
     private lateinit var gridLayoutManager: GridLayoutManager
     private lateinit var recentAdapter: PosterAdapter
     private lateinit var topRatedAdapter: PosterAdapter
-    private val keyThrottle = KeyThrottle(intervalMs = 60L)
+    private val keyThrottle = KeyThrottle.eased()
     private var showingRecommended = false
     private var pendingGridFocusRestore = false
 
@@ -120,6 +120,27 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         binding.btnSortBy.setOnClickListener { showSortByDialog() }
         binding.btnSortOrder.setOnClickListener {
             viewModel.updateFilter { it.copy(descending = !it.descending) }
+        }
+        listOf(binding.btnBack, binding.btnLibrarySearch).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+            )
+        }
+        listOf(
+            binding.btnTabRecommended,
+            binding.btnTabLibrary,
+            binding.btnFilterGenre,
+            binding.btnFilterYear,
+            binding.btnFilterRating,
+            binding.btnFilterStatus,
+            binding.btnSortBy,
+            binding.btnSortOrder
+        ).forEach { pill ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                pill,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
         }
 
         viewLifecycleOwner.lifecycleScope.launch {

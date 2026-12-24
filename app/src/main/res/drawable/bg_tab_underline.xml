@@ -1,9 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- B 站风格分类 Tab：选中为文字下方居中的短圆角金色指示条，聚焦为无描边浅白胶囊高亮 -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- 分类 Tab：聚焦/悬停/按下为轻透玻璃胶囊，选中态保留底部居中金色指示条 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="140"
+    android:exitFadeDuration="140">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_pressed_bottom"
+                android:startColor="@color/glass_pressed_top" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_pressed" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#33FFFFFF" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_focus_bottom"
+                android:startColor="@color/glass_focus_top" />
+            <stroke
+                android:width="1.2dp"
+                android:color="@color/glass_rim_focus" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_hover_bottom"
+                android:startColor="@color/glass_hover_top" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_hover" />
             <corners android:radius="10dp" />
         </shape>
     </item>

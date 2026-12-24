@@ -1,20 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true">
+<!-- 全局搜索 ESC 玻璃按钮 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="130"
+    android:exitFadeDuration="130">
+    <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#3DFFFFFF" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_pressed_bottom"
+                android:startColor="@color/glass_pressed_top" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_pressed" />
             <corners android:radius="6dp" />
         </shape>
     </item>
-    <item android:state_pressed="true">
+    <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_surface_pressed" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_focus_bottom"
+                android:startColor="@color/glass_focus_top" />
+            <stroke
+                android:width="1.2dp"
+                android:color="@color/glass_rim_focus" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_hover_bottom"
+                android:startColor="@color/glass_hover_top" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_hover" />
             <corners android:radius="6dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_surface_variant" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/glass_fill_bottom"
+                android:startColor="@color/glass_fill_top" />
+            <stroke
+                android:width="0.8dp"
+                android:color="@color/glass_rim_subtle" />
             <corners android:radius="6dp" />
         </shape>
     </item>

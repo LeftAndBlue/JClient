@@ -44,6 +44,8 @@ class GlobalSearchDialogFragment : DialogFragment() {
     }
 
     private lateinit var adapter: GlobalSearchAdapter
+    private val keyThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
+    private var pressedConfirmView: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +74,32 @@ class GlobalSearchDialogFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         dialog?.setOnKeyListener { _, keyCode, event ->
+            val isConfirm = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+            if (isConfirm) {
+                val focused = dialog?.currentFocus
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && focused != null && focused !is android.widget.EditText) {
+                    pressedConfirmView = focused
+                    com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyDown(focused)
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyUp(pressedConfirmView)
+                    pressedConfirmView = null
+                }
+            }
+
+            val isDpadDir = keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            if (isDpadDir && event.action == KeyEvent.ACTION_UP) {
+                keyThrottle.reset()
+                return@setOnKeyListener false
+            }
+            if (isDpadDir && event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 && dialog?.currentFocus !is android.widget.EditText) {
+                if (!keyThrottle.shouldAccept(keyCode)) {
+                    return@setOnKeyListener true
+                }
+            }
+
             if (keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_DOWN) {
                 dismissAllowingStateLoss()
                 true
@@ -96,13 +124,43 @@ class GlobalSearchDialogFragment : DialogFragment() {
         }
         binding.cardGlobalSearch.setOnClickListener { /* 消费卡片内部点击，防止误关 */ }
         binding.btnEsc.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             hideKeyboard()
             dismissAllowingStateLoss()
         }
         binding.btnClear.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playSpinTick(it, degrees = 30f)
             binding.etSearch.setText("")
             binding.etSearch.requestFocus()
         }
+        binding.etSearch.setOnFocusChangeListener { _, hasFocus ->
+            binding.layoutSearchInput.isSelected = hasFocus
+            val scale = if (hasFocus) 1.012f else 1.0f
+            binding.layoutSearchInput.animate().cancel()
+            binding.layoutSearchInput.animate()
+                .scaleX(scale)
+                .scaleY(scale)
+                .setDuration(150L)
+                .start()
+        }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.layoutSearchInput,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.SEARCH_BOX
+        )
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnClear,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+        )
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnEsc,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+        )
+        binding.glassFocusGlide.attachTo(binding.rootScrim)
+        com.jmgo.jellylite.ui.common.UiAnimations.slideFadeIn(
+            binding.cardGlobalSearch,
+            fromTranslationYDp = -12f,
+            durationMs = 200L
+        )
 
         binding.etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -254,6 +312,7 @@ class GlobalSearchDialogFragment : DialogFragment() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroyView() {
+        _binding?.glassFocusGlide?.detach()
         _binding = null
         super.onDestroyView()
     }

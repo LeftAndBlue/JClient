@@ -1,21 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_canvas_gradient"
-    android:orientation="vertical">
+    android:background="@drawable/bg_canvas_gradient">
 
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/nav_host"
+    <LinearLayout
+        android:id="@+id/main_content"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-    <include
-        android:id="@+id/mini_player"
-        layout="@layout/view_mini_player"
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/nav_host"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <include
+            android:id="@+id/mini_player"
+            layout="@layout/view_mini_player"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/mini_player_height"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <!-- 遥控器切换焦点时的轻透玻璃滑移过渡层（不拦截触摸与焦点） -->
+    <com.jmgo.jellylite.ui.common.GlassFocusGlideView
+        android:id="@+id/glass_focus_glide"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/mini_player_height"
-        android:visibility="gone" />
+        android:layout_height="match_parent" />
 
-</LinearLayout>
+</FrameLayout>

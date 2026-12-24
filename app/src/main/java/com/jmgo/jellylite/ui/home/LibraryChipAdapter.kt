@@ -52,6 +52,13 @@ class LibraryChipAdapter(
         private val onClick: (HomeCardUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        init {
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                binding.root,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+        }
+
         fun bind(card: HomeCardUi) {
             binding.tvChip.text = card.poster.title
             binding.root.setOnClickListener { onClick(card) }

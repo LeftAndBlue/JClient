@@ -43,6 +43,10 @@ class MainActivity : AppCompatActivity() {
     lateinit var updateUi: UpdateUiController
         private set
 
+    private val dpadRepeatThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
+    private var pressedConfirmView: View? = null
+    private var exitConfirmDialog: android.app.Dialog? = null
+
     private var latestSafeInsets: Insets = Insets.NONE
 
     private val fragmentLifecycleCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
@@ -90,14 +94,47 @@ class MainActivity : AppCompatActivity() {
         binding.miniPlayer.root.setOnClickListener(openMusicPlayer)
         binding.miniPlayer.btnMiniOpen.setOnClickListener(openMusicPlayer)
         binding.miniPlayer.btnMiniPlayPause.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playTogglePulse(it)
             container.musicPlayer.togglePause()
         }
         binding.miniPlayer.btnMiniNext.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playDirectionalNudge(it, direction = 1)
             container.appScope.launch { container.musicPlayer.next() }
         }
         binding.miniPlayer.btnMiniClose.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playSpinTick(it, degrees = 30f)
             container.musicPlayer.stop()
         }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.miniPlayer.btnMiniOpen,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ROW
+        )
+        listOf(
+            binding.miniPlayer.btnMiniPlayPause,
+            binding.miniPlayer.btnMiniNext,
+            binding.miniPlayer.btnMiniClose
+        ).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+            )
+        }
+        binding.glassFocusGlide.attachTo(binding.root)
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (supportFragmentManager.backStackEntryCount > 0) {
+                        if (!supportFragmentManager.isStateSaved) {
+                            supportFragmentManager.popBackStack()
+                        }
+                    } else {
+                        showExitConfirmDialog()
+                    }
+                }
+            }
+        )
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(fragmentLifecycleCallbacks, false)
         supportFragmentManager.addOnBackStackChangedListener(backStackListener)
@@ -129,7 +166,32 @@ class MainActivity : AppCompatActivity() {
         updateUi.onActivityResumed()
     }
 
+    private fun showExitConfirmDialog() {
+        if (isFinishing || isDestroyed) return
+        if (exitConfirmDialog?.isShowing == true) return
+        exitConfirmDialog = com.jmgo.jellylite.ui.common.GlassDialogs.showMessage(
+            context = this,
+            title = getString(R.string.exit_app_confirm_title),
+            message = getString(R.string.exit_app_confirm_msg),
+            positiveTextRes = R.string.exit_app_confirm_positive,
+            negativeTextRes = R.string.action_cancel,
+            focusNegativeByDefault = true,
+            onPositive = {
+                exitConfirmDialog = null
+                finish()
+            },
+            onNegative = {
+                exitConfirmDialog = null
+            }
+        ).apply {
+            setOnDismissListener { exitConfirmDialog = null }
+        }
+    }
+
     override fun onDestroy() {
+        exitConfirmDialog?.dismiss()
+        exitConfirmDialog = null
+        binding.glassFocusGlide.detach()
         supportFragmentManager.unregisterFragmentLifecycleCallbacks(fragmentLifecycleCallbacks)
         supportFragmentManager.removeOnBackStackChangedListener(backStackListener)
         super.onDestroy()
@@ -206,10 +268,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isConfirmKey = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+        if (isConfirmKey) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val focused = currentFocus
+                if (focused != null && focused !is android.widget.EditText) {
+                    pressedConfirmView = focused
+                    com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyDown(focused)
+                }
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyUp(pressedConfirmView)
+                pressedConfirmView = null
+            }
+        }
+
         val current = supportFragmentManager.findFragmentById(R.id.nav_host)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val isSearchShortcut = event.keyCode == KeyEvent.KEYCODE_SEARCH ||
-                (event.keyCode == KeyEvent.KEYCODE_K && event.isCtrlPressed)
+            val isSearchShortcut = code == KeyEvent.KEYCODE_SEARCH ||
+                (code == KeyEvent.KEYCODE_K && event.isCtrlPressed)
             if (isSearchShortcut) {
                 openGlobalSearch()
                 return true
@@ -217,6 +294,23 @@ class MainActivity : AppCompatActivity() {
         }
         if (current is KeyHandler && current.onKey(event)) {
             return true
+        }
+
+        val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
+            code == KeyEvent.KEYCODE_DPAD_DOWN ||
+            code == KeyEvent.KEYCODE_DPAD_LEFT ||
+            code == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (isDpadDir) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                dpadRepeatThrottle.reset()
+            } else if (event.action == KeyEvent.ACTION_DOWN &&
+                event.repeatCount > 0 &&
+                currentFocus !is android.widget.EditText
+            ) {
+                if (!dpadRepeatThrottle.shouldAccept(code)) {
+                    return true
+                }
+            }
         }
 
         // 全局后台音乐媒体键与菜单键快捷控制（DESIGN §5 音乐播放）

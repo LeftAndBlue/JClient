@@ -96,6 +96,22 @@ class LoginFragment : BaseBindingFragment<FragmentLoginBinding>() {
         binding.btnSettings.setOnClickListener {
             Navigator.push(parentFragmentManager, SettingsFragment())
         }
+        listOf(binding.etServerUrl, binding.etUsername, binding.etPassword).forEach { input ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                input,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.SEARCH_BOX
+            )
+        }
+        listOf(binding.btnServerScheme, binding.btnLogin, binding.btnQuickConnect).forEach { btn ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                btn,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.BUTTON
+            )
+        }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnSettings,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+        )
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

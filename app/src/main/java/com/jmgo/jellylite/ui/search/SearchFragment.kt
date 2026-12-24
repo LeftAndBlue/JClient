@@ -61,9 +61,22 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
         binding.rvResults.adapter = adapter
 
         binding.btnClear.setOnClickListener {
+            com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             binding.etSearch.setText("")
             binding.etSearch.requestFocus()
         }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.etSearch,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.SEARCH_BOX
+        )
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnClear,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.BUTTON
+        )
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnBack,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+        )
 
         binding.etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit

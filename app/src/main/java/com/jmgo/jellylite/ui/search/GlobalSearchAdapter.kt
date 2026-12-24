@@ -46,6 +46,10 @@ class GlobalSearchAdapter(
                 }
             }
             binding.ivThumb.clipToOutline = true
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                binding.root,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ROW
+            )
         }
 
         fun bind(entry: SearchResultUi) {
