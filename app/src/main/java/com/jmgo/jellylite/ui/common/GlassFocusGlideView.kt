@@ -3,10 +3,8 @@ package com.jmgo.jellylite.ui.common
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.SurfaceView
 import android.view.View
@@ -35,6 +33,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
+        color = 0x22FFFFFF
     }
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -58,8 +57,6 @@ class GlassFocusGlideView @JvmOverloads constructor(
     private var currentRadius = 10f * density
     private var targetRadius = 10f * density
     private var overlayAlpha = 0f
-    private var lastGradientTop = Float.NaN
-    private var lastGradientBottom = Float.NaN
 
     private var trackedHost: View? = null
     private var activeTargetView: View? = null
@@ -286,25 +283,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
         super.onDraw(canvas)
         if (overlayAlpha <= 0.01f || currentRect.isEmpty) return
 
-        val top = currentRect.top
-        val bottom = currentRect.bottom
-        if (top != lastGradientTop || bottom != lastGradientBottom) {
-            fillPaint.shader = LinearGradient(
-                0f,
-                top,
-                0f,
-                bottom,
-                0x36FFFFFF,
-                0x14F0B026,
-                Shader.TileMode.CLAMP
-            )
-            lastGradientTop = top
-            lastGradientBottom = bottom
-        }
-
-        fillPaint.alpha = (255 * overlayAlpha).toInt().coerceIn(0, 255)
-        glowRimPaint.alpha = (90 * overlayAlpha).toInt().coerceIn(0, 255)
-        specularPaint.alpha = (210 * overlayAlpha).toInt().coerceIn(0, 255)
+        fillPaint.alpha = (34 * overlayAlpha).toInt().coerceIn(0, 255)
+        glowRimPaint.alpha = (64 * overlayAlpha).toInt().coerceIn(0, 255)
+        specularPaint.alpha = (190 * overlayAlpha).toInt().coerceIn(0, 255)
 
         canvas.drawRoundRect(currentRect, currentRadius, currentRadius, fillPaint)
         insetRect.set(

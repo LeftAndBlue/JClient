@@ -275,12 +275,18 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         viewModel.selectedTab = safeIndex
         val selectedColor = ContextCompat.getColor(requireContext(), R.color.text_primary)
         val normalColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        val compact = DeviceFormFactor.isCompactWidth(requireContext())
         tabViews.forEachIndexed { i, tab ->
             val selected = i == safeIndex
             tab.isSelected = selected
             tab.setTextColor(if (selected) selectedColor else normalColor)
             tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            tab.textSize = if (selected) 16f else 15f
+            tab.textSize = when {
+                compact && selected -> 14.5f
+                compact -> 14f
+                selected -> 16f
+                else -> 15f
+            }
         }
 
         val isRecommended = safeIndex == 0

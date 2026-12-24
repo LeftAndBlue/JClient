@@ -5,18 +5,18 @@
     <style name="Widget.JellyLite.CategoryTab" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:layout_marginEnd">2dp</item>
         <item name="android:background">@drawable/bg_tab_underline</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:gravity">center</item>
-        <item name="android:minWidth">52dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:minWidth">40dp</item>
+        <item name="android:paddingStart">7dp</item>
+        <item name="android:paddingEnd">7dp</item>
         <item name="android:paddingTop">6dp</item>
         <item name="android:paddingBottom">8dp</item>
         <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <!-- 货架标题 -->

@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 海报与影剧卡片玻璃拟态外框：聚焦柔光玻璃边 + 悬停轻雾亮边 + 按下压暗反馈 -->
+<!-- 扁平海报外框：聚焦亮白细框 + 悬停微透框 + 按下暖金框 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:enterFadeDuration="140"
-    android:exitFadeDuration="140">
+    android:enterFadeDuration="130"
+    android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#12FFFFFF"
-                android:startColor="#29FFFFFF" />
+            <solid android:color="#1AFFFFFF" />
             <stroke
                 android:width="2dp"
                 android:color="@color/accent_primary" />
@@ -17,10 +14,7 @@
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#14FFFFFF"
-                android:startColor="#33FFFFFF" />
+            <solid android:color="#18FFFFFF" />
             <stroke
                 android:width="2dp"
                 android:color="@color/focus_ring_white" />
@@ -29,10 +23,7 @@
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#0DFFFFFF"
-                android:startColor="#24FFFFFF" />
+            <solid android:color="#12FFFFFF" />
             <stroke
                 android:width="1.2dp"
                 android:color="@color/glass_rim_hover" />

@@ -1,26 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 玻璃拟态搜索输入框容器：支持遥控器聚焦、鼠标悬停、按下与平滑状态过渡 -->
+<!-- 扁平轻透玻璃搜索框容器 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:enterFadeDuration="150"
-    android:exitFadeDuration="150">
+    android:enterFadeDuration="130"
+    android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_pressed_bottom"
-                android:startColor="@color/glass_pressed_top" />
+            <solid android:color="@color/glass_flat_pressed" />
             <stroke
-                android:width="1.5dp"
+                android:width="1.2dp"
                 android:color="@color/glass_rim_pressed" />
             <corners android:radius="12dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#24FFFFFF"
-                android:startColor="#42FFFFFF" />
+            <solid android:color="@color/glass_flat_focus" />
             <stroke
                 android:width="1.5dp"
                 android:color="@color/glass_rim_focus" />
@@ -29,22 +23,16 @@
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#24FFFFFF"
-                android:startColor="#42FFFFFF" />
+            <solid android:color="@color/glass_flat_hover" />
             <stroke
-                android:width="1.5dp"
+                android:width="1.2dp"
                 android:color="@color/glass_rim_focus" />
             <corners android:radius="12dp" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_hover_bottom"
-                android:startColor="@color/glass_hover_top" />
+            <solid android:color="@color/glass_flat_hover" />
             <stroke
                 android:width="1dp"
                 android:color="@color/glass_rim_hover" />
@@ -53,13 +41,7 @@
     </item>
     <item>
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_fill_bottom"
-                android:startColor="@color/glass_fill_top" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/glass_rim_subtle" />
+            <solid android:color="@color/glass_flat_normal" />
             <corners android:radius="12dp" />
         </shape>
     </item>

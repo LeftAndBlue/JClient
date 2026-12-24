@@ -1,25 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 音乐播放页主圆形播停玻璃按钮 -->
+<!-- 音乐播放页扁平圆形播停按钮 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:enterFadeDuration="140"
-    android:exitFadeDuration="140">
+    android:enterFadeDuration="130"
+    android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="oval">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_amber_pressed_bottom"
-                android:startColor="@color/glass_amber_pressed_top" />
-            <stroke
-                android:width="1.5dp"
-                android:color="#CCFFFFFF" />
+            <solid android:color="@color/glass_amber_pressed" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="oval">
-            <gradient
-                android:angle="270"
-                android:endColor="#F2ECEFF5"
-                android:startColor="#FFFFFFFF" />
+            <solid android:color="#FFFFFFFF" />
             <stroke
                 android:width="1.5dp"
                 android:color="@color/accent_primary" />
@@ -27,24 +18,12 @@
     </item>
     <item android:state_hovered="true">
         <shape android:shape="oval">
-            <gradient
-                android:angle="270"
-                android:endColor="#FFF0B638"
-                android:startColor="#FFFFD466" />
-            <stroke
-                android:width="1.2dp"
-                android:color="#B3FFFFFF" />
+            <solid android:color="@color/glass_amber_hover" />
         </shape>
     </item>
     <item>
         <shape android:shape="oval">
-            <gradient
-                android:angle="270"
-                android:endColor="#FFE5A21A"
-                android:startColor="#FFF5BE40" />
-            <stroke
-                android:width="1dp"
-                android:color="#4DFFFFFF" />
+            <solid android:color="@color/accent_primary" />
         </shape>
     </item>
 </selector>

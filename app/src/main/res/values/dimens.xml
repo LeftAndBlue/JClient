@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="screen_padding">16dp</dimen>
-    <dimen name="home_topbar_padding_horizontal">16dp</dimen>
+    <dimen name="home_topbar_padding_horizontal">12dp</dimen>
     <dimen name="home_tabs_padding_horizontal">4dp</dimen>
     <dimen name="home_topbar_item_gap">10dp</dimen>
-    <dimen name="home_topbar_icon_gap">6dp</dimen>
+    <dimen name="home_topbar_icon_gap">2dp</dimen>
+    <dimen name="home_topbar_icon_size">34dp</dimen>
     <dimen name="focus_stroke_width">2dp</dimen>
     <dimen name="card_corner_radius">6dp</dimen>
     <dimen name="control_corner_radius">8dp</dimen>

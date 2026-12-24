@@ -1,26 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 叠加在视频上的列表行（直播频道单等），固定半透明玻璃态 -->
+<!-- 叠加在视频上的扁平列表行（直播频道单等） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:enterFadeDuration="130"
-    android:exitFadeDuration="130">
+    android:enterFadeDuration="120"
+    android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_pressed_bottom"
-                android:startColor="@color/glass_pressed_top" />
-            <stroke
-                android:width="1.2dp"
-                android:color="@color/glass_rim_pressed" />
+            <solid android:color="@color/glass_flat_pressed" />
             <corners android:radius="@dimen/card_corner_radius" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_focus_bottom"
-                android:startColor="@color/glass_focus_top" />
+            <solid android:color="@color/glass_flat_focus" />
             <stroke
                 android:width="1.5dp"
                 android:color="@color/glass_rim_focus" />
@@ -29,31 +20,19 @@
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="@color/glass_hover_bottom"
-                android:startColor="@color/glass_hover_top" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/glass_rim_hover" />
+            <solid android:color="@color/glass_flat_hover" />
             <corners android:radius="@dimen/card_corner_radius" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="#2EE5A00D" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/accent_stroke" />
+            <solid android:color="@color/glass_flat_selected" />
             <corners android:radius="@dimen/card_corner_radius" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#14FFFFFF" />
-            <stroke
-                android:width="0.8dp"
-                android:color="@color/glass_rim_subtle" />
+            <solid android:color="@color/glass_flat_normal" />
             <corners android:radius="@dimen/card_corner_radius" />
         </shape>
     </item>

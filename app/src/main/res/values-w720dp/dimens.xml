@@ -5,6 +5,7 @@
     <dimen name="home_tabs_padding_horizontal">12dp</dimen>
     <dimen name="home_topbar_item_gap">18dp</dimen>
     <dimen name="home_topbar_icon_gap">8dp</dimen>
+    <dimen name="home_topbar_icon_size">36dp</dimen>
 
     <dimen name="home_landscape_card_width">224dp</dimen>
     <dimen name="home_landscape_image_width">216dp</dimen>

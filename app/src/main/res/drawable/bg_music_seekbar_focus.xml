@@ -1,23 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:enterFadeDuration="130"
-    android:exitFadeDuration="130">
+    android:enterFadeDuration="120"
+    android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="10dp" />
-            <solid android:color="#2EFFFFFF" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/glass_rim_pressed" />
+            <solid android:color="@color/glass_flat_pressed" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="10dp" />
-            <gradient
-                android:angle="270"
-                android:endColor="#18FFFFFF"
-                android:startColor="#33FFFFFF" />
+            <solid android:color="@color/glass_flat_hover" />
             <stroke
                 android:width="1.2dp"
                 android:color="@color/glass_rim_focus" />
@@ -26,10 +20,7 @@
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <corners android:radius="10dp" />
-            <solid android:color="#1CFFFFFF" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/glass_rim_hover" />
+            <solid android:color="@color/glass_flat_normal" />
         </shape>
     </item>
     <item>
