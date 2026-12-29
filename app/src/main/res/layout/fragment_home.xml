@@ -84,13 +84,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal|center_vertical"
-                    android:background="@drawable/bg_topbar_tab_dock"
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="5dp"
-                    android:paddingVertical="4dp">
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="6dp">
 
                     <TextView
                         android:id="@+id/tab_recommended"

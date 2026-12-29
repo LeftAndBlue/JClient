@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -44,6 +45,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
     private var baseTitle: String = ""
     private var initialAlbumId: String? = null
     private var rawTracks: List<BaseItemDto> = emptyList()
+    private var consumedBackDown: Boolean = false
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -52,6 +54,18 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!handleMusicBackStep()) {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        )
         libraryId = arguments?.getString(ARG_LIBRARY_ID).orEmpty()
         baseTitle = arguments?.getString(ARG_TITLE).orEmpty().ifBlank { getString(R.string.music_mode_albums) }
         initialAlbumId = arguments?.getString(ARG_ALBUM_ID)
@@ -195,7 +209,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         }
 
         if (DeviceFormFactor.isTv(requireContext()) && !state.loading && state.error == null) {
-            if (!isAlbums && state.tracks.isNotEmpty() && binding.rvTracks.findFocus() == null) {
+            if (!isAlbums && state.tracks.isNotEmpty() && view?.findFocus() == null) {
                 binding.rvTracks.post {
                     val b = bindingOrNull ?: return@post
                     if (!isAdded || view == null) return@post
@@ -212,15 +226,65 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
     }
 
     override fun onKey(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP &&
-            event.keyCode == KeyEvent.KEYCODE_BACK &&
-            initialAlbumId.isNullOrBlank() &&
-            viewModel.uiState.value.mode == MusicBrowseMode.ALBUM_TRACKS
-        ) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                if (consumedBackDown) {
+                    consumedBackDown = false
+                    return true
+                }
+                return false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount > 0 && consumedBackDown) {
+                    return true
+                }
+                if (handleMusicBackStep()) {
+                    consumedBackDown = true
+                    return true
+                }
+                consumedBackDown = false
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun isTopMenuView(target: View): Boolean {
+        val b = bindingOrNull ?: return false
+        return target === b.btnBack ||
+            target === b.btnModeAlbums ||
+            target === b.btnModeTracks ||
+            target === b.btnBackAlbums ||
+            target === b.btnNowPlaying
+    }
+
+    private fun handleMusicBackStep(): Boolean {
+        val b = bindingOrNull ?: return false
+        val state = viewModel.uiState.value
+        if (initialAlbumId.isNullOrBlank() && state.mode == MusicBrowseMode.ALBUM_TRACKS) {
             viewModel.loadAlbums(libraryId)
             return true
         }
-        return false
+        val focused = view?.findFocus()
+        if (focused != null && isTopMenuView(focused)) {
+            return false
+        }
+        if (focused == null && !DeviceFormFactor.isTv(requireContext())) {
+            return false
+        }
+        val preferredTarget = when (state.mode) {
+            MusicBrowseMode.ALL_TRACKS -> b.btnModeTracks
+            else -> b.btnModeAlbums
+        }
+        val target = listOf(preferredTarget, b.btnModeAlbums, b.btnModeTracks, b.btnNowPlaying)
+            .firstOrNull { it.visibility == View.VISIBLE && it.isFocusable }
+            ?: return false
+        return target.requestFocus() || target.requestFocusFromTouch()
+    }
+
+    override fun onDestroyView() {
+        consumedBackDown = false
+        super.onDestroyView()
     }
 
     companion object {

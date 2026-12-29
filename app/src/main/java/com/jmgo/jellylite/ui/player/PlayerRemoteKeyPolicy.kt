@@ -30,6 +30,7 @@ internal object PlayerRemoteKeyPolicy {
         val hasActivePanel: Boolean = false,
         val isKeySeeking: Boolean = false,
         val isHudVisible: Boolean = false,
+        val isSeekBarFocused: Boolean = false,
         val hasEpisodes: Boolean = false,
         val hasChapters: Boolean = false
     )
@@ -47,6 +48,8 @@ internal object PlayerRemoteKeyPolicy {
         RETURN_TO_FULLSCREEN,
         /** 取消方向键寻址预览（不跳转），回到纯净全屏 */
         CANCEL_KEY_SEEK,
+        /** 底部按钮区按返回时，先将焦点上移聚集到进度条 */
+        FOCUS_SEEK_BAR,
         /** 隐藏底部控制栏，回到纯净全屏 */
         HIDE_HUD,
         /** 呼出底部控制栏并将焦点定位到暂停/播放按钮 */
@@ -78,12 +81,13 @@ internal object PlayerRemoteKeyPolicy {
     }
 
     fun resolve(state: UiState, key: Key): Action {
-        // 1. 返回键最高优先级：无论当前处于任何浮层/预览/控制栏状态，必须先回到纯净全屏；仅全屏时才退出播放页
+        // 1. 返回键最高优先级：底部按钮区按返回先聚焦进度条，再次按返回才隐藏控制栏进入纯净全屏；仅全屏时才退出播放页
         if (key == Key.BACK) {
             return when {
                 state.hasNextCountdown -> Action.DISMISS_NEXT_COUNTDOWN
                 state.hasActivePanel -> Action.RETURN_TO_FULLSCREEN
                 state.isKeySeeking -> Action.CANCEL_KEY_SEEK
+                state.isHudVisible && !state.isSeekBarFocused -> Action.FOCUS_SEEK_BAR
                 state.isHudVisible -> Action.HIDE_HUD
                 else -> Action.EXIT_PLAYER
             }
@@ -112,8 +116,24 @@ internal object PlayerRemoteKeyPolicy {
             }
         }
 
-        // 4. 底部控制栏已显示（无面板、无预览）：左右与确认交给系统在底部按钮间移动/点击，按下聚焦暂停键，按上开选集/章节
+        // 4. 底部控制栏已显示（无面板、无预览）
         if (state.isHudVisible) {
+            if (state.isSeekBarFocused) {
+                // 焦点位于进度条：左右预览快进退、按下回到底部按钮、按上开选集/章节、确认播停
+                return when (key) {
+                    Key.LEFT -> Action.PREVIEW_SEEK_LEFT
+                    Key.RIGHT -> Action.PREVIEW_SEEK_RIGHT
+                    Key.DOWN -> Action.FOCUS_PAUSE_BUTTON
+                    Key.UP -> when {
+                        state.hasEpisodes -> Action.OPEN_EPISODES
+                        state.hasChapters -> Action.OPEN_CHAPTERS
+                        else -> Action.CONSUME_NOOP
+                    }
+                    Key.OK, Key.MEDIA_PLAY_PAUSE -> Action.TOGGLE_PAUSE
+                    Key.MENU -> Action.OPEN_MENU
+                    else -> Action.PASS_TO_SYSTEM
+                }
+            }
             return when (key) {
                 Key.UP -> when {
                     state.hasEpisodes -> Action.OPEN_EPISODES

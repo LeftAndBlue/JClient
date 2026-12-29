@@ -7,7 +7,8 @@
     android:clipChildren="false"
     android:clipToPadding="false"
     android:orientation="horizontal"
-    android:padding="@dimen/screen_padding">
+    android:paddingHorizontal="@dimen/screen_padding"
+    android:paddingVertical="24dp">
 
     <!-- 左侧（或手机竖屏上方）：返回、封面、曲目信息、B 站风格进度条与圆形主控按钮 -->
     <LinearLayout
@@ -48,7 +49,7 @@
             android:id="@+id/tv_track_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
@@ -61,7 +62,7 @@
             android:id="@+id/tv_track_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
@@ -72,7 +73,7 @@
             android:id="@+id/tv_queue_info"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="3dp"
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:visibility="gone" />
@@ -81,7 +82,7 @@
             android:id="@+id/seek_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_music_seekbar_focus"
             android:focusable="true"
             android:focusableInTouchMode="false"
@@ -92,7 +93,7 @@
             android:nextFocusRight="@id/seek_bar"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:paddingVertical="10dp"
+            android:paddingVertical="8dp"
             android:progressDrawable="@drawable/bg_seekbar_themed"
             android:splitTrack="false"
             android:thumb="@drawable/bg_seekbar_thumb_themed" />
@@ -100,7 +101,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:orientation="horizontal">
 
             <TextView
@@ -124,7 +125,7 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:gravity="center"
@@ -139,22 +140,28 @@
                 android:clickable="true"
                 android:contentDescription="@string/music_player_prev"
                 android:focusable="true"
+                android:nextFocusDown="@id/btn_repeat"
+                android:nextFocusLeft="@id/btn_prev"
+                android:nextFocusRight="@id/btn_play_pause"
                 android:nextFocusUp="@id/seek_bar"
                 android:padding="9dp"
                 android:src="@drawable/ic_skip_prev" />
 
             <ImageView
                 android:id="@+id/btn_play_pause"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
                 android:layout_marginHorizontal="18dp"
                 android:background="@drawable/bg_circle_accent"
                 android:clickable="true"
                 android:contentDescription="@string/music_player_pause"
                 android:elevation="6dp"
                 android:focusable="true"
+                android:nextFocusDown="@id/btn_shuffle"
+                android:nextFocusLeft="@id/btn_prev"
+                android:nextFocusRight="@id/btn_next"
                 android:nextFocusUp="@id/seek_bar"
-                android:padding="13dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_pause"
                 android:tint="@color/on_accent" />
 
@@ -166,6 +173,9 @@
                 android:clickable="true"
                 android:contentDescription="@string/music_player_next"
                 android:focusable="true"
+                android:nextFocusDown="@id/btn_stop_music"
+                android:nextFocusLeft="@id/btn_play_pause"
+                android:nextFocusRight="@id/btn_next"
                 android:nextFocusUp="@id/seek_bar"
                 android:padding="9dp"
                 android:src="@drawable/ic_skip_next" />
@@ -174,7 +184,7 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="14dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:gravity="center"
@@ -187,15 +197,21 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
-                android:drawablePadding="6dp"
+                android:drawablePadding="5dp"
                 android:drawableStart="@drawable/ic_repeat"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="12dp"
+                android:minHeight="34dp"
+                android:nextFocusDown="@id/btn_repeat"
+                android:nextFocusLeft="@id/btn_repeat"
+                android:nextFocusRight="@id/btn_shuffle"
+                android:nextFocusUp="@id/btn_prev"
+                android:paddingHorizontal="11dp"
                 android:paddingVertical="6dp"
+                android:singleLine="true"
                 android:text="@string/music_player_repeat_all"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
 
             <TextView
                 android:id="@+id/btn_shuffle"
@@ -204,15 +220,21 @@
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
-                android:drawablePadding="6dp"
+                android:drawablePadding="5dp"
                 android:drawableStart="@drawable/ic_shuffle"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="12dp"
+                android:minHeight="34dp"
+                android:nextFocusDown="@id/btn_shuffle"
+                android:nextFocusLeft="@id/btn_repeat"
+                android:nextFocusRight="@id/btn_stop_music"
+                android:nextFocusUp="@id/btn_play_pause"
+                android:paddingHorizontal="11dp"
                 android:paddingVertical="6dp"
+                android:singleLine="true"
                 android:text="@string/music_player_shuffle_off"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
 
             <TextView
                 android:id="@+id/btn_stop_music"
@@ -221,15 +243,21 @@
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_btn_outlined"
                 android:clickable="true"
-                android:drawablePadding="6dp"
+                android:drawablePadding="5dp"
                 android:drawableStart="@drawable/ic_stop"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="12dp"
+                android:minHeight="34dp"
+                android:nextFocusDown="@id/btn_stop_music"
+                android:nextFocusLeft="@id/btn_shuffle"
+                android:nextFocusRight="@id/btn_stop_music"
+                android:nextFocusUp="@id/btn_next"
+                android:paddingHorizontal="11dp"
                 android:paddingVertical="6dp"
+                android:singleLine="true"
                 android:text="@string/music_player_stop"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
         </LinearLayout>
 
     </LinearLayout>

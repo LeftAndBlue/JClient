@@ -255,10 +255,31 @@ class PlayerControlsHelperTest {
             )
         )
         assertEquals(
+            PlayerRemoteKeyPolicy.Action.FOCUS_SEEK_BAR,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(isHudVisible = true, isSeekBarFocused = false),
+                PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+        assertEquals(
             PlayerRemoteKeyPolicy.Action.HIDE_HUD,
             PlayerRemoteKeyPolicy.resolve(
-                PlayerRemoteKeyPolicy.UiState(isHudVisible = true),
+                PlayerRemoteKeyPolicy.UiState(isHudVisible = true, isSeekBarFocused = true),
                 PlayerRemoteKeyPolicy.Key.BACK
+            )
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.PREVIEW_SEEK_RIGHT,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(isHudVisible = true, isSeekBarFocused = true),
+                PlayerRemoteKeyPolicy.Key.RIGHT
+            )
+        )
+        assertEquals(
+            PlayerRemoteKeyPolicy.Action.FOCUS_PAUSE_BUTTON,
+            PlayerRemoteKeyPolicy.resolve(
+                PlayerRemoteKeyPolicy.UiState(isHudVisible = true, isSeekBarFocused = true),
+                PlayerRemoteKeyPolicy.Key.DOWN
             )
         )
         assertEquals(

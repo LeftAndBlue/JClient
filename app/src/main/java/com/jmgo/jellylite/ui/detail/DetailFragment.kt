@@ -55,6 +55,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private var overviewExpanded = false
     private var renderedBadges: List<MediaBadge>? = null
     private var lastScrolledEpisodeRevision: Int = -1
+    private var pendingSectionScrollRunnable: Runnable? = null
     private val focusRect = Rect()
     private val globalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
         if (newFocus != null) {
@@ -202,14 +203,21 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         } ?: return
 
         val (titleView, cardView) = sectionPair
-        scroll.post {
-            val cur = bindingOrNull ?: return@post
+        pendingSectionScrollRunnable?.let { scroll.removeCallbacks(it) }
+        val scrollTask = Runnable {
+            pendingSectionScrollRunnable = null
+            val cur = bindingOrNull ?: return@Runnable
             val sv = cur.scrollDetail
             val viewportHeight = sv.height - sv.paddingTop - sv.paddingBottom
-            if (viewportHeight <= 0) return@post
+            if (viewportHeight <= 0) return@Runnable
+            // 防止快速横向滑选集数时旧卡片已被 RecyclerView 回收脱树导致 offsetDescendantRectToMyCoords 抛 IllegalArgumentException 闪退
+            if (!cardView.isAttachedToWindow || !isDescendantOf(cardView, sv)) return@Runnable
 
             val marginPx = (28 * resources.displayMetrics.density).toInt()
-            val sectionTop = if (titleView.visibility == View.VISIBLE) {
+            val sectionTop = if (titleView.visibility == View.VISIBLE &&
+                titleView.isAttachedToWindow &&
+                isDescendantOf(titleView, sv)
+            ) {
                 titleView.getDrawingRect(focusRect)
                 sv.offsetDescendantRectToMyCoords(titleView, focusRect)
                 focusRect.top
@@ -237,6 +245,8 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
                 }
             }
         }
+        pendingSectionScrollRunnable = scrollTask
+        scroll.post(scrollTask)
     }
 
     private fun isDescendantOf(view: View, ancestor: View): Boolean {
@@ -499,6 +509,8 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     }
 
     override fun onDestroyView() {
+        pendingSectionScrollRunnable?.let { bindingOrNull?.scrollDetail?.removeCallbacks(it) }
+        pendingSectionScrollRunnable = null
         bindingOrNull?.scrollDetail?.viewTreeObserver?.let { observer ->
             if (observer.isAlive) {
                 observer.removeOnGlobalFocusChangeListener(globalFocusListener)

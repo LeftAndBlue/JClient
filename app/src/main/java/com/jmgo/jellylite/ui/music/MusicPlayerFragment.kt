@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -215,6 +216,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         if (compact) {
             leftLp.width = ViewGroup.LayoutParams.MATCH_PARENT
             leftLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            binding.layoutMusicLeft.gravity = Gravity.CENTER_HORIZONTAL
             binding.layoutMusicLeft.setPadding(0, 0, 0, (12 * density).toInt())
 
             val coverPx = (150 * density).toInt()
@@ -227,9 +229,14 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
         } else {
             leftLp.width = (400 * density).toInt()
             leftLp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            binding.layoutMusicLeft.gravity = Gravity.CENTER
             binding.layoutMusicLeft.setPadding(0, 0, (28 * density).toInt(), 0)
 
-            val coverPx = (264 * density).toInt()
+            // 按屏幕可用高度扣除根容器上下内边距后自适应封面尺寸，给下方播控与循环/随机/停止按钮留足纵向空间，避免 540dp TV 屏挤压重叠与无法聚焦
+            val rootPadVDp = (binding.layoutMusicPlayerRoot.paddingTop + binding.layoutMusicPlayerRoot.paddingBottom) / density
+            val availHeightDp = (resources.displayMetrics.heightPixels / density) - rootPadVDp
+            val coverDp = (availHeightDp - 290f).coerceIn(148f, 224f)
+            val coverPx = (coverDp * density).toInt()
             coverLp.width = coverPx
             coverLp.height = coverPx
 

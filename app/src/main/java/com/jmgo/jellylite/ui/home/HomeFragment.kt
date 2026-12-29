@@ -12,6 +12,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import com.jmgo.jellylite.ui.common.GlassDialogs
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
@@ -97,6 +98,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         rampDurationMs = 900L
     )
     private var pendingFocusRestore: Boolean = false
+    private var consumedBackDown: Boolean = false
 
     private class LibraryShelfViewHolder(
         val libraryId: String,
@@ -114,6 +116,19 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!returnFocusToTopMenuIfNeeded()) {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        )
 
         resumeAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
             val card = resumeCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
@@ -767,6 +782,26 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onKey(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                if (consumedBackDown) {
+                    consumedBackDown = false
+                    return true
+                }
+                return false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount > 0 && consumedBackDown) {
+                    return true
+                }
+                if (returnFocusToTopMenuIfNeeded()) {
+                    consumedBackDown = true
+                    return true
+                }
+                consumedBackDown = false
+                return false
+            }
+        }
         val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
             code == KeyEvent.KEYCODE_DPAD_DOWN ||
             code == KeyEvent.KEYCODE_DPAD_LEFT ||
@@ -787,6 +822,38 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             return tabViews.getOrNull(viewModel.selectedTab)?.requestFocus() ?: b.tabRecommended.requestFocus()
         }
         return false
+    }
+
+    private fun isTopMenuView(target: View): Boolean {
+        val b = bindingOrNull ?: return false
+        return target === b.tabRecommended ||
+            target === b.tabMovies ||
+            target === b.tabSeries ||
+            target === b.tabMusic ||
+            target === b.navNowPlayingTop ||
+            target === b.navSearch ||
+            target === b.btnHomePosterWall ||
+            target === b.btnUserAvatar
+    }
+
+    /**
+     * 遥控器按返回键时：若当前焦点位于下方内容区而非顶栏菜单，则先回到顶部当前分类 Tab，
+     * 再次按返回才弹出退出确认对话框。
+     */
+    private fun returnFocusToTopMenuIfNeeded(): Boolean {
+        val b = bindingOrNull ?: return false
+        val focused = view?.findFocus()
+        if (focused != null && isTopMenuView(focused)) {
+            return false
+        }
+        if (focused == null && !DeviceFormFactor.isTv(requireContext())) {
+            return false
+        }
+        if (viewModel.selectedTab == 0 && b.scrollRecommended.scrollY > 0) {
+            b.scrollRecommended.smoothScrollTo(0, 0)
+        }
+        val target = tabViews.getOrNull(viewModel.selectedTab) ?: b.tabRecommended
+        return target.requestFocus() || target.requestFocusFromTouch()
     }
 
     override fun onPause() {
@@ -920,6 +987,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     }
 
     override fun onDestroyView() {
+        consumedBackDown = false
         renderedAvatarUrl = null
         renderedBackdropUrl = null
         renderedHeroBackdropUrl = null

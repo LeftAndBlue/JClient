@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import com.jmgo.jellylite.ui.common.GlassDialogs
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
@@ -47,6 +48,7 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
         rampDurationMs = 900L
     )
     private var requestedInitialFocus = false
+    private var consumedBackDown = false
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -55,6 +57,18 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!returnFocusToTopMenuIfNeeded()) {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        )
 
         val isTv = DeviceFormFactor.isTv(requireContext())
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
@@ -129,6 +143,26 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
 
     override fun onKey(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                if (consumedBackDown) {
+                    consumedBackDown = false
+                    return true
+                }
+                return false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount > 0 && consumedBackDown) {
+                    return true
+                }
+                if (returnFocusToTopMenuIfNeeded()) {
+                    consumedBackDown = true
+                    return true
+                }
+                consumedBackDown = false
+                return false
+            }
+        }
         val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
             code == KeyEvent.KEYCODE_DPAD_DOWN ||
             code == KeyEvent.KEYCODE_DPAD_LEFT ||
@@ -143,6 +177,39 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
             return true
         }
         return false
+    }
+
+    private fun isTopMenuView(target: View): Boolean {
+        val b = bindingOrNull ?: return false
+        return target === b.btnBack ||
+            target === b.btnFilterAll ||
+            target === b.btnFilterMovies ||
+            target === b.btnFilterSeries ||
+            target === b.btnFilterMusic ||
+            target === b.btnSearch
+    }
+
+    private fun returnFocusToTopMenuIfNeeded(): Boolean {
+        val b = bindingOrNull ?: return false
+        val focused = view?.findFocus()
+        if (focused != null && isTopMenuView(focused)) {
+            return false
+        }
+        if (focused == null && !DeviceFormFactor.isTv(requireContext())) {
+            return false
+        }
+        val target = when (viewModel.uiState.value.filter) {
+            PosterWallFilter.ALL -> b.btnFilterAll
+            PosterWallFilter.MOVIES -> b.btnFilterMovies
+            PosterWallFilter.SERIES -> b.btnFilterSeries
+            PosterWallFilter.MUSIC -> b.btnFilterMusic
+        }
+        return target.requestFocus() || target.requestFocusFromTouch()
+    }
+
+    override fun onDestroyView() {
+        consumedBackDown = false
+        super.onDestroyView()
     }
 
     private fun render(state: PosterWallUiState) {

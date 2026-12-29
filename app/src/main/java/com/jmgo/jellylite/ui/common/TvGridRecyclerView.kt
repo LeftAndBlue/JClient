@@ -3,6 +3,7 @@ package com.jmgo.jellylite.ui.common
 import android.content.Context
 import android.graphics.Rect
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import androidx.recyclerview.widget.GridLayoutManager
@@ -78,6 +79,43 @@ class TvGridRecyclerView @JvmOverloads constructor(
         descendantFocusability = FOCUS_AFTER_DESCENDANTS
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+        val ev = event ?: return super.dispatchKeyEvent(null)
+        val glm = layoutManager as? GridLayoutManager
+        val code = ev.keyCode
+        if (ev.action == KeyEvent.ACTION_DOWN &&
+            glm != null &&
+            glm.orientation == VERTICAL &&
+            (code == KeyEvent.KEYCODE_DPAD_LEFT ||
+                code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                code == KeyEvent.KEYCODE_DPAD_DOWN)
+        ) {
+            val focused = findFocus()
+            val itemView = focused?.let { findContainingItemView(it) }
+            if (itemView != null) {
+                val count = adapter?.itemCount ?: 0
+                val pos = getChildAdapterPosition(itemView)
+                if (isComputingLayout || pos == NO_POSITION || count <= 0) {
+                    return true
+                }
+                val span = glm.spanCount.coerceAtLeast(1)
+                val targetPos = when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        val isRtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+                        val isMovingEnd = (code == KeyEvent.KEYCODE_DPAD_RIGHT && !isRtl) ||
+                            (code == KeyEvent.KEYCODE_DPAD_LEFT && isRtl)
+                        TvGridFocusMath.resolveHorizontalTarget(pos, count, span, isMovingEnd)
+                    }
+                    else -> TvGridFocusMath.resolveVerticalTarget(pos, count, span, isMovingDown = true)
+                }
+                if (targetPos == TvGridFocusMath.ACTION_STAY) {
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(ev)
+    }
+
     override fun requestChildRectangleOnScreen(
         child: View,
         rect: Rect,
@@ -125,6 +163,9 @@ class TvGridRecyclerView @JvmOverloads constructor(
         val itemView = findContainingItemView(focused) ?: return super.focusSearch(focused, direction)
         val pos = getChildAdapterPosition(itemView)
         val count = adapter?.itemCount ?: 0
+        if (isComputingLayout || pos == NO_POSITION || count <= 0) {
+            return focused
+        }
         val span = glm.spanCount.coerceAtLeast(1)
 
         val targetPos = when (direction) {
@@ -136,11 +177,19 @@ class TvGridRecyclerView @JvmOverloads constructor(
             }
             View.FOCUS_UP -> TvGridFocusMath.resolveVerticalTarget(pos, count, span, isMovingDown = false)
             View.FOCUS_DOWN -> TvGridFocusMath.resolveVerticalTarget(pos, count, span, isMovingDown = true)
-            else -> return super.focusSearch(focused, direction)
+            else -> return try {
+                super.focusSearch(focused, direction)
+            } catch (_: Throwable) {
+                focused
+            }
         }
 
         return when (targetPos) {
-            TvGridFocusMath.ACTION_ESCAPE -> super.focusSearch(focused, direction)
+            TvGridFocusMath.ACTION_ESCAPE -> try {
+                super.focusSearch(focused, direction)
+            } catch (_: Throwable) {
+                focused
+            }
             TvGridFocusMath.ACTION_STAY -> focused
             else -> {
                 val targetHolder = findViewHolderForAdapterPosition(targetPos)
@@ -149,7 +198,9 @@ class TvGridRecyclerView @JvmOverloads constructor(
                 } else {
                     scrollToPosition(targetPos)
                     post {
-                        findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                        if (isAttachedToWindow) {
+                            findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                        }
                     }
                     focused
                 }

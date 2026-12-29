@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
@@ -122,6 +123,8 @@ class GlobalSearchDialogFragment : DialogFragment() {
             hideKeyboard()
             dismissAllowingStateLoss()
         }
+        binding.cardGlobalSearch.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.cardGlobalSearch.clipToOutline = true
         binding.cardGlobalSearch.setOnClickListener { /* 消费卡片内部点击，防止误关 */ }
         binding.btnEsc.setOnClickListener {
             com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)

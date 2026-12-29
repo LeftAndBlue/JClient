@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -271,6 +272,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
             }
         )
+        binding.layoutPlayerMediaSheet.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.layoutPlayerMediaSheet.clipToOutline = true
+        binding.layoutPlayerPanel.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.layoutPlayerPanel.clipToOutline = true
         binding.rvMediaSheet.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvMediaSheet.adapter = mediaCardAdapter
@@ -666,6 +671,15 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             if (view != null && touchHudVisible && activePanel == ActivePanel.NONE) {
                 binding.btnPlayerPlayPause.requestFocus()
             }
+        }
+    }
+
+    private fun focusSeekBar() {
+        if (view == null) return
+        scheduleHideTouchHud()
+        binding.seekBar.visibility = View.VISIBLE
+        if (!binding.seekBar.requestFocus()) {
+            binding.seekBar.requestFocusFromTouch()
         }
     }
 
@@ -1391,11 +1405,15 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     }
 
     private fun currentRemoteUiState(): PlayerRemoteKeyPolicy.UiState {
+        val focused = view?.findFocus()
+        val seekBarFocused = focused === binding.seekBar ||
+            (!DeviceFormFactor.isTv(requireContext()) && focused == null)
         return PlayerRemoteKeyPolicy.UiState(
             hasNextCountdown = pendingNextEpisode != null,
             hasActivePanel = activePanel != ActivePanel.NONE,
             isKeySeeking = isSeeking,
             isHudVisible = touchHudVisible,
+            isSeekBarFocused = seekBarFocused,
             hasEpisodes = viewModel.episodes().isNotEmpty(),
             hasChapters = viewModel.chapters().isNotEmpty()
         )
@@ -1433,6 +1451,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             }
             PlayerRemoteKeyPolicy.Action.CANCEL_KEY_SEEK -> {
                 cancelKeySeekPreview()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.FOCUS_SEEK_BAR -> {
+                focusSeekBar()
                 true
             }
             PlayerRemoteKeyPolicy.Action.HIDE_HUD -> {
@@ -1513,6 +1535,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             PlayerRemoteKeyPolicy.Action.CANCEL_KEY_SEEK -> {
                 if (key == PlayerRemoteKeyPolicy.Key.BACK) consumedBackDown = true
                 cancelKeySeekPreview()
+                true
+            }
+            PlayerRemoteKeyPolicy.Action.FOCUS_SEEK_BAR -> {
+                consumedBackDown = true
+                focusSeekBar()
                 true
             }
             PlayerRemoteKeyPolicy.Action.HIDE_HUD -> {
@@ -1613,6 +1640,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         viewModel.onSeekPreview(pendingSeekMs)
 
         // 仅预览不直接跳转；超时无操作静默取消预览，只有按确认键才执行跳转
+        seekHandler.removeCallbacks(hideTouchHudRunnable)
         seekHandler.removeCallbacks(cancelKeySeekPreviewRunnable)
         seekHandler.postDelayed(cancelKeySeekPreviewRunnable, SEEK_PREVIEW_IDLE_CANCEL_MS)
     }
@@ -1629,6 +1657,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             binding.tvSeekTime.visibility = View.GONE
             binding.trickplayPreview.hide()
             binding.layoutTouchBottom.setBackgroundColor(0)
+        } else if (view != null && touchHudVisible) {
+            scheduleHideTouchHud()
         }
     }
 
@@ -1650,6 +1680,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 binding.tvSeekTime.visibility = View.GONE
                 binding.trickplayPreview.hide()
                 binding.layoutTouchBottom.setBackgroundColor(0)
+            } else {
+                scheduleHideTouchHud()
             }
         }
     }
