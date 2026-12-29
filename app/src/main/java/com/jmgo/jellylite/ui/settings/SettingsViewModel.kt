@@ -12,6 +12,7 @@ import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.core.settings.SeekStepOption
+import com.jmgo.jellylite.core.settings.ServerTranscodeMode
 import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
 import com.jmgo.jellylite.core.settings.SubtitleLanguagePreference
 import com.jmgo.jellylite.core.settings.SubtitleSizeOption
@@ -59,6 +60,9 @@ class SettingsViewModel(
 
     val audioMode: StateFlow<AudioPassthroughMode> = playbackSettings.audioPassthroughMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioPassthroughMode.AUTO)
+
+    val serverTranscodeMode: StateFlow<ServerTranscodeMode> = playbackSettings.serverTranscodeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServerTranscodeMode.DEFAULT)
 
     val dvMode: StateFlow<DolbyVisionEngineMode> = playbackSettings.dolbyVisionEngineMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DolbyVisionEngineMode.AUTO)
@@ -170,6 +174,13 @@ class SettingsViewModel(
         val curIdx = entries.indexOf(audioMode.value).coerceAtLeast(0)
         val nextIdx = ((curIdx + delta) % entries.size + entries.size) % entries.size
         setAudioPassthroughMode(entries[nextIdx])
+    }
+
+    fun cycleServerTranscodeMode(delta: Int = 1) {
+        val next = serverTranscodeMode.value.next(delta)
+        viewModelScope.launch {
+            playbackSettings.setServerTranscodeMode(next)
+        }
     }
 
     fun cycleDolbyVisionEngineMode(delta: Int = 1) {

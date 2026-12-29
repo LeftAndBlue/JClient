@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 扁平海报外框：同心圆角（12dp 外框配 8dp 内图 + 4dp 呼吸缝），聚焦亮白细框 + 按下暖金框 -->
+<!-- 海报与横卡同心圆角聚焦框（14dp 外框配 10dp 内图 + 4dp 呼吸间距） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:enterFadeDuration="130"
-    android:exitFadeDuration="130">
+    android:enterFadeDuration="140"
+    android:exitFadeDuration="140">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#1AFFFFFF" />
+            <solid android:color="#1FE8B954" />
             <stroke
-                android:width="2dp"
+                android:width="1.8dp"
                 android:color="@color/accent_primary" />
             <corners android:radius="@dimen/poster_frame_corner_radius" />
         </shape>
@@ -16,7 +16,7 @@
         <shape android:shape="rectangle">
             <solid android:color="#1CFFFFFF" />
             <stroke
-                android:width="2dp"
+                android:width="@dimen/focus_stroke_width"
                 android:color="@color/focus_ring_white" />
             <corners android:radius="@dimen/poster_frame_corner_radius" />
         </shape>

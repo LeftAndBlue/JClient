@@ -95,6 +95,7 @@
     <string name="player_next_play_now">立即播放</string>
     <string name="player_next_cancel">取消</string>
     <string name="player_sub_size_label">字号</string>
+    <string name="player_sub_bg_label">底衬与描边</string>
     <string name="player_sub_delay_label">时间偏移</string>
     <string name="player_sub_pos_label">垂直位置</string>
     <string name="player_seek_confirm_fmt">%1$s / %2$s · 按确认跳转</string>
@@ -107,6 +108,7 @@
     <string name="setting_nav_system">账号与系统</string>
     <string name="setting_section_playback">播放与解码</string>
     <string name="setting_section_diagnostics">设备解码能力</string>
+    <string name="setting_server_transcode_fmt">服务端转码减负：%1$s</string>
     <string name="setting_audio_passthrough_fmt">杜比音效输出：%1$s</string>
     <string name="setting_dv_engine_fmt">视频播放内核：%1$s</string>
     <string name="setting_seek_step_fmt">快进 / 快退步长：%1$d 秒</string>
@@ -133,6 +135,9 @@
     <string name="exit_app_confirm_msg">确定要退出 JellyLite TV 吗？</string>
     <string name="exit_app_confirm_positive">确认退出</string>
     <string name="action_cancel">取消</string>
+    <string name="mode_server_transcode_smart">智能（4K/高负载自动由服务端编码 1080P）</string>
+    <string name="mode_server_transcode_always">始终（全片源统一由服务端编码 1080P）</string>
+    <string name="mode_server_transcode_direct">仅不兼容时（优先客户端原画直放）</string>
     <string name="mode_audio_auto">自动</string>
     <string name="mode_audio_passthrough">强制直通</string>
     <string name="mode_audio_decode">强制软解 PCM</string>

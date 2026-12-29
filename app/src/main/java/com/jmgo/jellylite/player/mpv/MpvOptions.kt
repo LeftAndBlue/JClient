@@ -30,9 +30,11 @@ object MpvOptions {
         "dscale" to "bilinear",
         "correct-downscaling" to "no",
         "sigmoid-upscaling" to "no",
-        // 字幕渲染（ASS/SSA 特效与 PGS 图形字幕）
+        // 字幕渲染（ASS/SSA 特效与 PGS 图形字幕 + GBK/UTF-8 编码自动兜底 + 抑制过重模糊特效减轻弱客户端压力）
         "sub-auto" to "no",
+        "sub-codepage" to "auto",
         "sub-ass-override" to "no",
+        "sub-ass-vsfilter-blur-compat" to "no",
         "blend-subtitles" to "no",
         "sub-back-color" to "#00000000",
         "sub-border-size" to "2.4",

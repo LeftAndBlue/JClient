@@ -337,7 +337,9 @@ object JellyfinUrls {
     }
 
     /**
-     * 服务端 HLS 按目标码率转码播放 URL（VOD 播放列表，libmpv 原生支持进度跳转与时长显示）。
+     * 服务端 HLS 按目标码率与分辨率转码播放 URL：
+     * - 默认关键帧对齐切片（breakOnNonKeyFrames=false + minSegments=2），消除弱客户端 MediaCodec 花屏与切片边界微卡顿；
+     * - 约束 8-bit H.264（Level 4.1 / 5.1），由 Jellyfin 服务端完成 4K 缩放、10-bit/HDR 色调映射与可选图形字幕烧录。
      */
     fun videoTranscodeHls(
         serverUrl: String,
@@ -350,10 +352,13 @@ object JellyfinUrls {
         maxWidth: Int? = null,
         maxHeight: Int? = null,
         subtitleStreamIndex: Int? = null,
-        subtitleMethod: String? = null
+        subtitleMethod: String? = null,
+        allowVideoStreamCopy: Boolean = false
     ): String {
         val audioBitrate = if (maxBitrateBps <= 2_000_000) 128_000 else 192_000
         val videoBitrate = (maxBitrateBps - audioBitrate).coerceAtLeast(300_000)
+        val h264Level = if ((maxWidth ?: 1920) <= 1920 && (maxHeight ?: 1080) <= 1080) "41" else "51"
+        val canCopyVideo = allowVideoStreamCopy && subtitleMethod == null
         val builder = baseBuilder(serverUrl, "Videos/$itemId/master.m3u8")
             .addQueryParameter("videoCodec", "h264")
             .addQueryParameter("audioCodec", "aac")
@@ -361,9 +366,14 @@ object JellyfinUrls {
             .addQueryParameter("audioBitrate", audioBitrate.toString())
             .addQueryParameter("maxAudioChannels", "2")
             .addQueryParameter("transcodingMaxAudioChannels", "2")
+            .addQueryParameter("h264-profile", "high,main,baseline,constrainedbaseline")
+            .addQueryParameter("h264-level", h264Level)
+            .addQueryParameter("maxVideoBitDepth", "8")
             .addQueryParameter("segmentContainer", "ts")
-            .addQueryParameter("minSegments", "1")
-            .addQueryParameter("breakOnNonKeyFrames", "true")
+            .addQueryParameter("minSegments", "2")
+            .addQueryParameter("breakOnNonKeyFrames", "false")
+            .addQueryParameter("allowVideoStreamCopy", canCopyVideo.toString())
+            .addQueryParameter("allowAudioStreamCopy", "true")
             .addQueryParameter("playSessionId", playSessionId)
             .addQueryParameter("deviceId", deviceId)
         maxWidth?.takeIf { it > 0 }?.let {
@@ -381,6 +391,22 @@ object JellyfinUrls {
         subtitleStreamIndex?.let {
             builder.addQueryParameter("subtitleStreamIndex", it.toString())
             builder.addQueryParameter("subtitleMethod", subtitleMethod ?: "Encode")
+        }
+        if (subtitleStreamIndex == null && !subtitleMethod.isNullOrBlank()) {
+            builder.addQueryParameter("subtitleMethod", subtitleMethod)
+        }
+        return builder.build().toString()
+    }
+
+    fun activeEncodings(
+        serverUrl: String,
+        deviceId: String,
+        playSessionId: String? = null
+    ): String {
+        val builder = baseBuilder(serverUrl, "Videos/ActiveEncodings")
+            .addQueryParameter("deviceId", deviceId)
+        playSessionId?.takeIf { it.isNotBlank() }?.let {
+            builder.addQueryParameter("playSessionId", it)
         }
         return builder.build().toString()
     }

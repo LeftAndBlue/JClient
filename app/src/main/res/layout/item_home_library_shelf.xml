@@ -15,8 +15,8 @@
         android:focusable="true"
         android:nextFocusLeft="@id/tv_shelf_title"
         android:nextFocusRight="@id/tv_shelf_title"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="2dp" />
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp" />
 
     <com.jmgo.jellylite.ui.common.ShelfRecyclerView
         android:id="@+id/rv_shelf_items"

@@ -170,9 +170,25 @@
                         android:padding="8dp">
 
                         <TextView
+                            android:id="@+id/item_server_transcode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_btn_outlined"
+                            android:clickable="true"
+                            android:drawablePadding="14dp"
+                            android:drawableStart="@drawable/ic_hdr"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="15dp"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15.5sp" />
+
+                        <TextView
                             android:id="@+id/item_audio_passthrough"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
                             android:drawablePadding="14dp"

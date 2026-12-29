@@ -29,6 +29,7 @@ import com.jmgo.jellylite.BuildConfig
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.settings.AudioPassthroughMode
 import com.jmgo.jellylite.core.settings.DolbyVisionEngineMode
+import com.jmgo.jellylite.core.settings.ServerTranscodeMode
 import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
 import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.databinding.FragmentSettingsBinding
@@ -90,6 +91,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         applyResponsiveLayout()
         selectSection(selectedSection)
 
+        bindCycleSetting(binding.itemServerTranscode) { viewModel.cycleServerTranscodeMode(it) }
         bindCycleSetting(binding.itemAudioPassthrough) { viewModel.cycleAudioPassthroughMode(it) }
         bindCycleSetting(binding.itemDvEngine) { viewModel.cycleDolbyVisionEngineMode(it) }
         bindCycleSetting(binding.itemSeekStep) { viewModel.cycleSeekStepOption(it) }
@@ -114,6 +116,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
         )
         listOf(
+            binding.itemServerTranscode,
             binding.itemAudioPassthrough,
             binding.itemDvEngine,
             binding.itemSeekStep,
@@ -152,6 +155,17 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.serverTranscodeMode.collect { mode ->
+                        val label = when (mode) {
+                            ServerTranscodeMode.SMART_SERVER -> getString(R.string.mode_server_transcode_smart)
+                            ServerTranscodeMode.ALWAYS_SERVER -> getString(R.string.mode_server_transcode_always)
+                            ServerTranscodeMode.DIRECT_FIRST -> getString(R.string.mode_server_transcode_direct)
+                        }
+                        binding.itemServerTranscode.text =
+                            formatSettingText(getString(R.string.setting_server_transcode_fmt, label))
+                    }
+                }
                 launch {
                     viewModel.audioMode.collect { mode ->
                         val label = when (mode) {
@@ -228,7 +242,7 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             } else {
                 null
             }
-            (target ?: navItems.getOrNull(selectedSection) ?: binding.itemAudioPassthrough).requestFocus()
+            (target ?: navItems.getOrNull(selectedSection) ?: binding.itemServerTranscode).requestFocus()
         }
     }
 

@@ -219,6 +219,7 @@ class ExoEngine(
             }
         }.setEnableDecoderFallback(true)
 
+        // 适配服务端实时 4K->1080P 转码流：放大前瞻缓冲窗口并限制 64MB 内存上限，吸收服务端编码速率波动防卡顿
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 EXO_MIN_BUFFER_MS,
@@ -226,6 +227,7 @@ class ExoEngine(
                 EXO_BUFFER_FOR_PLAYBACK_MS,
                 EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
             )
+            .setBackBuffer(EXO_BACK_BUFFER_MS, false)
             .setTargetBufferBytes(EXO_TARGET_BUFFER_BYTES)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
@@ -278,7 +280,7 @@ class ExoEngine(
 
     private fun applySubtitleStyleToView(view: SubtitleView) {
         val style = currentSubtitleStyle
-        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * style.scale.toFloat())
+        view.setFractionalTextSize(BASE_SUBTITLE_TEXT_FRACTION * style.scale.toFloat())
         view.setBottomPaddingFraction(SubtitleStyleConfig.exoBottomPaddingFraction(style.bottomPosition))
         view.setApplyEmbeddedFontSizes(false)
         view.setApplyEmbeddedStyles(style.isDefaultAppearance)
@@ -287,20 +289,23 @@ class ExoEngine(
             SubtitleBackgroundStyle.OUTLINE -> Triple(
                 Color.TRANSPARENT,
                 CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                Color.BLACK
+                0xF2000000.toInt()
             )
             SubtitleBackgroundStyle.SHADOW -> Triple(
                 Color.TRANSPARENT,
                 CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                0xCC000000.toInt()
+                0xD9000000.toInt()
             )
             SubtitleBackgroundStyle.TRANSLUCENT_BOX -> Triple(
-                0x99000000.toInt(),
+                0x9E080A0E.toInt(),
                 CaptionStyleCompat.EDGE_TYPE_NONE,
                 Color.TRANSPARENT
             )
         }
-        val typeface = if (style.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        val typeface = Typeface.create(
+            "sans-serif-medium",
+            if (style.bold) Typeface.BOLD else Typeface.NORMAL
+        )
         view.setStyle(
             CaptionStyleCompat(
                 style.textColor.argb,
@@ -506,10 +511,12 @@ class ExoEngine(
         private const val POLL_INTERVAL_MS = 500L
         private const val TRACK_GROUP_STRIDE = 10_000
         private const val MEDIA_READ_TIMEOUT_SEC = 90L
+        private const val BASE_SUBTITLE_TEXT_FRACTION = 0.050f
         private const val EXO_MIN_BUFFER_MS = 15_000
-        private const val EXO_MAX_BUFFER_MS = 30_000
+        private const val EXO_MAX_BUFFER_MS = 45_000
         private const val EXO_BUFFER_FOR_PLAYBACK_MS = 1_500
         private const val EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
+        private const val EXO_BACK_BUFFER_MS = 8_000
         private const val EXO_TARGET_BUFFER_BYTES = 64 * 1024 * 1024
 
         internal val NO_BACKGROUND_CAPTION_STYLE = CaptionStyleCompat(

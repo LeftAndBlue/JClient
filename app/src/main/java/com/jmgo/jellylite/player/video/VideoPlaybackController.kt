@@ -83,6 +83,12 @@ class VideoPlaybackController(
     private var currentFallbackTier: Int = 0
     private var currentStreamStrategy: StreamStrategy = StreamStrategy.DIRECT_PLAY
     private var currentExternalSubtitles: List<ExternalSubtitle> = emptyList()
+    private var activeTranscodeSessionId: String? = null
+    private var activeDeviceId: String? = null
+    private var activeServerUrl: String? = null
+    private var activeTranscodeAudioIndex: Int? = null
+    private var activeBurnInSubtitleIndex: Int? = null
+    private var lastExplicitBitrateOverride: VideoBitrateOption? = null
     @Volatile
     private var userOverrodeSubtitleForCurrentLoad: Boolean = false
     @Volatile
@@ -107,8 +113,26 @@ class VideoPlaybackController(
     var currentSourceBitrateBps: Int? = null
         private set
 
+    var currentSourceWidth: Int? = null
+        private set
+
+    var currentSourceHeight: Int? = null
+        private set
+
     private val _selectedBitrate = MutableStateFlow(VideoBitrateOption.ORIGINAL)
     val selectedBitrate: StateFlow<VideoBitrateOption> = _selectedBitrate.asStateFlow()
+
+    private val _playbackModeBadge = MutableStateFlow("")
+    val playbackModeBadge: StateFlow<String> = _playbackModeBadge.asStateFlow()
+
+    private val _transcodeAudioTracks = MutableStateFlow<List<EngineTrack>>(emptyList())
+    val transcodeAudioTracks: StateFlow<List<EngineTrack>> = _transcodeAudioTracks.asStateFlow()
+
+    private val _burnInSubtitleTracks = MutableStateFlow<List<EngineTrack>>(emptyList())
+    val burnInSubtitleTracks: StateFlow<List<EngineTrack>> = _burnInSubtitleTracks.asStateFlow()
+
+    private val _activeBurnInTrackId = MutableStateFlow<Int?>(null)
+    val activeBurnInTrackId: StateFlow<Int?> = _activeBurnInTrackId.asStateFlow()
 
     private val _episodes = MutableStateFlow<List<BaseItemDto>>(emptyList())
     val episodesFlow: StateFlow<List<BaseItemDto>> = _episodes.asStateFlow()
@@ -158,14 +182,25 @@ class VideoPlaybackController(
         item: BaseItemDto,
         mediaSourceId: String? = null,
         resumeTicks: Long? = null,
-        bitrateOverride: VideoBitrateOption? = null
+        bitrateOverride: VideoBitrateOption? = null,
+        audioStreamOverride: Int? = null,
+        burnInSubtitleOverride: Int? = null
     ): EngineChoice {
         watchdogJob?.cancel()
         watchdogJob = null
         currentFallbackTier = 0
         fallbackInProgress = false
+        stopActiveServerEncodingAsync()
         val session = authStore.currentSession() ?: authStore.load()
             ?: throw IllegalStateException("未登录，无法起播视频")
+
+        val switchingSameItem = _currentItem.value?.id == item.id
+        if (!switchingSameItem) {
+            lastExplicitBitrateOverride = null
+        }
+        if (bitrateOverride != null) {
+            lastExplicitBitrateOverride = bitrateOverride
+        }
 
         // 若正在播放上一集（如播放页弹窗选集直跳或切换码率），先补报 Stopped 并刷新缓存
         if (_currentItem.value != null) {
@@ -185,37 +220,73 @@ class VideoPlaybackController(
             ?: sources.firstOrNull())
             ?: throw IllegalStateException("条目缺少 MediaSource")
 
-        val requestedBitrate = bitrateOverride ?: playbackSettings.videoBitrateOption.first()
+        val videoStream = (selectedSource.mediaStreams ?: detail.mediaStreams.orEmpty())
+            .firstOrNull { it.type.equals("Video", ignoreCase = true) }
         val srcBitrate = selectedSource.bitrate
-        val effectiveBitrate = if (
-            requestedBitrate.maxBitrateBps != null &&
-            srcBitrate != null &&
-            srcBitrate > 0 &&
-            requestedBitrate.maxBitrateBps >= srcBitrate
-        ) {
-            VideoBitrateOption.ORIGINAL
-        } else {
-            requestedBitrate
-        }
+        val srcWidth = videoStream?.width ?: detail.width
+        val srcHeight = videoStream?.height ?: detail.height
+
+        val storedBitrate = playbackSettings.videoBitrateOption.first()
+        val serverTranscodeMode = playbackSettings.serverTranscodeMode.first()
+        val audioDecision = audioOutputPolicy.decide()
+        val subtitleStyle = playbackSettings.subtitleStyle.first()
+        val subtitleLangPref = playbackSettings.subtitleLanguagePreference.first()
+        val memoryKey = SubtitleTrackMatcher.memoryKey(detail)
+        val savedSubtitlePref = memoryKey?.let { playbackSettings.getSubtitleTrackPreference(it) }
 
         coordinator.prepareForVideo()
 
-        val choice = if (effectiveBitrate.isDirectPlay) {
-            engineSelector.select(detail, selectedSource)
+        val directChoice = engineSelector.select(detail, selectedSource)
+        val prePlan = TranscodePlanResolver.resolve(
+            item = detail,
+            source = selectedSource,
+            serverTranscodeMode = serverTranscodeMode,
+            storedBitrate = storedBitrate,
+            bitrateOverride = lastExplicitBitrateOverride,
+            engineStrategy = directChoice.streamStrategy,
+            engineAutoMaxBitrateBps = directChoice.autoMaxBitrateBps,
+            passthroughFormats = audioDecision.passthrough,
+            requestedAudioStreamIndex = audioStreamOverride,
+            burnInSubtitleStreamIndex = null
+        )
+
+        val resolvedBurnInIndex: Int? = when {
+            burnInSubtitleOverride != null -> burnInSubtitleOverride.takeIf { it >= 0 }
+            prePlan.useTranscode -> TranscodePlanResolver.resolveInitialBurnInSubtitleIndex(
+                source = selectedSource,
+                savedPreference = savedSubtitlePref,
+                languagePreference = subtitleLangPref
+            )
+            else -> null
+        }
+
+        val plan = if (resolvedBurnInIndex != null) {
+            TranscodePlanResolver.resolve(
+                item = detail,
+                source = selectedSource,
+                serverTranscodeMode = serverTranscodeMode,
+                storedBitrate = storedBitrate,
+                bitrateOverride = lastExplicitBitrateOverride,
+                engineStrategy = directChoice.streamStrategy,
+                engineAutoMaxBitrateBps = directChoice.autoMaxBitrateBps,
+                passthroughFormats = audioDecision.passthrough,
+                requestedAudioStreamIndex = audioStreamOverride,
+                burnInSubtitleStreamIndex = resolvedBurnInIndex
+            )
         } else {
+            prePlan
+        }
+
+        val choice = if (plan.useTranscode && directChoice.streamStrategy != StreamStrategy.TRANSCODE_HLS) {
             engineSelector.selectForTranscode()
+        } else {
+            directChoice
         }
         val previous = _activeEngine.value
         if (previous != null && previous !== choice.engine) {
             previous.stop()
             previous.detachSurface()
         }
-
-        val audioDecision = audioOutputPolicy.decide()
-        val subtitleStyle = playbackSettings.subtitleStyle.first()
-        val subtitleLangPref = playbackSettings.subtitleLanguagePreference.first()
-        val memoryKey = SubtitleTrackMatcher.memoryKey(detail)
-        val savedSubtitlePref = memoryKey?.let { playbackSettings.getSubtitleTrackPreference(it) }
 
         val engine = choice.engine
         when (engine) {
@@ -235,7 +306,12 @@ class VideoPlaybackController(
         _currentItem.value = detail
         currentMediaSourceId = selectedSource.id
         currentSourceBitrateBps = srcBitrate
-        _selectedBitrate.value = effectiveBitrate
+        currentSourceWidth = srcWidth
+        currentSourceHeight = srcHeight
+        _selectedBitrate.value = plan.effectiveBitrateOption
+        _playbackModeBadge.value = plan.hudBadgeLabel
+        activeTranscodeAudioIndex = plan.audioStreamIndex
+        activeBurnInSubtitleIndex = plan.burnInSubtitleStreamIndex
 
         currentSurface?.let { surface ->
             if (engine is MpvEngine) {
@@ -246,13 +322,35 @@ class VideoPlaybackController(
         }
 
         val playSessionId = UUID.randomUUID().toString()
-        val useTranscode = !effectiveBitrate.isDirectPlay ||
-            choice.streamStrategy == StreamStrategy.TRANSCODE_HLS
+        val useTranscode = plan.useTranscode
+        if (useTranscode) {
+            activeTranscodeSessionId = playSessionId
+            activeDeviceId = session.deviceId
+            activeServerUrl = session.serverUrl
+            _transcodeAudioTracks.value = TranscodePlanResolver.buildTranscodeAudioTracks(
+                source = selectedSource,
+                activeAudioStreamIndex = plan.audioStreamIndex
+            )
+            _burnInSubtitleTracks.value = TranscodePlanResolver.buildGraphicalBurnInTracks(
+                source = selectedSource,
+                activeBurnInSubtitleIndex = plan.burnInSubtitleStreamIndex
+            )
+            _activeBurnInTrackId.value = plan.burnInSubtitleStreamIndex?.let {
+                TranscodePlanResolver.BURN_IN_SUB_ID_BASE + it
+            }
+        } else {
+            activeTranscodeSessionId = null
+            _transcodeAudioTracks.value = emptyList()
+            _burnInSubtitleTracks.value = emptyList()
+            _activeBurnInTrackId.value = null
+        }
+
         val externalSubs = buildExternalSubtitles(
             serverUrl = session.serverUrl,
             detail = detail,
             selectedSource = selectedSource,
-            includeEmbeddedTextSubs = useTranscode
+            includeEmbeddedTextSubs = useTranscode,
+            engineKind = engine.kind
         )
         currentExternalSubtitles = externalSubs
         subtitleSelectionJob?.cancel()
@@ -260,14 +358,9 @@ class VideoPlaybackController(
         val streamUrl = if (!useTranscode) {
             apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
         } else {
-            val targetBitrateBps = effectiveBitrate.maxBitrateBps
+            val targetBitrateBps = plan.targetBitrateBps
                 ?: choice.autoMaxBitrateBps
-                ?: 16_000_000
-            val burnInSubIdx = selectBitmapBurnInSubtitleIndex(
-                selectedSource = selectedSource,
-                savedPreference = savedSubtitlePref,
-                languagePreference = subtitleLangPref
-            )
+                ?: 12_000_000
             apiClient.videoTranscodeHlsUrl(
                 serverUrl = session.serverUrl,
                 itemId = detail.id,
@@ -275,9 +368,12 @@ class VideoPlaybackController(
                 maxBitrateBps = targetBitrateBps,
                 playSessionId = playSessionId,
                 deviceId = session.deviceId,
-                audioStreamIndex = selectedSource.defaultAudioStreamIndex,
-                subtitleStreamIndex = burnInSubIdx,
-                subtitleMethod = if (burnInSubIdx != null) "Encode" else null
+                audioStreamIndex = plan.audioStreamIndex,
+                maxWidth = plan.maxWidth,
+                maxHeight = plan.maxHeight,
+                subtitleStreamIndex = plan.burnInSubtitleStreamIndex,
+                subtitleMethod = if (plan.burnInSubtitleStreamIndex != null) "Encode" else null,
+                allowVideoStreamCopy = plan.allowVideoStreamCopy
             )
         }
         val playMethod = if (!useTranscode) "DirectPlay" else "Transcode"
@@ -313,7 +409,7 @@ class VideoPlaybackController(
         startFirstFrameWatchdog(
             detail = detail,
             mediaSourceId = selectedSource.id,
-            audioStreamIndex = selectedSource.defaultAudioStreamIndex,
+            audioStreamIndex = plan.audioStreamIndex,
             externalSubs = externalSubs,
             engine = engine,
             tier = currentFallbackTier
@@ -406,7 +502,9 @@ class VideoPlaybackController(
             item = current,
             mediaSourceId = currentMediaSourceId,
             resumeTicks = curPosTicks,
-            bitrateOverride = option
+            bitrateOverride = option,
+            audioStreamOverride = activeTranscodeAudioIndex,
+            burnInSubtitleOverride = activeBurnInSubtitleIndex ?: if (option.isDirectPlay) -1 else null
         )
     }
 
@@ -439,14 +537,41 @@ class VideoPlaybackController(
     }
 
     fun switchAudio(trackId: Int) {
+        if (currentStreamStrategy == StreamStrategy.TRANSCODE_HLS &&
+            TranscodePlanResolver.isTranscodeAudioTrackId(trackId)
+        ) {
+            val targetAudioIdx = TranscodePlanResolver.toJellyfinStreamIndexFromAudioTrackId(trackId)
+            if (targetAudioIdx == activeTranscodeAudioIndex) return
+            val current = _currentItem.value ?: return
+            val curPosTicks =
+                ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
+                    .coerceAtLeast(0L)
+            scope.launch(Dispatchers.Main) {
+                try {
+                    play(
+                        item = current,
+                        mediaSourceId = currentMediaSourceId,
+                        resumeTicks = curPosTicks,
+                        bitrateOverride = lastExplicitBitrateOverride,
+                        audioStreamOverride = targetAudioIdx,
+                        burnInSubtitleOverride = activeBurnInSubtitleIndex ?: -1
+                    )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                }
+            }
+            return
+        }
         _activeEngine.value?.setAudioTrack(trackId)
     }
 
     fun switchSubtitle(trackId: Int) {
         val engine = _activeEngine.value ?: return
-        val tracks = engine.state.value.subtitleTracks
+        val combinedTracks = engine.state.value.subtitleTracks + _burnInSubtitleTracks.value
         val memoryKey = SubtitleTrackMatcher.memoryKey(_currentItem.value)
-        if (trackId >= 0 && tracks.none { it.id == trackId }) {
+
+        if (trackId >= 0 && combinedTracks.none { it.id == trackId }) {
             // 引擎字幕轨尚未上报时（用户点击的是 Jellyfin 回退占位项），仅记录偏好待真实轨道就绪后自动匹配，避免误设覆盖标志
             if (memoryKey != null) {
                 val source = _currentItem.value?.mediaSources?.firstOrNull { it.id == currentMediaSourceId }
@@ -461,14 +586,80 @@ class VideoPlaybackController(
             }
             return
         }
+
         userOverrodeSubtitleForCurrentLoad = true
-        engine.setSubtitleTrack(trackId)
-        if (memoryKey != null && (trackId < 0 || tracks.any { it.id == trackId })) {
-            val pref = SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, tracks)
-            scope.launch {
-                playbackSettings.saveSubtitleTrackPreference(memoryKey, pref)
+        val prefToSave = if (memoryKey != null && (trackId < 0 || combinedTracks.any { it.id == trackId })) {
+            SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, combinedTracks)
+        } else {
+            null
+        }
+
+        if (TranscodePlanResolver.isBurnInSubtitleTrackId(trackId)) {
+            val targetBurnIdx = TranscodePlanResolver.toJellyfinStreamIndexFromBurnInTrackId(trackId)
+            engine.setSubtitleTrack(-1)
+            if (activeBurnInSubtitleIndex == targetBurnIdx) {
+                if (memoryKey != null && prefToSave != null) {
+                    scope.launch { playbackSettings.saveSubtitleTrackPreference(memoryKey, prefToSave) }
+                }
+                return
+            }
+            val current = _currentItem.value ?: return
+            val curPosTicks = (engine.state.value.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
+            scope.launch(Dispatchers.Main) {
+                if (memoryKey != null && prefToSave != null) {
+                    playbackSettings.saveSubtitleTrackPreference(memoryKey, prefToSave)
+                }
+                try {
+                    play(
+                        item = current,
+                        mediaSourceId = currentMediaSourceId,
+                        resumeTicks = curPosTicks,
+                        bitrateOverride = lastExplicitBitrateOverride,
+                        audioStreamOverride = activeTranscodeAudioIndex,
+                        burnInSubtitleOverride = targetBurnIdx
+                    )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                }
+            }
+            return
+        }
+
+        if (activeBurnInSubtitleIndex != null) {
+            val current = _currentItem.value
+            val curPosTicks = (engine.state.value.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
+            activeBurnInSubtitleIndex = null
+            _activeBurnInTrackId.value = null
+            if (current != null) {
+                scope.launch(Dispatchers.Main) {
+                    if (memoryKey != null && prefToSave != null) {
+                        playbackSettings.saveSubtitleTrackPreference(memoryKey, prefToSave)
+                    }
+                    try {
+                        play(
+                            item = current,
+                            mediaSourceId = currentMediaSourceId,
+                            resumeTicks = curPosTicks,
+                            bitrateOverride = lastExplicitBitrateOverride,
+                            audioStreamOverride = activeTranscodeAudioIndex,
+                            burnInSubtitleOverride = -1
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                    }
+                }
+                return
             }
         }
+
+        if (memoryKey != null && prefToSave != null) {
+            scope.launch {
+                playbackSettings.saveSubtitleTrackPreference(memoryKey, prefToSave)
+            }
+        }
+        engine.setSubtitleTrack(trackId)
     }
 
     fun setSpeed(speed: Double) {
@@ -520,7 +711,8 @@ class VideoPlaybackController(
                     serverUrl = session.serverUrl,
                     detail = detail,
                     selectedSource = src,
-                    includeEmbeddedTextSubs = true
+                    includeEmbeddedTextSubs = true,
+                    engineKind = EngineKind.EXO
                 )
             }
         } ?: currentExternalSubtitles
@@ -613,6 +805,7 @@ class VideoPlaybackController(
             watchdogJob = null
 
             val session = authStore.currentSession() ?: authStore.load() ?: return
+            stopActiveServerEncodingAsync()
             val resumePosTicks = ((failingEngine.state.value.positionSec * TICKS_PER_SECOND).toLong())
                 .coerceAtLeast(detail.userData?.playbackPositionTicks ?: 0L)
 
@@ -652,7 +845,8 @@ class VideoPlaybackController(
                     serverUrl = session.serverUrl,
                     detail = detail,
                     selectedSource = fallbackSource,
-                    includeEmbeddedTextSubs = true
+                    includeEmbeddedTextSubs = true,
+                    engineKind = EngineKind.EXO
                 )
             } else {
                 externalSubs
@@ -663,12 +857,30 @@ class VideoPlaybackController(
 
             val playSessionId = UUID.randomUUID().toString()
             val burnInSubIdx = fallbackSource?.let { src ->
-                selectBitmapBurnInSubtitleIndex(
-                    selectedSource = src,
+                TranscodePlanResolver.resolveInitialBurnInSubtitleIndex(
+                    source = src,
                     savedPreference = savedSubtitlePref,
                     languagePreference = subtitleLangPref
                 )
             }
+            activeTranscodeSessionId = playSessionId
+            activeDeviceId = session.deviceId
+            activeServerUrl = session.serverUrl
+            activeBurnInSubtitleIndex = burnInSubIdx
+            _activeBurnInTrackId.value = burnInSubIdx?.let { TranscodePlanResolver.BURN_IN_SUB_ID_BASE + it }
+            _playbackModeBadge.value = if ((step.maxHeight ?: 1080) <= 720) {
+                "服务端编码 · 720P"
+            } else {
+                "服务端编码 · 1080P"
+            }
+            _transcodeAudioTracks.value = TranscodePlanResolver.buildTranscodeAudioTracks(
+                source = fallbackSource,
+                activeAudioStreamIndex = audioStreamIndex
+            )
+            _burnInSubtitleTracks.value = TranscodePlanResolver.buildGraphicalBurnInTracks(
+                source = fallbackSource,
+                activeBurnInSubtitleIndex = burnInSubIdx
+            )
             val streamUrl = apiClient.videoTranscodeHlsUrl(
                 serverUrl = session.serverUrl,
                 itemId = detail.id,
@@ -765,6 +977,7 @@ class VideoPlaybackController(
         fallbackInProgress = false
         currentFallbackTier = 0
         safetyGuard.markMpvVideoHealthy()
+        stopActiveServerEncodingAsync()
         audioFocus.abandonFocus()
         episodesJob?.cancel()
         episodesJob = null
@@ -782,6 +995,15 @@ class VideoPlaybackController(
         _currentItem.value = null
         currentMediaSourceId = null
         currentSourceBitrateBps = null
+        currentSourceWidth = null
+        currentSourceHeight = null
+        activeTranscodeAudioIndex = null
+        activeBurnInSubtitleIndex = null
+        lastExplicitBitrateOverride = null
+        _playbackModeBadge.value = ""
+        _transcodeAudioTracks.value = emptyList()
+        _burnInSubtitleTracks.value = emptyList()
+        _activeBurnInTrackId.value = null
         _episodes.value = emptyList()
     }
 
@@ -857,6 +1079,14 @@ class VideoPlaybackController(
         awaitingExternal: Boolean
     ) {
         if (userOverrodeSubtitleForCurrentLoad || _activeEngine.value !== engine) return
+        // 若服务端已烧录图形字幕，客户端不再叠加文本字幕，防止双层重叠
+        if (activeBurnInSubtitleIndex != null) {
+            val selectedText = tracks.firstOrNull { it.selected }
+            if (selectedText != null) {
+                engine.setSubtitleTrack(-1)
+            }
+            return
+        }
         if (tracks.isEmpty()) return
         val targetId = SubtitleTrackMatcher.selectBestTrack(
             tracks = tracks,
@@ -884,24 +1114,26 @@ class VideoPlaybackController(
         serverUrl: String,
         detail: BaseItemDto,
         selectedSource: MediaSourceInfo,
-        includeEmbeddedTextSubs: Boolean
+        includeEmbeddedTextSubs: Boolean,
+        engineKind: EngineKind
     ): List<ExternalSubtitle> {
         return selectedSource.mediaStreams.orEmpty()
             .filter { stream ->
                 if (!stream.type.equals("Subtitle", ignoreCase = true)) return@filter false
-                if (stream.isExternal == true) return@filter true
-                includeEmbeddedTextSubs && isDeliverableTextSubtitleCodec(stream.codec)
+                if (stream.isExternal == true) return@filter TranscodePlanResolver.isDeliverableTextSubtitle(stream.codec) || stream.codec.isNullOrBlank()
+                includeEmbeddedTextSubs && TranscodePlanResolver.isDeliverableTextSubtitle(stream.codec)
             }
             .mapNotNull { stream ->
                 val idx = stream.index ?: return@mapNotNull null
                 val delivery = stream.deliveryUrl?.takeIf { it.isNotBlank() }
-                val ext = mapSubtitleExt(stream.codec)
-                val subUrl = if (delivery != null) {
+                val targetExt = TranscodePlanResolver.preferredSubtitleExtension(stream.codec, engineKind)
+                val useDirectDelivery = delivery != null && engineKind != EngineKind.EXO
+                val subUrl = if (useDirectDelivery) {
                     JellyfinUrls.resolveServerRelativeUrl(serverUrl, delivery)
                 } else {
-                    apiClient.subtitleUrl(serverUrl, detail.id, selectedSource.id, idx, ext)
+                    apiClient.subtitleUrl(serverUrl, detail.id, selectedSource.id, idx, targetExt)
                 }
-                val effectiveCodec = if (delivery != null) stream.codec else ext
+                val effectiveCodec = if (useDirectDelivery) stream.codec else targetExt
                 ExternalSubtitle(
                     url = subUrl,
                     title = stream.displayTitle?.takeIf { it.isNotBlank() } ?: stream.title,
@@ -909,6 +1141,25 @@ class VideoPlaybackController(
                     codec = effectiveCodec
                 )
             }
+    }
+
+    private fun stopActiveServerEncodingAsync() {
+        val sessionId = activeTranscodeSessionId ?: return
+        val devId = activeDeviceId ?: return
+        val srvUrl = activeServerUrl
+        activeTranscodeSessionId = null
+        scope.launch {
+            try {
+                apiClient.stopActiveEncodings(
+                    deviceId = devId,
+                    playSessionId = sessionId,
+                    serverUrlOverride = srvUrl
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     companion object {

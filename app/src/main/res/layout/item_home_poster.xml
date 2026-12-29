@@ -13,7 +13,8 @@
         android:id="@+id/poster_container"
         android:layout_width="@dimen/home_poster_image_width"
         android:layout_height="@dimen/home_poster_image_height"
-        android:background="@color/bg_surface">
+        android:background="@color/bg_surface"
+        android:foreground="@drawable/fg_card_inner_rim">
 
         <ImageView
             android:id="@+id/iv_poster"

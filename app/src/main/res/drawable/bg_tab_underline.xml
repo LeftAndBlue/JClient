@@ -1,34 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 扁平分类 Tab：聚焦/悬停/按下为轻透纯色胶囊，选中态保留底部居中金色指示条 -->
+<!-- 分段胶囊分类 Tab：选中态呈现微光玻璃胶囊与底部香槟金细指示线 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_pressed" />
-            <corners android:radius="10dp" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_focus" />
             <stroke
-                android:width="1.2dp"
-                android:color="@color/glass_rim_focus" />
-            <corners android:radius="10dp" />
+                android:width="1.4dp"
+                android:color="@color/accent_primary" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_hover" />
-            <corners android:radius="10dp" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:state_selected="true">
         <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#22FFFFFF" />
+                    <stroke
+                        android:width="1dp"
+                        android:color="#33FFFFFF" />
+                    <corners android:radius="999dp" />
+                </shape>
+            </item>
             <item
-                android:width="18dp"
-                android:height="3dp"
+                android:width="16dp"
+                android:height="2.5dp"
                 android:bottom="2dp"
                 android:gravity="bottom|center_horizontal">
                 <shape android:shape="rectangle">
@@ -41,6 +50,7 @@
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#00000000" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
 </selector>

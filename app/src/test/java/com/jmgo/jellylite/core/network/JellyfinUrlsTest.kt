@@ -121,7 +121,11 @@ class JellyfinUrlsTest {
             maxBitrateBps = 4_000_000,
             playSessionId = "ps1",
             deviceId = "dev1",
-            audioStreamIndex = 1
+            audioStreamIndex = 1,
+            maxWidth = 1920,
+            maxHeight = 1080,
+            subtitleStreamIndex = 3,
+            subtitleMethod = "Encode"
         )
         assertTrue(hls.startsWith("http://192.168.1.5:8096/jf/Videos/item9/master.m3u8?"))
         assertTrue(hls.contains("mediaSourceId=ms1"))
@@ -130,6 +134,19 @@ class JellyfinUrlsTest {
         assertTrue(hls.contains("playSessionId=ps1"))
         assertTrue(hls.contains("deviceId=dev1"))
         assertTrue(hls.contains("audioStreamIndex=1"))
+        assertTrue(hls.contains("maxWidth=1920"))
+        assertTrue(hls.contains("maxHeight=1080"))
+        assertTrue(hls.contains("h264-level=41"))
+        assertTrue(hls.contains("maxVideoBitDepth=8"))
+        assertTrue(hls.contains("breakOnNonKeyFrames=false"))
+        assertTrue(hls.contains("subtitleStreamIndex=3"))
+        assertTrue(hls.contains("subtitleMethod=Encode"))
+
+        val activeEnc = JellyfinUrls.activeEncodings("http://192.168.1.5:8096/jf/", "dev1", "ps1")
+        assertEquals(
+            "http://192.168.1.5:8096/jf/Videos/ActiveEncodings?deviceId=dev1&playSessionId=ps1",
+            activeEnc
+        )
     }
 
     @Test

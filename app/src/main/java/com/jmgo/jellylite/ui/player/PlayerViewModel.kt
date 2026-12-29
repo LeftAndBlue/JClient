@@ -12,6 +12,7 @@ import com.jmgo.jellylite.core.network.dto.ChapterInfoDto
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
 import com.jmgo.jellylite.core.settings.PlaybackSettings
 import com.jmgo.jellylite.core.settings.SeekStepOption
+import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
 import com.jmgo.jellylite.core.settings.SubtitleSizeOption
 import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
@@ -24,6 +25,7 @@ import com.jmgo.jellylite.player.trickplay.TrickplayFrame
 import com.jmgo.jellylite.player.trickplay.TrickplayFrameLocator
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.player.video.PlaybackSafetyEvent
+import com.jmgo.jellylite.player.video.TranscodePlanResolver
 import com.jmgo.jellylite.player.video.VideoPlaybackController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +78,8 @@ class PlayerViewModel(
     val episodesFlow: StateFlow<List<BaseItemDto>> = controller.episodesFlow
 
     val selectedBitrate: StateFlow<VideoBitrateOption> = controller.selectedBitrate
+
+    val playbackModeBadge: StateFlow<String> = controller.playbackModeBadge
 
     val seekStepSeconds: StateFlow<Int> = playbackSettings.seekStepOption
         .map { it.seconds }
@@ -181,16 +185,32 @@ class PlayerViewModel(
             }
         }
         viewModelScope.launch {
-            engineState.map { it.audioTracks }.distinctUntilChanged().collect { tracks ->
+            combine(
+                engineState.map { it.audioTracks }.distinctUntilChanged(),
+                controller.transcodeAudioTracks
+            ) { liveTracks, transTracks ->
+                if (transTracks.isNotEmpty()) transTracks else liveTracks
+            }.collect { tracks ->
                 if (tracks.isNotEmpty()) {
                     _selectedAudioTrackId.value = tracks.firstOrNull { it.selected }?.id ?: tracks.first().id
                 }
             }
         }
         viewModelScope.launch {
-            engineState.map { it.subtitleTracks }.distinctUntilChanged().collect { tracks ->
-                if (tracks.isNotEmpty()) {
-                    _selectedSubtitleTrackId.value = tracks.firstOrNull { it.selected }?.id ?: -1
+            combine(
+                engineState.map { it.subtitleTracks }.distinctUntilChanged(),
+                controller.burnInSubtitleTracks,
+                controller.activeBurnInTrackId
+            ) { liveTracks, burnInTracks, activeBurnId ->
+                when {
+                    activeBurnId != null -> activeBurnId
+                    liveTracks.isNotEmpty() -> liveTracks.firstOrNull { it.selected }?.id ?: -1
+                    burnInTracks.isNotEmpty() -> -1
+                    else -> null
+                }
+            }.collect { resolvedId ->
+                if (resolvedId != null) {
+                    _selectedSubtitleTrackId.value = resolvedId
                 }
             }
         }
@@ -366,12 +386,22 @@ class PlayerViewModel(
     }
 
     fun switchAudio(trackId: Int) {
+        val prevId = _selectedAudioTrackId.value
         _selectedAudioTrackId.value = trackId
+        if (prevId != trackId && TranscodePlanResolver.isTranscodeAudioTrackId(trackId)) {
+            _isLoading.value = true
+        }
         controller.switchAudio(trackId)
     }
 
     fun switchSubtitle(trackId: Int) {
+        val wasBurnIn = controller.activeBurnInTrackId.value != null
+        val nextBurnIn = TranscodePlanResolver.isBurnInSubtitleTrackId(trackId)
+        val prevId = _selectedSubtitleTrackId.value
         _selectedSubtitleTrackId.value = trackId
+        if (prevId != trackId && (wasBurnIn || nextBurnIn)) {
+            _isLoading.value = true
+        }
         controller.switchSubtitle(trackId)
     }
 
@@ -389,6 +419,13 @@ class PlayerViewModel(
         controller.setSubtitleStyle(subtitleStyle.value.copy(size = size))
         viewModelScope.launch {
             playbackSettings.setSubtitleSize(size)
+        }
+    }
+
+    fun setSubtitleBackgroundStyle(style: SubtitleBackgroundStyle) {
+        controller.setSubtitleStyle(subtitleStyle.value.copy(backgroundStyle = style))
+        viewModelScope.launch {
+            playbackSettings.setSubtitleBackgroundStyle(style)
         }
     }
 
@@ -425,13 +462,25 @@ class PlayerViewModel(
     }
 
     fun displayAudioTracks(): List<EngineTrack> {
+        val transTracks = controller.transcodeAudioTracks.value
+        if (transTracks.isNotEmpty()) return transTracks
         val live = engineState.value.audioTracks
         if (live.isNotEmpty()) return live
         return buildFallbackTracks(currentItem.value, "Audio")
     }
 
     fun displaySubtitleTracks(): List<EngineTrack> {
+        val burnIn = controller.burnInSubtitleTracks.value
         val live = engineState.value.subtitleTracks
+        if (burnIn.isNotEmpty()) {
+            val activeBurnId = controller.activeBurnInTrackId.value
+            val normalizedLive = if (activeBurnId != null) {
+                live.map { it.copy(selected = false) }
+            } else {
+                live
+            }
+            return normalizedLive + burnIn
+        }
         if (live.isNotEmpty()) return live
         return buildFallbackTracks(currentItem.value, "Subtitle")
     }
@@ -484,7 +533,11 @@ class PlayerViewModel(
     fun currentSourceBitrateBps(): Int? = controller.currentSourceBitrateBps
 
     fun availableBitrates(): List<VideoBitrateOption> =
-        VideoBitrateOption.availableOptions(controller.currentSourceBitrateBps)
+        VideoBitrateOption.availableOptions(
+            sourceBitrateBps = controller.currentSourceBitrateBps,
+            sourceWidth = controller.currentSourceWidth,
+            sourceHeight = controller.currentSourceHeight
+        )
 
     fun setBitrate(option: VideoBitrateOption) {
         if (option == selectedBitrate.value) return

@@ -32,6 +32,7 @@ import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaSegmentDto
+import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
 import com.jmgo.jellylite.core.settings.SubtitleSizeOption
 import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
@@ -439,6 +440,16 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                     }
                 }
                 launch {
+                    viewModel.playbackModeBadge.collect { badge ->
+                        if (badge.isNotBlank()) {
+                            binding.tvHudModeBadge.text = badge
+                            binding.tvHudModeBadge.visibility = View.VISIBLE
+                        } else {
+                            binding.tvHudModeBadge.visibility = View.GONE
+                        }
+                    }
+                }
+                launch {
                     viewModel.selectedBitrate.collect {
                         updatePillHighlights()
                         if (activePanel == ActivePanel.QUALITY || activePanel == ActivePanel.MENU) {
@@ -500,6 +511,11 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
                 launch {
                     viewModel.subtitlePos.collect {
+                        if (activePanel == ActivePanel.SUBTITLE) renderActivePanel()
+                    }
+                }
+                launch {
+                    viewModel.subtitleStyle.map { it.backgroundStyle }.distinctUntilChanged().collect {
                         if (activePanel == ActivePanel.SUBTITLE) renderActivePanel()
                     }
                 }
@@ -1139,6 +1155,31 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             )
         }
         wrapper.addView(sizeRow)
+
+        val curBg = viewModel.subtitleStyle.value.backgroundStyle
+        addSectionTitle(getString(R.string.player_sub_bg_label))
+        val bgRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        val bgShortLabels = listOf(
+            SubtitleBackgroundStyle.OUTLINE to "描边",
+            SubtitleBackgroundStyle.SHADOW to "阴影",
+            SubtitleBackgroundStyle.TRANSLUCENT_BOX to "底框"
+        )
+        bgShortLabels.forEach { (bgOption, shortText) ->
+            bgRow.addView(
+                buildMiniChip(
+                    label = shortText,
+                    selected = curBg == bgOption,
+                    tag = "sub_bg:${bgOption.name}"
+                ) {
+                    viewModel.setSubtitleBackgroundStyle(bgOption)
+                }
+            )
+        }
+        wrapper.addView(bgRow)
 
         val curPos = viewModel.subtitlePos.value
         addSectionTitle("${getString(R.string.player_sub_pos_label)}（$curPos%）")

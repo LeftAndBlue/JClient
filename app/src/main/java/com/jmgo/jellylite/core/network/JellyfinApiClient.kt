@@ -135,6 +135,22 @@ class JellyfinApiClient(
         }
     }
 
+    private suspend fun deleteNoContent(url: String) {
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .delete()
+                .build()
+            okHttpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 404) {
+                    val raw = resp.body.string()
+                    throw JellyfinApiException(resp.code, raw.take(200))
+                }
+            }
+        }
+    }
+
     // ---- A. 认证与基础信息 (DESIGN §3.2-A) ----
 
     suspend fun getPublicSystemInfo(serverUrl: String): PublicSystemInfo =
@@ -254,7 +270,8 @@ class JellyfinApiClient(
         maxWidth: Int? = null,
         maxHeight: Int? = null,
         subtitleStreamIndex: Int? = null,
-        subtitleMethod: String? = null
+        subtitleMethod: String? = null,
+        allowVideoStreamCopy: Boolean = false
     ): String = JellyfinUrls.videoTranscodeHls(
         serverUrl = serverUrl,
         itemId = itemId,
@@ -266,8 +283,18 @@ class JellyfinApiClient(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         subtitleStreamIndex = subtitleStreamIndex,
-        subtitleMethod = subtitleMethod
+        subtitleMethod = subtitleMethod,
+        allowVideoStreamCopy = allowVideoStreamCopy
     )
+
+    suspend fun stopActiveEncodings(
+        deviceId: String,
+        playSessionId: String? = null,
+        serverUrlOverride: String? = null
+    ) {
+        val url = serverUrlOverride?.takeIf { it.isNotBlank() } ?: baseUrl()
+        deleteNoContent(JellyfinUrls.activeEncodings(url, deviceId, playSessionId))
+    }
 
     fun subtitleUrl(
         serverUrl: String,

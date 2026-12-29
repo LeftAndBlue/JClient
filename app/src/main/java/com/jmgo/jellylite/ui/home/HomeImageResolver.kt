@@ -19,7 +19,13 @@ object HomeImageResolver {
         "livetv",
         "playlists",
         "books",
-        "folders"
+        "folders",
+        "boxsets"
+    )
+
+    private val EXCLUDED_SHELF_VIEW_NAMES = setOf(
+        "合集",
+        "collections"
     )
 
     private val HERO_VIDEO_TYPES = setOf(
@@ -195,6 +201,15 @@ object HomeImageResolver {
     }
 
     fun isHomeShelfLibrary(view: BaseItemDto): Boolean {
+        if (view.type.equals("BoxSet", ignoreCase = true) ||
+            view.type.equals("ManualPlaylistsFolder", ignoreCase = true)
+        ) {
+            return false
+        }
+        val normalizedName = view.name?.trim()?.lowercase()
+        if (normalizedName != null && normalizedName in EXCLUDED_SHELF_VIEW_NAMES) {
+            return false
+        }
         val type = view.collectionType?.trim()?.lowercase() ?: return true
         return type !in EXCLUDED_SHELF_COLLECTION_TYPES
     }

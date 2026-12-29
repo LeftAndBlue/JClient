@@ -69,7 +69,8 @@
                     android:layout_height="@dimen/detail_poster_height"
                     android:background="@drawable/bg_card"
                     android:contentDescription="@null"
-                    android:elevation="12dp"
+                    android:elevation="14dp"
+                    android:foreground="@drawable/fg_card_inner_rim"
                     android:scaleType="centerCrop" />
 
                 <LinearLayout

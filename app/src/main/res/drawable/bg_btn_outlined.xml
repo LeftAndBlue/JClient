@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 扁平化轻透次级按钮：默认无边框低透底，聚焦/悬停/按下平滑淡入高亮 -->
+<!-- 轻透玻璃次级胶囊按钮：常态带 1dp 微光细边，聚焦与选中平滑高亮 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
@@ -9,16 +9,16 @@
             <stroke
                 android:width="1.2dp"
                 android:color="@color/glass_rim_pressed" />
-            <corners android:radius="10dp" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_focus" />
             <stroke
-                android:width="1.5dp"
+                android:width="1.6dp"
                 android:color="@color/glass_rim_focus" />
-            <corners android:radius="10dp" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_hovered="true">
@@ -27,7 +27,7 @@
             <stroke
                 android:width="1dp"
                 android:color="@color/glass_rim_hover" />
-            <corners android:radius="10dp" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_selected="true">
@@ -36,13 +36,16 @@
             <stroke
                 android:width="1dp"
                 android:color="@color/accent_stroke" />
-            <corners android:radius="10dp" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_normal" />
-            <corners android:radius="10dp" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_subtle" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
 </selector>

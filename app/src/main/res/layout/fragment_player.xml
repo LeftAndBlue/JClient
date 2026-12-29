@@ -105,6 +105,21 @@
 
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tv_hud_mode_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_hud_mode_badge"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.02"
+            android:paddingHorizontal="11dp"
+            android:paddingVertical="5dp"
+            android:textColor="@color/accent_primary"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
     </LinearLayout>
 
     <!-- 跳过片头 / 片尾 / 前情悬浮胶囊按钮 -->

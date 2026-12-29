@@ -47,6 +47,11 @@ class PlaybackSettings(private val context: Context) {
             VideoBitrateOption.fromNameOrDefault(prefs[KEY_VIDEO_BITRATE])
         }
 
+    val serverTranscodeMode: Flow<ServerTranscodeMode>
+        get() = context.settingsDataStore.data.map { prefs ->
+            ServerTranscodeMode.fromNameOrDefault(prefs[KEY_SERVER_TRANSCODE_MODE])
+        }
+
     val subtitleLanguagePreference: Flow<SubtitleLanguagePreference>
         get() = context.settingsDataStore.data.map { prefs ->
             SubtitleLanguagePreference.fromNameOrDefault(prefs[KEY_SUBTITLE_LANG_PREF])
@@ -86,6 +91,12 @@ class PlaybackSettings(private val context: Context) {
     suspend fun setVideoBitrateOption(option: VideoBitrateOption) {
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_VIDEO_BITRATE] = option.name
+        }
+    }
+
+    suspend fun setServerTranscodeMode(mode: ServerTranscodeMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_SERVER_TRANSCODE_MODE] = mode.name
         }
     }
 
@@ -163,6 +174,7 @@ class PlaybackSettings(private val context: Context) {
         private val KEY_DV_ENGINE_MODE = stringPreferencesKey("dolby_vision_engine_mode")
         private val KEY_SEEK_STEP = stringPreferencesKey("seek_step_option")
         private val KEY_VIDEO_BITRATE = stringPreferencesKey("video_bitrate_option")
+        private val KEY_SERVER_TRANSCODE_MODE = stringPreferencesKey("server_transcode_mode")
         private val KEY_SUBTITLE_LANG_PREF = stringPreferencesKey("subtitle_lang_preference")
         private val KEY_SUBTITLE_SIZE = stringPreferencesKey("subtitle_size_option")
         private val KEY_SUBTITLE_BOTTOM_POS = intPreferencesKey("subtitle_bottom_position")

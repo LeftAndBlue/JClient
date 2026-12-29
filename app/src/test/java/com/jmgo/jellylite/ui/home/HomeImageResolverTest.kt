@@ -94,11 +94,15 @@ class HomeImageResolverTest {
         assertTrue(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "1", collectionType = "movies")))
         assertTrue(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "2", collectionType = "tvshows")))
         assertTrue(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "3", collectionType = "music")))
-        assertTrue(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "4", collectionType = null)))
+        assertTrue(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "4", name = "纪录片", collectionType = null)))
         assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "5", collectionType = "livetv")))
         assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "6", collectionType = "playlists")))
         assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "7", collectionType = "books")))
         assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "8", collectionType = "folders")))
+        assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "9", name = "合集", collectionType = "boxsets")))
+        assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "10", name = "合集", collectionType = null)))
+        assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "11", name = "Collections", collectionType = null)))
+        assertFalse(HomeImageResolver.isHomeShelfLibrary(BaseItemDto(id = "12", type = "BoxSet", collectionType = null)))
     }
 
     @Test

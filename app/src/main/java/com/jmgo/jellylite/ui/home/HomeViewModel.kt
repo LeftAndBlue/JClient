@@ -105,7 +105,7 @@ class HomeViewModel(
                 ?.takeIf { it.isNotBlank() }
                 ?: "Jellyfin"
 
-            val cacheKey = "home_v2:${session.userId}"
+            val cacheKey = "home_v3:${session.userId}"
             playbackReporter?.awaitPendingStop()
             val hasCached = swrCache.get(cacheKey) != null
             if (!hasCached) {
@@ -208,11 +208,10 @@ class HomeViewModel(
         val resolvedUserName = user?.name?.takeIf { it.isNotBlank() } ?: userName
 
         val rawViews = viewsDeferred.await().items.orEmpty()
-        val views = rawViews.map { it.toPosterHomeCard(serverUrl) }
+        val visibleViews = rawViews.filter { HomeImageResolver.isHomeShelfLibrary(it) }
+        val views = visibleViews.map { it.toPosterHomeCard(serverUrl) }
 
-        val shelfViews = rawViews
-            .filter { HomeImageResolver.isHomeShelfLibrary(it) }
-            .take(MAX_LIBRARY_SHELVES)
+        val shelfViews = visibleViews.take(MAX_LIBRARY_SHELVES)
 
         val shelfResults = shelfViews.map { view ->
             async {
@@ -297,7 +296,7 @@ class HomeViewModel(
             throw ce
         } catch (_: Throwable) {
             emptyList()
-        }
+        }.filterNot { it.type.equals("BoxSet", ignoreCase = true) }
         if (latest.isNotEmpty()) return latest
         return try {
             apiClient.getItems(
@@ -308,7 +307,7 @@ class HomeViewModel(
                     sortOrder = "Descending",
                     limit = LATEST_SHELF_LIMIT
                 )
-            ).items.orEmpty()
+            ).items.orEmpty().filterNot { it.type.equals("BoxSet", ignoreCase = true) }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {

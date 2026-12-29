@@ -42,6 +42,16 @@ class SeekStepAndBitrateTest {
             VideoBitrateOption.availableOptions(6_000_000)
         )
 
+        // 9 Mbps 4K 片源仍保留 12M (1080p) 与 8M (1080p) 等降分辨率服务端转码档位
+        val options4kLowBitrate = VideoBitrateOption.availableOptions(
+            sourceBitrateBps = 9_000_000,
+            sourceWidth = 3840,
+            sourceHeight = 2160
+        )
+        assertTrue(VideoBitrateOption.MBPS_12 in options4kLowBitrate)
+        assertTrue(VideoBitrateOption.MBPS_8 in options4kLowBitrate)
+        assertFalse(VideoBitrateOption.MBPS_20 in options4kLowBitrate)
+
         assertEquals("原画 (直放)", VideoBitrateOption.formatOriginalLabel(null))
         assertEquals("原画 (48.2 Mbps)", VideoBitrateOption.formatOriginalLabel(48_200_000))
         assertEquals("原画 (850 Kbps)", VideoBitrateOption.formatOriginalLabel(850_000))
