@@ -108,6 +108,13 @@ class PlaybackSafetyGuardTest {
         assertTrue(url.contains("maxWidth=1280"))
         assertTrue(url.contains("maxHeight=720"))
         assertTrue(url.contains("videoCodec=h264"))
+        assertTrue(url.contains("minSegments=1"))
+    }
+
+    @Test
+    fun transcodeWatchdogTimeoutAllowsNasColdStartLongerThanDirectPlay() {
+        assertTrue(PlaybackSafetyGuard.TRANSCODE_FIRST_FRAME_TIMEOUT_MS >= 15_000L)
+        assertTrue(PlaybackSafetyGuard.TRANSCODE_FIRST_FRAME_TIMEOUT_MS > PlaybackSafetyGuard.FIRST_FRAME_TIMEOUT_MS)
     }
 
     @Test

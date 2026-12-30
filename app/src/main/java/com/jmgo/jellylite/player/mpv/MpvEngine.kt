@@ -335,7 +335,18 @@ class MpvEngine : PlaybackEngine {
                 instance.setPropertyString("sub-back-color", "0.0/0.0/0.0/0.55")
             }
         }
-        instance.setPropertyString("sub-ass-override", if (style.isDefaultAppearance) "no" else "yes")
+        val needsAssOverride = !style.isDefaultAppearance ||
+            style.bottomPosition != SubtitleStyleConfig.DEFAULT_POSITION
+        val assOverrideMode = when {
+            needsAssOverride -> "force"
+            style.size != SubtitleSizeOption.DEFAULT -> "scale"
+            else -> "no"
+        }
+        instance.setPropertyString("sub-ass-override", assOverrideMode)
+        instance.setPropertyString(
+            "sub-ass-force-margins",
+            if (style.bottomPosition != SubtitleStyleConfig.DEFAULT_POSITION) "yes" else "no"
+        )
     }
 
     override fun stop() {

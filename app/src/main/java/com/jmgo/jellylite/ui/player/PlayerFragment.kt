@@ -1150,6 +1150,18 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
             }
         }
 
+        if (viewModel.isBurnInSubtitleActive.value) {
+            wrapper.addView(
+                TextView(ctx).apply {
+                    text = "当前为服务端烧录图形字幕，暂不支持调整字号/样式/位置"
+                    textSize = 11.5f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.accent_primary))
+                    setPadding(dp(2), dp(6), dp(2), dp(4))
+                }
+            )
+            return wrapper
+        }
+
         val curSize = viewModel.subtitleStyle.value.size
         addSectionTitle(getString(R.string.player_sub_size_label))
         val sizeRow = LinearLayout(ctx).apply {

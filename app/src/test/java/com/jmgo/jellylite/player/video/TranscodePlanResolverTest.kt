@@ -100,6 +100,75 @@ class TranscodePlanResolverTest {
     }
 
     @Test
+    fun smartServerDirectPlays1080pSdrHevcWithStandardEac3WhenHardwareSupportsIt() {
+        val item = BaseItemDto(id = "mHevc1080", width = 1920, height = 1080)
+        val source = MediaSourceInfo(
+            id = "msHevc1080",
+            container = "mkv",
+            bitrate = 8_500_000,
+            mediaStreams = listOf(
+                MediaStream(
+                    index = 0,
+                    type = "Video",
+                    codec = "hevc",
+                    width = 1920,
+                    height = 1080,
+                    bitDepth = 10,
+                    videoRangeType = "SDR"
+                ),
+                MediaStream(index = 1, type = "Audio", codec = "eac3", channels = 6, isDefault = true)
+            )
+        )
+
+        val plan = TranscodePlanResolver.resolve(
+            item = item,
+            source = source,
+            serverTranscodeMode = ServerTranscodeMode.SMART_SERVER,
+            storedBitrate = VideoBitrateOption.ORIGINAL,
+            bitrateOverride = null,
+            engineStrategy = StreamStrategy.DIRECT_PLAY,
+            engineAutoMaxBitrateBps = null,
+            passthroughFormats = emptySet(),
+            requestedAudioStreamIndex = null,
+            burnInSubtitleStreamIndex = null
+        )
+
+        assertFalse(plan.useTranscode)
+        assertEquals(VideoBitrateOption.ORIGINAL, plan.effectiveBitrateOption)
+        assertEquals("原画直放", plan.hudBadgeLabel)
+    }
+
+    @Test
+    fun smartServerDirectPlays1080pH264WithMultichannelAacWithoutUnnecessaryTranscode() {
+        val item = BaseItemDto(id = "mAac51", width = 1920, height = 1080)
+        val source = MediaSourceInfo(
+            id = "msAac51",
+            container = "mp4",
+            bitrate = 7_500_000,
+            mediaStreams = listOf(
+                MediaStream(index = 0, type = "Video", codec = "h264", width = 1920, height = 1080, bitDepth = 8),
+                MediaStream(index = 1, type = "Audio", codec = "aac", channels = 6, isDefault = true)
+            )
+        )
+
+        val plan = TranscodePlanResolver.resolve(
+            item = item,
+            source = source,
+            serverTranscodeMode = ServerTranscodeMode.SMART_SERVER,
+            storedBitrate = VideoBitrateOption.ORIGINAL,
+            bitrateOverride = null,
+            engineStrategy = StreamStrategy.DIRECT_PLAY,
+            engineAutoMaxBitrateBps = null,
+            passthroughFormats = emptySet(),
+            requestedAudioStreamIndex = null,
+            burnInSubtitleStreamIndex = null
+        )
+
+        assertFalse(plan.useTranscode)
+        assertEquals("原画直放", plan.hudBadgeLabel)
+    }
+
+    @Test
     fun smartServerUsesVideoStreamCopyWhenOnlySurroundAudioNeedsServerTranscode() {
         val item = BaseItemDto(id = "mCopy", width = 1920, height = 1080)
         val source = MediaSourceInfo(

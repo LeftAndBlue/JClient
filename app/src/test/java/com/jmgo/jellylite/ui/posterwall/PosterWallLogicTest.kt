@@ -11,7 +11,8 @@ class PosterWallLogicTest {
     fun calculateWallSpanAdaptsToLandscapeGridWidths() {
         assertEquals(2, PosterWallViewModel.calculateWallSpan(300))
         assertEquals(2, PosterWallViewModel.calculateWallSpan(360))
-        assertEquals(3, PosterWallViewModel.calculateWallSpan(720))
+        assertEquals(2, PosterWallViewModel.calculateWallSpan(720))
+        assertEquals(3, PosterWallViewModel.calculateWallSpan(960))
         assertEquals(4, PosterWallViewModel.calculateWallSpan(1080))
         assertEquals(5, PosterWallViewModel.calculateWallSpan(1440))
     }

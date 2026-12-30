@@ -210,7 +210,7 @@ class PosterWallViewModel(
         private const val PAGE_SIZE = 48
 
         fun calculateWallSpan(screenWidthDp: Int): Int =
-            ((screenWidthDp - 24) / 224).coerceIn(2, 5)
+            ((screenWidthDp - 24) / 260).coerceIn(2, 5)
 
         fun resolveWallImageUrl(serverUrl: String, dto: BaseItemDto): String? {
             if (dto.type.equals("MusicAlbum", ignoreCase = true)) {

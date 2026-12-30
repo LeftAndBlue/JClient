@@ -33,10 +33,10 @@ object TranscodePlanResolver {
     const val TRANS_AUDIO_ID_BASE: Int = 100_000
     const val BURN_IN_SUB_ID_BASE: Int = 200_000
     private const val AUTO_SERVER_1080P_BITRATE_BPS: Int = 12_000_000
-    private const val LIGHT_DIRECT_MAX_BITRATE_BPS: Int = 15_000_000
+    private const val LIGHT_DIRECT_MAX_BITRATE_BPS: Int = 18_000_000
 
     private val LIGHT_8BIT_VIDEO_CODECS = setOf("h264", "avc", "avc1")
-    private val LIGHT_DIRECT_AUDIO_CODECS = setOf("aac", "mp3", "opus", "vorbis", "mp2", "pcm_s16le")
+    private val STANDARD_LOSSY_AUDIO_CODECS = setOf("aac", "mp3", "opus", "vorbis", "mp2", "pcm_s16le", "ac3", "eac3")
     private val HEAVY_LOSSLESS_AUDIO_CODECS = setOf("truehd", "mlp", "dts", "dca", "flac", "pcm_s24le", "alac")
 
     private val TEXT_SUBTITLE_CODECS = setOf(
@@ -220,15 +220,19 @@ object TranscodePlanResolver {
         val isAbove1080p = width > 1920 || height > 1080
         val isHighBitrate = srcBitrate > LIGHT_DIRECT_MAX_BITRATE_BPS
         val isHdrOrDv = rangeType.isNotEmpty() && rangeType != "SDR"
-        val isHeavyVideo = codecNorm.isNotEmpty() && (
-            codecNorm !in LIGHT_8BIT_VIDEO_CODECS ||
-                bitDepth > 8 ||
-                isHdrOrDv
+        // 若 EngineSelector 已确认设备硬解直放（DIRECT_PLAY），1080P SDR HEVC/VP9/AV1 无需强行服务端转码，大幅提升起播速度；
+        // 仅在 4K/超高码率/HDR/杜比视界 或重型无损多声道音轨场景触发服务端减负。
+        val isHeavyVideo = isHdrOrDv || (
+            codecNorm.isNotEmpty() &&
+                codecNorm !in LIGHT_8BIT_VIDEO_CODECS &&
+                (isAbove1080p || engineStrategy != StreamStrategy.DIRECT_PLAY)
             )
         val isHeavyAudio = isAudioHeavyForClient(audioStream, passthroughFormats)
         val canStreamCopyVideo = !isAbove1080p &&
             !isHeavyVideo &&
             !isHighBitrate &&
+            codecNorm in LIGHT_8BIT_VIDEO_CODECS &&
+            bitDepth <= 8 &&
             burnInSubtitleStreamIndex == null &&
             engineStrategy == StreamStrategy.DIRECT_PLAY
 
@@ -396,14 +400,9 @@ object TranscodePlanResolver {
         passthroughFormats: Set<DolbyAudioFormat>
     ): Boolean {
         val codec = audioStream?.codec?.trim()?.lowercase() ?: return false
-        val channels = audioStream.channels ?: 2
-        if (codec in LIGHT_DIRECT_AUDIO_CODECS && channels <= 2) return false
-        if (codec == "ac3" && DolbyAudioFormat.AC3 in passthroughFormats) return false
-        if (codec == "eac3" && (DolbyAudioFormat.EAC3 in passthroughFormats || DolbyAudioFormat.EAC3_JOC in passthroughFormats)) {
-            return false
-        }
+        if (codec in STANDARD_LOSSY_AUDIO_CODECS) return false
         if (codec == "truehd" && DolbyAudioFormat.TRUEHD in passthroughFormats) return false
-        return codec in HEAVY_LOSSLESS_AUDIO_CODECS || channels > 2
+        return codec in HEAVY_LOSSLESS_AUDIO_CODECS
     }
 
     private fun buildServerHudBadge(maxHeight: Int?, allowVideoStreamCopy: Boolean): String {

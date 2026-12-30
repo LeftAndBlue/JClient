@@ -7,7 +7,8 @@ data class ExternalSubtitle(
     val url: String,
     val title: String? = null,
     val lang: String? = null,
-    val codec: String? = null
+    val codec: String? = null,
+    val isDefault: Boolean = false
 )
 
 /**
@@ -18,5 +19,6 @@ data class PlaybackRequest(
     val startSec: Double? = null,
     val headers: Map<String, String> = emptyMap(),
     val externalSubtitles: List<ExternalSubtitle> = emptyList(),
-    val mode: PlaybackMode = PlaybackMode.VIDEO
+    val mode: PlaybackMode = PlaybackMode.VIDEO,
+    val initialSubtitleDisabled: Boolean = false
 )

@@ -106,8 +106,12 @@ class PlayerViewModel(
     private val _aspectRatioMode = MutableStateFlow(AspectRatioMode.FIT)
     val aspectRatioMode: StateFlow<AspectRatioMode> = _aspectRatioMode.asStateFlow()
 
-    val subtitleStyle: StateFlow<SubtitleStyleConfig> = playbackSettings.subtitleStyle
-        .stateIn(viewModelScope, SharingStarted.Eagerly, SubtitleStyleConfig.DEFAULT)
+    private val _subtitleStyle = MutableStateFlow(SubtitleStyleConfig.DEFAULT)
+    val subtitleStyle: StateFlow<SubtitleStyleConfig> = _subtitleStyle.asStateFlow()
+
+    val isBurnInSubtitleActive: StateFlow<Boolean> = controller.activeBurnInTrackId
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val subtitleScale: StateFlow<Double> = subtitleStyle
         .map { it.scale }
@@ -159,6 +163,11 @@ class PlayerViewModel(
     }
 
     fun bindPlayback() {
+        viewModelScope.launch {
+            playbackSettings.subtitleStyle.distinctUntilChanged().collect { stored ->
+                _subtitleStyle.value = stored
+            }
+        }
         viewModelScope.launch {
             controller.currentItem.collectLatest { item ->
                 _segments.value = emptyList()
@@ -416,14 +425,18 @@ class PlayerViewModel(
     }
 
     fun setSubtitleSize(size: SubtitleSizeOption) {
-        controller.setSubtitleStyle(subtitleStyle.value.copy(size = size))
+        val next = _subtitleStyle.value.copy(size = size)
+        _subtitleStyle.value = next
+        controller.setSubtitleStyle(next)
         viewModelScope.launch {
             playbackSettings.setSubtitleSize(size)
         }
     }
 
     fun setSubtitleBackgroundStyle(style: SubtitleBackgroundStyle) {
-        controller.setSubtitleStyle(subtitleStyle.value.copy(backgroundStyle = style))
+        val next = _subtitleStyle.value.copy(backgroundStyle = style)
+        _subtitleStyle.value = next
+        controller.setSubtitleStyle(next)
         viewModelScope.launch {
             playbackSettings.setSubtitleBackgroundStyle(style)
         }
@@ -446,8 +459,10 @@ class PlayerViewModel(
     }
 
     fun adjustSubtitlePos(delta: Int) {
-        val clamped = SubtitleStyleConfig.clampPosition(subtitlePos.value + delta)
-        controller.setSubtitleStyle(subtitleStyle.value.copy(bottomPosition = clamped))
+        val clamped = SubtitleStyleConfig.clampPosition(_subtitleStyle.value.bottomPosition + delta)
+        val next = _subtitleStyle.value.copy(bottomPosition = clamped)
+        _subtitleStyle.value = next
+        controller.setSubtitleStyle(next)
         viewModelScope.launch {
             playbackSettings.setSubtitleBottomPosition(clamped)
         }
@@ -455,7 +470,9 @@ class PlayerViewModel(
 
     fun resetSubtitlePos() {
         val defPos = SubtitleStyleConfig.DEFAULT_POSITION
-        controller.setSubtitleStyle(subtitleStyle.value.copy(bottomPosition = defPos))
+        val next = _subtitleStyle.value.copy(bottomPosition = defPos)
+        _subtitleStyle.value = next
+        controller.setSubtitleStyle(next)
         viewModelScope.launch {
             playbackSettings.setSubtitleBottomPosition(defPos)
         }

@@ -6,9 +6,12 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
 import android.text.style.BackgroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -69,6 +72,7 @@ class ExoEngine(
     private var passthroughEnabled: Boolean = true
     private var pendingFileLoaded: Boolean = false
     private var latestTrackGroups: List<Tracks.Group> = emptyList()
+    private var latestRawCues: List<Cue> = emptyList()
     private var externalSubTitles: Set<String> = emptySet()
     private var currentSubtitleStyle: SubtitleStyleConfig = SubtitleStyleConfig.DEFAULT
 
@@ -170,7 +174,8 @@ class ExoEngine(
         }
 
         override fun onCues(cueGroup: CueGroup) {
-            subtitleView?.setCues(stripCueBackgrounds(cueGroup.cues))
+            latestRawCues = cueGroup.cues
+            subtitleView?.setCues(normalizeCues(cueGroup.cues))
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -257,11 +262,11 @@ class ExoEngine(
     fun attachSubtitleView(view: SubtitleView?) {
         subtitleView = view
         if (view != null) {
-            applySubtitleStyleToView(view)
             val currentCues = player?.currentCues?.cues.orEmpty()
             if (currentCues.isNotEmpty()) {
-                view.setCues(stripCueBackgrounds(currentCues))
+                latestRawCues = currentCues
             }
+            applySubtitleStyleToView(view)
         }
     }
 
@@ -283,7 +288,8 @@ class ExoEngine(
         view.setFractionalTextSize(BASE_SUBTITLE_TEXT_FRACTION * style.scale.toFloat())
         view.setBottomPaddingFraction(SubtitleStyleConfig.exoBottomPaddingFraction(style.bottomPosition))
         view.setApplyEmbeddedFontSizes(false)
-        view.setApplyEmbeddedStyles(style.isDefaultAppearance)
+        // 统一禁用内嵌 ASS/VTT 覆盖样式，确保播放页切换字号、描边/阴影/底框与垂直位置即时生效
+        view.setApplyEmbeddedStyles(false)
 
         val (bgColor, edgeType, edgeColor) = when (style.backgroundStyle) {
             SubtitleBackgroundStyle.OUTLINE -> Triple(
@@ -316,6 +322,13 @@ class ExoEngine(
                 typeface
             )
         )
+        // 即使处于暂停状态也立即重新下发归一化字幕并重绘，保证设置调节所见即所得
+        val activeCues = latestRawCues.ifEmpty { player?.currentCues?.cues.orEmpty() }
+        if (activeCues.isNotEmpty()) {
+            view.setCues(normalizeCues(activeCues))
+        }
+        view.requestLayout()
+        view.invalidate()
     }
 
     override fun load(request: PlaybackRequest) {
@@ -324,11 +337,13 @@ class ExoEngine(
         dataSourceFactory.setDefaultRequestProperties(request.headers)
 
         // 重置上一部影片残留的倍速与轨道选择覆盖/字幕关闭状态
+        latestRawCues = emptyList()
+        subtitleView?.setCues(emptyList())
         exo.playbackParameters = PlaybackParameters.DEFAULT
         _state.update { it.copy(speed = 1.0) }
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .clearOverrides()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, request.initialSubtitleDisabled)
             .build()
 
         val extLabels = mutableSetOf<String>()
@@ -337,11 +352,14 @@ class ExoEngine(
 
             val label = sub.title?.takeIf { it.isNotBlank() } ?: "外挂字幕 #${idx + 1}"
             extLabels += label
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+            val builder = MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                 .setMimeType(mimeType)
                 .setLanguage(sub.lang)
                 .setLabel(label)
-                .build()
+            if (sub.isDefault) {
+                builder.setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            }
+            builder.build()
         }
         externalSubTitles = extLabels
 
@@ -416,11 +434,12 @@ class ExoEngine(
 
     override fun setSubtitleTrack(trackId: Int) {
         val exo = player ?: return
+        latestRawCues = emptyList()
+        subtitleView?.setCues(emptyList())
         if (trackId < 0) {
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
-            subtitleView?.setCues(emptyList())
             _state.update { st ->
                 st.copy(subtitleTracks = st.subtitleTracks.map { it.copy(selected = false) })
             }
@@ -456,6 +475,7 @@ class ExoEngine(
     override fun stop() {
         mainHandler.removeCallbacks(progressPoller)
         pendingFileLoaded = false
+        latestRawCues = emptyList()
         externalSubTitles = emptySet()
         player?.stop()
         subtitleView?.setCues(emptyList())
@@ -466,6 +486,7 @@ class ExoEngine(
         mainHandler.removeCallbacksAndMessages(null)
         pendingFileLoaded = false
         latestTrackGroups = emptyList()
+        latestRawCues = emptyList()
         externalSubTitles = emptySet()
         subtitleView?.setCues(emptyList())
         val exo = player ?: return
@@ -512,10 +533,10 @@ class ExoEngine(
         private const val TRACK_GROUP_STRIDE = 10_000
         private const val MEDIA_READ_TIMEOUT_SEC = 90L
         private const val BASE_SUBTITLE_TEXT_FRACTION = 0.050f
-        private const val EXO_MIN_BUFFER_MS = 15_000
-        private const val EXO_MAX_BUFFER_MS = 45_000
-        private const val EXO_BUFFER_FOR_PLAYBACK_MS = 1_500
-        private const val EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
+        private const val EXO_MIN_BUFFER_MS = 12_000
+        private const val EXO_MAX_BUFFER_MS = 40_000
+        private const val EXO_BUFFER_FOR_PLAYBACK_MS = 500
+        private const val EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
         private const val EXO_BACK_BUFFER_MS = 8_000
         private const val EXO_TARGET_BUFFER_BYTES = 64 * 1024 * 1024
 
@@ -527,6 +548,158 @@ class ExoEngine(
             Color.BLACK,
             null
         )
+
+        /**
+         * 归一化 ExoPlayer 字幕 Cue 列表：
+         * 1. 合并同一时间戳共处底部（或顶部）的多条双语文本 Cue 为单个多行 Cue，彻底消除 Media3 CanvasSubtitleOutput 重叠绘制；
+         * 2. 清除底部 Cue 写死的 `line`，使播放页「字幕垂直位置（上移/下移）」的 bottomPaddingFraction 对 ASS/VTT/SRT 全部生效；
+         * 3. 剥离背景色与绝对/相对字号 Span，确保字号、描边/阴影/底框样式调节即时生效。
+         */
+        internal fun normalizeCues(cues: List<Cue>): List<Cue> {
+            if (cues.isEmpty()) return cues
+
+            val passthrough = mutableListOf<Cue>()
+            val bottomGroup = mutableListOf<Cue>()
+            val topGroup = mutableListOf<Cue>()
+
+            for (raw in cues) {
+                if (raw.bitmap != null) {
+                    passthrough += raw
+                    continue
+                }
+                val cleaned = stripCueBackgroundAndSizes(raw)
+                val text = cleaned.text
+                if (text.isNullOrBlank()) continue
+
+                val centered = cleaned.verticalType == Cue.TYPE_UNSET &&
+                    (cleaned.position == Cue.DIMEN_UNSET || cleaned.position in 0.30f..0.70f)
+                if (!centered) {
+                    passthrough += cleaned
+                    continue
+                }
+
+                val isTop = (cleaned.lineType == Cue.LINE_TYPE_FRACTION &&
+                    cleaned.line != Cue.DIMEN_UNSET &&
+                    cleaned.line <= 0.45f) ||
+                    (cleaned.lineType == Cue.LINE_TYPE_NUMBER &&
+                        cleaned.line != Cue.DIMEN_UNSET &&
+                        cleaned.line >= 0f)
+                if (isTop) {
+                    topGroup += cleaned
+                } else {
+                    bottomGroup += cleaned
+                }
+            }
+
+            val result = ArrayList<Cue>(passthrough.size + 2)
+            result.addAll(passthrough)
+
+            if (topGroup.isNotEmpty()) {
+                val mergedTop = mergeCueTextsTopToBottom(topGroup)
+                if (mergedTop.isNotEmpty()) {
+                    val anchorLine = if (topGroup.size == 1 && topGroup[0].line != Cue.DIMEN_UNSET) {
+                        topGroup[0].line
+                    } else {
+                        0.06f
+                    }
+                    val anchorLineType = if (topGroup.size == 1 && topGroup[0].line != Cue.DIMEN_UNSET) {
+                        topGroup[0].lineType
+                    } else {
+                        Cue.LINE_TYPE_FRACTION
+                    }
+                    result += Cue.Builder()
+                        .setText(mergedTop)
+                        .setTextAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setLine(anchorLine, anchorLineType)
+                        .setLineAnchor(Cue.ANCHOR_TYPE_START)
+                        .setPosition(Cue.DIMEN_UNSET)
+                        .setPositionAnchor(Cue.TYPE_UNSET)
+                        .setSize(Cue.DIMEN_UNSET)
+                        .clearWindowColor()
+                        .build()
+                }
+            }
+
+            if (bottomGroup.isNotEmpty()) {
+                val mergedBottom = mergeCueTextsTopToBottom(bottomGroup)
+                if (mergedBottom.isNotEmpty()) {
+                    result += Cue.Builder()
+                        .setText(mergedBottom)
+                        .setTextAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+                        .setLineAnchor(Cue.TYPE_UNSET)
+                        .setPosition(Cue.DIMEN_UNSET)
+                        .setPositionAnchor(Cue.TYPE_UNSET)
+                        .setSize(Cue.DIMEN_UNSET)
+                        .clearWindowColor()
+                        .build()
+                }
+            }
+
+            return result
+        }
+
+        private fun mergeCueTextsTopToBottom(group: List<Cue>): CharSequence {
+            val ordered = group.sortedBy { cue ->
+                when {
+                    cue.line == Cue.DIMEN_UNSET -> 100f
+                    cue.lineType == Cue.LINE_TYPE_FRACTION -> cue.line
+                    cue.lineType == Cue.LINE_TYPE_NUMBER -> 10f + cue.line
+                    else -> 100f
+                }
+            }
+            val lines = ArrayList<CharSequence>(ordered.size)
+            val seenLines = LinkedHashSet<String>()
+            var hasSpanned = false
+            for (cue in ordered) {
+                val cs = cue.text ?: continue
+                val trimmedStr = cs.toString().trim()
+                if (trimmedStr.isEmpty() || !seenLines.add(trimmedStr)) continue
+                if (cs is Spanned) {
+                    hasSpanned = true
+                    lines += cs.trim()
+                } else {
+                    lines += trimmedStr
+                }
+            }
+            if (lines.isEmpty()) return ""
+            if (lines.size == 1) return lines[0]
+            if (!hasSpanned) {
+                return lines.joinToString("\n")
+            }
+            val sb = SpannableStringBuilder()
+            lines.forEachIndexed { idx, line ->
+                if (idx > 0) sb.append('\n')
+                sb.append(line)
+            }
+            return sb
+        }
+
+        private fun stripCueBackgroundAndSizes(cue: Cue): Cue {
+            val base = stripCueBackground(cue)
+            val text = base.text
+            val cleanedText: CharSequence? = if (text is Spanned) {
+                val sizeSpans = text.getSpans(0, text.length, AbsoluteSizeSpan::class.java).toList() +
+                    text.getSpans(0, text.length, RelativeSizeSpan::class.java).toList()
+                if (sizeSpans.isNotEmpty()) {
+                    SpannableStringBuilder(text).apply {
+                        sizeSpans.forEach { removeSpan(it) }
+                    }
+                } else {
+                    text
+                }
+            } else {
+                text
+            }
+            if (cleanedText === text && base.textSize == Cue.DIMEN_UNSET) {
+                return base
+            }
+            val builder = base.buildUpon().setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+            if (cleanedText != null && cleanedText !== text) {
+                builder.setText(cleanedText)
+            }
+            return builder.build()
+        }
 
         internal fun stripCueBackgrounds(cues: List<Cue>): List<Cue> {
             if (cues.isEmpty()) return cues

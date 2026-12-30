@@ -11,6 +11,7 @@ import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.UserItemDataDto
 import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.ui.common.PosterItemUi
+import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -208,17 +209,12 @@ class DetailViewModel(
                     apiClient.getSimilarItems(itemId, session.userId, limit = 12)
                         .items.orEmpty()
                         .map { sim ->
-                            val simTag = sim.imageTags?.get("Primary")
                             PosterItemUi(
                                 id = sim.id,
                                 title = sim.name.orEmpty(),
                                 year = sim.productionYear,
                                 rating = sim.communityRating,
-                                imageUrl = if (simTag != null || !sim.imageTags.isNullOrEmpty()) {
-                                    ImageUrlBuilder.primary(session.serverUrl, sim.id, simTag)
-                                } else {
-                                    null
-                                },
+                                imageUrl = HomeImageResolver.resolveLandscapeImageUrl(session.serverUrl, sim),
                                 isFavorite = sim.userData?.isFavorite == true,
                                 played = sim.userData?.played == true,
                                 progressPercent = sim.userData?.playedPercentage,

@@ -28,4 +28,13 @@ class DeviceFormFactorTest {
     fun ultraNarrowFallsBackToMinimumTwoColumns() {
         assertEquals(2, DeviceFormFactor.calculatePosterGridSpan(240))
     }
+
+    @Test
+    fun landscapeGridSpanUsesSpaciousCardWidthAcrossDevices() {
+        assertEquals(2, DeviceFormFactor.calculateLandscapeGridSpan(360))
+        assertEquals(2, DeviceFormFactor.calculateLandscapeGridSpan(720))
+        assertEquals(3, DeviceFormFactor.calculateLandscapeGridSpan(960))
+        assertEquals(4, DeviceFormFactor.calculateLandscapeGridSpan(1280))
+        assertEquals(5, DeviceFormFactor.calculateLandscapeGridSpan(1600))
+    }
 }

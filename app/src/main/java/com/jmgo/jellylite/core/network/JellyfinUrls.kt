@@ -370,7 +370,7 @@ object JellyfinUrls {
             .addQueryParameter("h264-level", h264Level)
             .addQueryParameter("maxVideoBitDepth", "8")
             .addQueryParameter("segmentContainer", "ts")
-            .addQueryParameter("minSegments", "2")
+            .addQueryParameter("minSegments", "1")
             .addQueryParameter("breakOnNonKeyFrames", "false")
             .addQueryParameter("allowVideoStreamCopy", canCopyVideo.toString())
             .addQueryParameter("allowAudioStreamCopy", "true")

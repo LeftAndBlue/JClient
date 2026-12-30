@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -99,6 +100,15 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     )
     private var pendingFocusRestore: Boolean = false
     private var consumedBackDown: Boolean = false
+    private val topBarGlobalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
+        if (newFocus != null && isTopMenuView(newFocus)) {
+            showTopBarImmediate()
+            val cur = bindingOrNull
+            if (cur != null && viewModel.selectedTab == 0 && cur.scrollRecommended.scrollY > 0) {
+                cur.scrollRecommended.smoothScrollTo(0, 0)
+            }
+        }
+    }
 
     private class LibraryShelfViewHolder(
         val libraryId: String,
@@ -260,6 +270,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
 
         applyTopbarResponsive()
+        setupRecommendedTopBarScrollBehavior()
         selectTab(viewModel.selectedTab, initial = true)
 
         val musicPlayer = appContainer().musicPlayer
@@ -344,6 +355,11 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         binding.scrollRecommended.visibility = if (isRecommended) View.VISIBLE else View.GONE
         binding.layoutCategory.visibility = if (isRecommended) View.GONE else View.VISIBLE
         binding.layoutMusicSubtabs.visibility = if (isMusicTab) View.VISIBLE else View.GONE
+        if (isRecommended) {
+            updateRecommendedTopBarForScroll(binding.scrollRecommended.scrollY)
+        } else {
+            showTopBarImmediate()
+        }
         if (!isRecommended) {
             if (isMusicTab) {
                 selectMusicSubTab(showAllTracks = viewModel.musicShowAllTracks, initial = initial)
@@ -822,9 +838,70 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         // 遥控器菜单键：快速回到当前分类 Tab
         if (code == KeyEvent.KEYCODE_MENU) {
             val b = bindingOrNull ?: return false
+            showTopBarImmediate()
+            if (viewModel.selectedTab == 0 && b.scrollRecommended.scrollY > 0) {
+                b.scrollRecommended.smoothScrollTo(0, 0)
+            }
             return tabViews.getOrNull(viewModel.selectedTab)?.requestFocus() ?: b.tabRecommended.requestFocus()
         }
         return false
+    }
+
+    private fun setupRecommendedTopBarScrollBehavior() {
+        val b = bindingOrNull ?: return
+        b.layoutHomeTopbar.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val cur = bindingOrNull ?: return@addOnLayoutChangeListener
+            val h = bottom - top
+            if (h > 0) {
+                if (cur.scrollRecommended.paddingTop != h) {
+                    cur.scrollRecommended.setPadding(
+                        cur.scrollRecommended.paddingLeft,
+                        h,
+                        cur.scrollRecommended.paddingRight,
+                        cur.scrollRecommended.paddingBottom
+                    )
+                }
+                if (cur.layoutCategory.paddingTop != h) {
+                    cur.layoutCategory.setPadding(
+                        cur.layoutCategory.paddingLeft,
+                        h,
+                        cur.layoutCategory.paddingRight,
+                        cur.layoutCategory.paddingBottom
+                    )
+                }
+                if (viewModel.selectedTab == 0) {
+                    updateRecommendedTopBarForScroll(cur.scrollRecommended.scrollY)
+                }
+            }
+        }
+        b.scrollRecommended.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            if (viewModel.selectedTab == 0) {
+                updateRecommendedTopBarForScroll(scrollY)
+            }
+        }
+        b.root.viewTreeObserver.addOnGlobalFocusChangeListener(topBarGlobalFocusListener)
+    }
+
+    private fun updateRecommendedTopBarForScroll(scrollY: Int) {
+        val b = bindingOrNull ?: return
+        val topbar = b.layoutHomeTopbar
+        val barHeight = topbar.height.takeIf { it > 0 } ?: return
+        val focused = view?.findFocus()
+        val state = computeTopBarScrollState(
+            scrollY = scrollY,
+            barHeight = barHeight,
+            isTopMenuFocused = focused != null && isTopMenuView(focused)
+        )
+        topbar.translationY = state.translationY
+        topbar.alpha = state.alpha
+        topbar.visibility = if (state.visible) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun showTopBarImmediate() {
+        val topbar = bindingOrNull?.layoutHomeTopbar ?: return
+        topbar.visibility = View.VISIBLE
+        topbar.translationY = 0f
+        topbar.alpha = 1f
     }
 
     private fun isTopMenuView(target: View): Boolean {
@@ -852,6 +929,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         if (focused == null && !DeviceFormFactor.isTv(requireContext())) {
             return false
         }
+        showTopBarImmediate()
         if (viewModel.selectedTab == 0 && b.scrollRecommended.scrollY > 0) {
             b.scrollRecommended.smoothScrollTo(0, 0)
         }
@@ -990,6 +1068,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     }
 
     override fun onDestroyView() {
+        bindingOrNull?.root?.viewTreeObserver?.removeOnGlobalFocusChangeListener(topBarGlobalFocusListener)
         consumedBackDown = false
         renderedAvatarUrl = null
         renderedBackdropUrl = null
@@ -999,7 +1078,32 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         super.onDestroyView()
     }
 
+    internal data class TopBarScrollState(
+        val translationY: Float,
+        val alpha: Float,
+        val visible: Boolean
+    )
+
     companion object {
+        internal fun computeTopBarScrollState(
+            scrollY: Int,
+            barHeight: Int,
+            isTopMenuFocused: Boolean
+        ): TopBarScrollState {
+            if (isTopMenuFocused || barHeight <= 0) {
+                return TopBarScrollState(translationY = 0f, alpha = 1f, visible = true)
+            }
+            val clamped = scrollY.coerceIn(0, barHeight).toFloat()
+            val fadeDist = (barHeight * 0.8f).coerceAtLeast(1f)
+            val alpha = (1f - clamped / fadeDist).coerceIn(0f, 1f)
+            val visible = clamped < barHeight - 1f
+            return TopBarScrollState(
+                translationY = -clamped,
+                alpha = alpha,
+                visible = visible
+            )
+        }
+
         private const val MUSIC_TAB_INDEX = 3
         private val TAB_FILTERS = listOf(
             PosterWallFilter.MOVIES,

@@ -21,180 +21,22 @@
         android:layout_height="match_parent"
         android:background="@drawable/bg_home_backdrop_scrim" />
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <!-- 单行极简影院顶栏（通透渐暗，自然融入主画布） -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_home_topbar_scrim"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/home_topbar_padding_horizontal"
-            android:paddingTop="12dp"
-            android:paddingBottom="10dp">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/home_brand_title"
-                    android:src="@drawable/ic_brand_logo" />
-
-                <TextView
-                    android:id="@+id/tv_brand_name"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="@string/home_brand_title"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-            </LinearLayout>
-
-            <HorizontalScrollView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="6dp"
-                android:layout_weight="1"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:fadingEdgeLength="14dp"
-                android:fillViewport="true"
-                android:focusable="false"
-                android:focusableInTouchMode="false"
-                android:requiresFadingEdge="horizontal"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/layout_home_tabs"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal|center_vertical"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="6dp">
-
-                    <TextView
-                        android:id="@+id/tab_recommended"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_recommended" />
-
-                    <TextView
-                        android:id="@+id/tab_movies"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_movies" />
-
-                    <TextView
-                        android:id="@+id/tab_series"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_series" />
-
-                    <TextView
-                        android:id="@+id/tab_music"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_music" />
-
-                </LinearLayout>
-
-            </HorizontalScrollView>
-
-            <ImageView
-                android:id="@+id/nav_now_playing_top"
-                android:layout_width="@dimen/home_topbar_icon_size"
-                android:layout_height="@dimen/home_topbar_icon_size"
-                android:background="@drawable/bg_icon_btn"
-                android:clickable="true"
-                android:contentDescription="@string/nav_now_playing"
-                android:focusable="true"
-                android:padding="7dp"
-                android:src="@drawable/ic_music_note"
-                android:visibility="gone" />
-
-            <ImageView
-                android:id="@+id/nav_search"
-                android:layout_width="@dimen/home_topbar_icon_size"
-                android:layout_height="@dimen/home_topbar_icon_size"
-                android:layout_marginStart="@dimen/home_topbar_icon_gap"
-                android:background="@drawable/bg_icon_btn"
-                android:clickable="true"
-                android:contentDescription="@string/nav_search"
-                android:focusable="true"
-                android:padding="7dp"
-                android:src="@drawable/ic_search" />
-
-            <ImageView
-                android:id="@+id/btn_home_poster_wall"
-                android:layout_width="@dimen/home_topbar_icon_size"
-                android:layout_height="@dimen/home_topbar_icon_size"
-                android:layout_marginStart="@dimen/home_topbar_icon_gap"
-                android:background="@drawable/bg_icon_btn"
-                android:clickable="true"
-                android:contentDescription="@string/nav_poster_wall"
-                android:focusable="true"
-                android:padding="7dp"
-                android:src="@drawable/ic_grid" />
-
-            <FrameLayout
-                android:id="@+id/btn_user_avatar"
-                android:layout_width="@dimen/home_topbar_icon_size"
-                android:layout_height="@dimen/home_topbar_icon_size"
-                android:layout_marginStart="@dimen/home_topbar_icon_gap"
-                android:background="@drawable/bg_avatar_circle"
-                android:clickable="true"
-                android:contentDescription="@string/nav_settings"
-                android:focusable="true"
-                android:foreground="@drawable/bg_avatar_focus_ring">
-
-                <TextView
-                    android:id="@+id/tv_user_avatar"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:text="J"
-                    android:textColor="@color/on_accent"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:id="@+id/iv_user_avatar"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@null"
-                    android:scaleType="centerCrop"
-                    android:visibility="gone" />
-
-            </FrameLayout>
-
-        </LinearLayout>
+        android:layout_height="match_parent">
 
         <FrameLayout
+            android:id="@+id/layout_home_content"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_height="match_parent">
 
-            <!-- 推荐：继续观看 / 接下来（16:9 横卡）+ 动态媒体库货架 + 高分推荐（2:3 海报） -->
+            <!-- 推荐：继续观看 / 接下来（16:9 横卡）+ 动态媒体库货架 + 高分推荐 -->
             <com.jmgo.jellylite.ui.common.TvScrollView
                 android:id="@+id/scroll_recommended"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
+                android:paddingTop="64dp"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -445,6 +287,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical"
+                android:paddingTop="64dp"
                 android:visibility="gone">
 
                 <!-- 音乐 Tab 专用二级切换：专辑 / 全部歌曲 -->
@@ -536,6 +379,167 @@
 
         </FrameLayout>
 
-    </LinearLayout>
+        <!-- 单行极简影院顶栏（推荐页随内容上滑渐隐收起，释放完整观影浏览空间） -->
+        <LinearLayout
+            android:id="@+id/layout_home_topbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:background="@drawable/bg_home_topbar_scrim"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:elevation="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/home_topbar_padding_horizontal"
+            android:paddingTop="12dp"
+            android:paddingBottom="10dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@string/home_brand_title"
+                    android:src="@drawable/ic_brand_logo" />
+
+                <TextView
+                    android:id="@+id/tv_brand_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/home_brand_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="6dp"
+                android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:fadingEdgeLength="14dp"
+                android:fillViewport="true"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layout_home_tabs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal|center_vertical"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:id="@+id/tab_recommended"
+                        style="@style/Widget.JellyLite.CategoryTab"
+                        android:text="@string/home_tab_recommended" />
+
+                    <TextView
+                        android:id="@+id/tab_movies"
+                        style="@style/Widget.JellyLite.CategoryTab"
+                        android:text="@string/home_tab_movies" />
+
+                    <TextView
+                        android:id="@+id/tab_series"
+                        style="@style/Widget.JellyLite.CategoryTab"
+                        android:text="@string/home_tab_series" />
+
+                    <TextView
+                        android:id="@+id/tab_music"
+                        style="@style/Widget.JellyLite.CategoryTab"
+                        android:text="@string/home_tab_music" />
+
+                </LinearLayout>
+
+            </HorizontalScrollView>
+
+            <ImageView
+                android:id="@+id/nav_now_playing_top"
+                android:layout_width="@dimen/home_topbar_icon_size"
+                android:layout_height="@dimen/home_topbar_icon_size"
+                android:background="@drawable/bg_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/nav_now_playing"
+                android:focusable="true"
+                android:padding="7dp"
+                android:src="@drawable/ic_music_note"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/nav_search"
+                android:layout_width="@dimen/home_topbar_icon_size"
+                android:layout_height="@dimen/home_topbar_icon_size"
+                android:layout_marginStart="@dimen/home_topbar_icon_gap"
+                android:background="@drawable/bg_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/nav_search"
+                android:focusable="true"
+                android:padding="7dp"
+                android:src="@drawable/ic_search" />
+
+            <ImageView
+                android:id="@+id/btn_home_poster_wall"
+                android:layout_width="@dimen/home_topbar_icon_size"
+                android:layout_height="@dimen/home_topbar_icon_size"
+                android:layout_marginStart="@dimen/home_topbar_icon_gap"
+                android:background="@drawable/bg_icon_btn"
+                android:clickable="true"
+                android:contentDescription="@string/nav_poster_wall"
+                android:focusable="true"
+                android:padding="7dp"
+                android:src="@drawable/ic_grid" />
+
+            <FrameLayout
+                android:id="@+id/btn_user_avatar"
+                android:layout_width="@dimen/home_topbar_icon_size"
+                android:layout_height="@dimen/home_topbar_icon_size"
+                android:layout_marginStart="@dimen/home_topbar_icon_gap"
+                android:background="@drawable/bg_avatar_circle"
+                android:clickable="true"
+                android:contentDescription="@string/nav_settings"
+                android:focusable="true"
+                android:foreground="@drawable/bg_avatar_focus_ring">
+
+                <TextView
+                    android:id="@+id/tv_user_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="J"
+                    android:textColor="@color/on_accent"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/iv_user_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
+
+            </FrameLayout>
+
+        </LinearLayout>
+
+    </FrameLayout>
 
 </FrameLayout>

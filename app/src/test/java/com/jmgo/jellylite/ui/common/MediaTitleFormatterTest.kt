@@ -65,5 +65,10 @@ class MediaTitleFormatterTest {
         assertEquals("2024", MediaTitleFormatter.formatPosterMeta(2024, null))
         assertEquals("★ 9.1", MediaTitleFormatter.formatPosterMeta(null, 9.1))
         assertNull(MediaTitleFormatter.formatPosterMeta(null, null))
+
+        assertEquals("2024 · ★8.7", MediaTitleFormatter.formatInlinePosterMeta(2024, 8.7))
+        assertEquals("2024", MediaTitleFormatter.formatInlinePosterMeta(2024, null))
+        assertEquals("★9.1", MediaTitleFormatter.formatInlinePosterMeta(null, 9.1))
+        assertNull(MediaTitleFormatter.formatInlinePosterMeta(null, null))
     }
 }

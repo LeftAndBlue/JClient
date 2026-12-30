@@ -144,7 +144,7 @@ class PosterAdapter(
             binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.title)
 
             val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() }
-                ?: MediaTitleFormatter.formatPosterMeta(item.year, item.rating)
+                ?: MediaTitleFormatter.formatInlinePosterMeta(item.year, item.rating)
 
             if (subtitleText.isNullOrBlank()) {
                 binding.tvSubtitle.visibility = View.GONE

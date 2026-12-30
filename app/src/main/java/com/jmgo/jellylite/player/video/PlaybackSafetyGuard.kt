@@ -113,6 +113,7 @@ class PlaybackSafetyGuard(context: Context) {
         private const val CIRCUIT_BREAKER_TTL_MS = 24L * 60 * 60 * 1000
 
         const val FIRST_FRAME_TIMEOUT_MS = 6_000L
+        const val TRANSCODE_FIRST_FRAME_TIMEOUT_MS = 15_000L
         const val AUDIO_ONLY_BLACK_SCREEN_TIMEOUT_MS = 3_500L
         const val SAFE_ABORT_MESSAGE = "画面渲染异常，已安全停止播放以防设备卡死"
 

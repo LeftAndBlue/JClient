@@ -53,4 +53,92 @@ class SubtitleBackgroundPolicyTest {
     fun `mpv defaults explicitly configure transparent subtitle background`() {
         assertTrue(MpvOptions.defaults.contains("sub-back-color" to "#00000000"))
     }
+
+    @Test
+    fun `normalizeCues merges simultaneous bilingual bottom cues and clears fixed line`() {
+        val cnCue = Cue.Builder()
+            .setText("你好，世界")
+            .setLine(0.86f, Cue.LINE_TYPE_FRACTION)
+            .build()
+        val enCue = Cue.Builder()
+            .setText("Hello, World")
+            .setLine(0.93f, Cue.LINE_TYPE_FRACTION)
+            .build()
+
+        val normalized = ExoEngine.normalizeCues(listOf(enCue, cnCue))
+        assertEquals(1, normalized.size)
+        assertEquals("你好，世界\nHello, World", normalized[0].text.toString())
+        assertEquals(Cue.DIMEN_UNSET, normalized[0].line)
+        assertEquals(Cue.TYPE_UNSET, normalized[0].lineType)
+    }
+
+    @Test
+    fun `normalizeCues keeps top and bottom cues separate while merging bilingual bottom lines`() {
+        val topCue = Cue.Builder()
+            .setText("片头注释")
+            .setLine(0.08f, Cue.LINE_TYPE_FRACTION)
+            .build()
+        val bottom1 = Cue.Builder()
+            .setText("第一行中文")
+            .setLine(-1f, Cue.LINE_TYPE_NUMBER)
+            .build()
+        val bottom2 = Cue.Builder()
+            .setText("Second line English")
+            .setLine(-1f, Cue.LINE_TYPE_NUMBER)
+            .build()
+
+        val normalized = ExoEngine.normalizeCues(listOf(topCue, bottom1, bottom2))
+        assertEquals(2, normalized.size)
+        assertEquals("片头注释", normalized[0].text.toString())
+        assertEquals("第一行中文\nSecond line English", normalized[1].text.toString())
+        assertEquals(Cue.DIMEN_UNSET, normalized[1].line)
+    }
+
+    @Test
+    fun `normalizeCues preserves order for unset-line vtt bilingual cues and deduplicates identical lines`() {
+        val line1 = Cue.Builder().setText("这是中文字幕").build()
+        val line2 = Cue.Builder().setText("This is English subtitle").build()
+        val dup = Cue.Builder().setText("  这是中文字幕  ").build()
+
+        val normalized = ExoEngine.normalizeCues(listOf(line1, line2, dup))
+        assertEquals(1, normalized.size)
+        assertEquals("这是中文字幕\nThis is English subtitle", normalized[0].text.toString())
+        assertEquals(Cue.DIMEN_UNSET, normalized[0].line)
+    }
+
+    @Test
+    fun `normalizeCues clears embedded textSize and fixed bottom line on single cue so player tuning works`() {
+        val fixedCue = Cue.Builder()
+            .setText("单行 ASS 字幕")
+            .setLine(0.92f, Cue.LINE_TYPE_FRACTION)
+            .setTextSize(0.08f, Cue.TEXT_SIZE_TYPE_FRACTIONAL)
+            .setWindowColor(Color.BLACK)
+            .build()
+
+        val normalized = ExoEngine.normalizeCues(listOf(fixedCue))
+        assertEquals(1, normalized.size)
+        assertEquals("单行 ASS 字幕", normalized[0].text.toString())
+        assertEquals(Cue.DIMEN_UNSET, normalized[0].line)
+        assertEquals(Cue.TYPE_UNSET, normalized[0].lineType)
+        assertEquals(Cue.DIMEN_UNSET, normalized[0].textSize)
+        assertFalse(normalized[0].windowColorSet)
+    }
+
+    @Test
+    fun `normalizeCues merges simultaneous top bilingual cues without overlapping`() {
+        val topCn = Cue.Builder()
+            .setText("顶部中文歌词")
+            .setLine(0.05f, Cue.LINE_TYPE_FRACTION)
+            .build()
+        val topEn = Cue.Builder()
+            .setText("Top English Lyrics")
+            .setLine(0.09f, Cue.LINE_TYPE_FRACTION)
+            .build()
+
+        val normalized = ExoEngine.normalizeCues(listOf(topEn, topCn))
+        assertEquals(1, normalized.size)
+        assertEquals("顶部中文歌词\nTop English Lyrics", normalized[0].text.toString())
+        assertEquals(0.06f, normalized[0].line, 1e-4f)
+        assertEquals(Cue.LINE_TYPE_FRACTION, normalized[0].lineType)
+    }
 }

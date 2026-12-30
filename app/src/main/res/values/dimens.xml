@@ -2,7 +2,7 @@
 <resources>
     <dimen name="screen_padding">16dp</dimen>
     <dimen name="poster_grid_padding_horizontal">10dp</dimen>
-    <dimen name="poster_wall_item_margin">6dp</dimen>
+    <dimen name="poster_wall_item_margin">4dp</dimen>
     <dimen name="home_topbar_padding_horizontal">14dp</dimen>
     <dimen name="home_tabs_padding_horizontal">4dp</dimen>
     <dimen name="home_topbar_item_gap">10dp</dimen>

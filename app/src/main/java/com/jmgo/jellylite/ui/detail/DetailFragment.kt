@@ -28,6 +28,7 @@ import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
+import com.jmgo.jellylite.ui.common.PosterCardStyle
 import com.jmgo.jellylite.ui.common.TvScrollMath
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -96,7 +97,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
                 )
             )
         }
-        similarAdapter = PosterAdapter { poster ->
+        similarAdapter = PosterAdapter(cardStyle = PosterCardStyle.LANDSCAPE_SHELF) { poster ->
             Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
         }
 

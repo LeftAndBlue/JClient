@@ -127,4 +127,14 @@ object MediaTitleFormatter {
             if (rating != null && rating > 0.0) add(String.format(Locale.US, "★ %.1f", rating))
         }.takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
     }
+
+    /**
+     * 紧跟片名右侧的紧凑单行元信息（如 `2024 · ★8.5`）。
+     */
+    fun formatInlinePosterMeta(year: Int?, rating: Double?): String? {
+        return buildList {
+            if (year != null && year > 0) add(year.toString())
+            if (rating != null && rating > 0.0) add(String.format(Locale.US, "★%.1f", rating))
+        }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
 }
