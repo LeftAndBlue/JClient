@@ -25,7 +25,7 @@
         android:layout_height="match_parent"
         android:background="@drawable/bg_hero_scrim_vertical" />
 
-    <com.jmgo.jellylite.ui.common.TvScrollView
+    <com.jmgo.jellylite.tvremote.TvScrollView
         android:id="@+id/scroll_detail"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -271,7 +271,7 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+            <com.jmgo.jellylite.tvremote.TvDpadShelfView
                 android:id="@+id/rv_seasons"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -291,7 +291,7 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+            <com.jmgo.jellylite.tvremote.TvDpadShelfView
                 android:id="@+id/rv_episodes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -311,7 +311,7 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+            <com.jmgo.jellylite.tvremote.TvDpadShelfView
                 android:id="@+id/rv_people"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -331,7 +331,7 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+            <com.jmgo.jellylite.tvremote.TvDpadShelfView
                 android:id="@+id/rv_similar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -342,6 +342,6 @@
 
         </LinearLayout>
 
-    </com.jmgo.jellylite.ui.common.TvScrollView>
+    </com.jmgo.jellylite.tvremote.TvScrollView>
 
 </FrameLayout>

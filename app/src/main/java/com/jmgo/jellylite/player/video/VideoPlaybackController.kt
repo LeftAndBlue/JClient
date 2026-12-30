@@ -29,6 +29,9 @@ import com.jmgo.jellylite.player.engine.PlaybackRequest
 import com.jmgo.jellylite.player.engine.StreamStrategy
 import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.mpv.MpvEngine
+import com.jmgo.jellylite.player.subtitle.SubtitleLoadState
+import com.jmgo.jellylite.player.subtitle.SubtitleSessionController
+import com.jmgo.jellylite.player.subtitle.SubtitleTrackMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +72,7 @@ class VideoPlaybackController(
     private val coordinator: PlaybackCoordinator,
     private val audioOutputPolicy: AudioOutputPolicy,
     private val playbackSettings: PlaybackSettings,
+    private val subtitleController: SubtitleSessionController,
     private val swrCache: SwrCache<String, Any>,
     private val scope: CoroutineScope
 ) {
@@ -78,25 +82,14 @@ class VideoPlaybackController(
     private var surfaceHeight: Int = 0
     private var episodesJob: Job? = null
     private var watchdogJob: Job? = null
-    private var subtitleSelectionJob: Job? = null
-    private var subtitleStyleJob: Job? = null
     private var currentFallbackTier: Int = 0
     private var currentStreamStrategy: StreamStrategy = StreamStrategy.DIRECT_PLAY
-    private var currentExternalSubtitles: List<ExternalSubtitle> = emptyList()
     private var activeTranscodeSessionId: String? = null
     private var activeDeviceId: String? = null
     private var activeServerUrl: String? = null
     private var activeTranscodeAudioIndex: Int? = null
     private var activeBurnInSubtitleIndex: Int? = null
     private var lastExplicitBitrateOverride: VideoBitrateOption? = null
-    @Volatile
-    private var userOverrodeSubtitleForCurrentLoad: Boolean = false
-    @Volatile
-    private var activeSavedSubtitlePref: SubtitleTrackPreference? = null
-    @Volatile
-    private var lastAutoAppliedSubtitleTrackId: Int = Int.MIN_VALUE
-    @Volatile
-    private var autoApplyAttemptsForCurrentTrackId: Int = 0
     @Volatile
     private var fallbackInProgress: Boolean = false
 
@@ -135,6 +128,10 @@ class VideoPlaybackController(
 
     private val _activeBurnInTrackId = MutableStateFlow<Int?>(null)
     val activeBurnInTrackId: StateFlow<Int?> = _activeBurnInTrackId.asStateFlow()
+
+    val asyncSubtitleTracks: StateFlow<List<EngineTrack>> = subtitleController.asyncTracks
+    val activeAsyncSubtitleTrackId: StateFlow<Int?> = subtitleController.activeAsyncTrackId
+    val subtitleLoadState: StateFlow<SubtitleLoadState> = subtitleController.loadState
 
     private val _episodes = MutableStateFlow<List<BaseItemDto>>(emptyList())
     val episodesFlow: StateFlow<List<BaseItemDto>> = _episodes.asStateFlow()
@@ -347,22 +344,35 @@ class VideoPlaybackController(
             _activeBurnInTrackId.value = null
         }
 
-        val externalSubs = buildExternalSubtitles(
-            serverUrl = session.serverUrl,
-            detail = detail,
-            selectedSource = selectedSource,
-            includeEmbeddedTextSubs = useTranscode,
-            engineKind = engine.kind,
-            savedPreference = savedSubtitlePref,
-            languagePreference = subtitleLangPref,
-            burnInActive = plan.burnInSubtitleStreamIndex != null
-        )
-        currentExternalSubtitles = externalSubs
-        val initialSubDisabled = plan.burnInSubtitleStreamIndex != null ||
+        // 字幕通道彻底与视频主拉流解耦：
+        // - ExoPlayer 绝不向 MediaItem 挂载 HTTP SubtitleConfiguration，改为由 SubtitleSessionController 后台异步拉取渲染，实现视频秒开；
+        // - libmpv 在 MPV_EVENT_FILE_LOADED 后异步执行 sub-add，同样不阻塞首帧。
+        val exoAsyncSubs = if (engine is ExoEngine) {
+            subtitleController.buildAsyncCatalogForExo(
+                serverUrl = session.serverUrl,
+                accessToken = session.accessToken,
+                detail = detail,
+                selectedSource = selectedSource,
+                includeEmbeddedTextSubs = useTranscode
+            )
+        } else {
+            emptyList()
+        }
+        val mpvExternalSubs = if (engine is MpvEngine) {
+            subtitleController.buildMpvExternalSubtitles(
+                serverUrl = session.serverUrl,
+                detail = detail,
+                selectedSource = selectedSource,
+                includeEmbeddedTextSubs = useTranscode
+            )
+        } else {
+            emptyList()
+        }
+        val initialExoSubDisabled = useTranscode ||
+            plan.burnInSubtitleStreamIndex != null ||
             savedSubtitlePref?.disabled == true ||
             (savedSubtitlePref == null && subtitleLangPref == SubtitleLanguagePreference.OFF)
-        subtitleSelectionJob?.cancel()
-        subtitleSelectionJob = null
+        subtitleController.stopSession(clearEngineCues = true)
         val streamUrl = if (!useTranscode) {
             apiClient.videoStreamUrl(session.serverUrl, detail.id, selectedSource.id)
         } else {
@@ -403,23 +413,25 @@ class VideoPlaybackController(
                 url = streamUrl,
                 startSec = if (startSec > 0.0) startSec else null,
                 headers = headers,
-                externalSubtitles = externalSubs,
+                externalSubtitles = mpvExternalSubs,
                 mode = PlaybackMode.VIDEO,
-                initialSubtitleDisabled = initialSubDisabled
+                initialSubtitleDisabled = initialExoSubDisabled
             )
         )
-        startSubtitleSync(
+        subtitleController.startSession(
             engine = engine,
+            detail = detail,
             selectedSource = selectedSource,
-            externalSubs = externalSubs,
+            asyncSubtitles = exoAsyncSubs,
+            mpvExternalCount = mpvExternalSubs.size,
             savedPreference = savedSubtitlePref,
-            languagePreference = subtitleLangPref
+            languagePreference = subtitleLangPref,
+            burnInSubtitleIndex = plan.burnInSubtitleStreamIndex
         )
         startFirstFrameWatchdog(
             detail = detail,
             mediaSourceId = selectedSource.id,
             audioStreamIndex = plan.audioStreamIndex,
-            externalSubs = externalSubs,
             engine = engine,
             tier = currentFallbackTier
         )
@@ -577,37 +589,19 @@ class VideoPlaybackController(
 
     fun switchSubtitle(trackId: Int) {
         val engine = _activeEngine.value ?: return
-        val combinedTracks = engine.state.value.subtitleTracks + _burnInSubtitleTracks.value
+        val combinedTracks = engine.state.value.subtitleTracks +
+            subtitleController.asyncTracks.value +
+            _burnInSubtitleTracks.value
         val memoryKey = SubtitleTrackMatcher.memoryKey(_currentItem.value)
-
-        if (trackId >= 0 && combinedTracks.none { it.id == trackId }) {
-            // 引擎字幕轨尚未上报时（用户点击的是 Jellyfin 回退占位项），同时更新内存偏好与持久化记录，确保轨道就绪后立即生效
-            val source = _currentItem.value?.mediaSources?.firstOrNull { it.id == currentMediaSourceId }
-                ?: _currentItem.value?.mediaSources?.firstOrNull()
-            val syntheticTracks = buildSyntheticSubtitleTracks(source)
-            if (syntheticTracks.any { it.id == trackId }) {
-                val pref = SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, syntheticTracks)
-                activeSavedSubtitlePref = pref
-                lastAutoAppliedSubtitleTrackId = Int.MIN_VALUE
-                autoApplyAttemptsForCurrentTrackId = 0
-                if (memoryKey != null) {
-                    scope.launch {
-                        playbackSettings.saveSubtitleTrackPreference(memoryKey, pref)
-                    }
-                }
-            }
-            return
-        }
-
-        userOverrodeSubtitleForCurrentLoad = true
-        val prefToSave = if (memoryKey != null && (trackId < 0 || combinedTracks.any { it.id == trackId })) {
-            SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, combinedTracks)
-        } else {
-            null
-        }
 
         if (TranscodePlanResolver.isBurnInSubtitleTrackId(trackId)) {
             val targetBurnIdx = TranscodePlanResolver.toJellyfinStreamIndexFromBurnInTrackId(trackId)
+            val prefToSave = if (memoryKey != null && combinedTracks.any { it.id == trackId }) {
+                SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, combinedTracks)
+            } else {
+                null
+            }
+            subtitleController.stopSession(clearEngineCues = true)
             engine.setSubtitleTrack(-1)
             if (activeBurnInSubtitleIndex == targetBurnIdx) {
                 if (memoryKey != null && prefToSave != null) {
@@ -641,6 +635,11 @@ class VideoPlaybackController(
         if (activeBurnInSubtitleIndex != null) {
             val current = _currentItem.value
             val curPosTicks = (engine.state.value.positionSec * TICKS_PER_SECOND).toLong().coerceAtLeast(0L)
+            val prefToSave = if (memoryKey != null && (trackId < 0 || combinedTracks.any { it.id == trackId })) {
+                SubtitleTrackMatcher.buildPreferenceFromSelection(trackId, combinedTracks)
+            } else {
+                null
+            }
             activeBurnInSubtitleIndex = null
             _activeBurnInTrackId.value = null
             if (current != null) {
@@ -666,12 +665,13 @@ class VideoPlaybackController(
             }
         }
 
-        if (memoryKey != null && prefToSave != null) {
-            scope.launch {
-                playbackSettings.saveSubtitleTrackPreference(memoryKey, prefToSave)
-            }
-        }
-        engine.setSubtitleTrack(trackId)
+        val source = _currentItem.value?.mediaSources?.firstOrNull { it.id == currentMediaSourceId }
+            ?: _currentItem.value?.mediaSources?.firstOrNull()
+        subtitleController.selectTrack(
+            trackId = trackId,
+            combinedAvailableTracks = combinedTracks,
+            syntheticFallbackTracks = buildSyntheticSubtitleTracks(source)
+        )
     }
 
     fun setSpeed(speed: Double) {
@@ -691,7 +691,7 @@ class VideoPlaybackController(
     }
 
     fun setSubtitleDelay(delaySec: Double) {
-        _activeEngine.value?.setSubtitleDelay(delaySec)
+        subtitleController.setDelaySeconds(delaySec)
     }
 
     fun setSubtitlePos(pos: Int) {
@@ -717,23 +717,11 @@ class VideoPlaybackController(
         }
         val selectedSource = detail.mediaSources?.firstOrNull { it.id == sourceId }
         val audioIdx = selectedSource?.defaultAudioStreamIndex
-        val fallbackSubs = authStore.currentSession()?.let { session ->
-            selectedSource?.let { src ->
-                buildExternalSubtitles(
-                    serverUrl = session.serverUrl,
-                    detail = detail,
-                    selectedSource = src,
-                    includeEmbeddedTextSubs = true,
-                    engineKind = EngineKind.EXO
-                )
-            }
-        } ?: currentExternalSubtitles
         scope.launch(Dispatchers.Main) {
             executeFallbackStep(
                 detail = detail,
                 mediaSourceId = sourceId,
                 audioStreamIndex = audioIdx,
-                externalSubs = fallbackSubs,
                 failingEngine = engine,
                 step = step
             )
@@ -745,7 +733,6 @@ class VideoPlaybackController(
         detail: BaseItemDto,
         mediaSourceId: String,
         audioStreamIndex: Int?,
-        externalSubs: List<ExternalSubtitle>,
         engine: PlaybackEngine,
         tier: Int
     ) {
@@ -795,7 +782,6 @@ class VideoPlaybackController(
                                 detail = detail,
                                 mediaSourceId = mediaSourceId,
                                 audioStreamIndex = audioStreamIndex,
-                                externalSubs = externalSubs,
                                 failingEngine = engine,
                                 step = step
                             )
@@ -812,7 +798,6 @@ class VideoPlaybackController(
         detail: BaseItemDto,
         mediaSourceId: String,
         audioStreamIndex: Int?,
-        externalSubs: List<ExternalSubtitle>,
         failingEngine: PlaybackEngine,
         step: PlaybackFallbackStep
     ) {
@@ -865,23 +850,18 @@ class VideoPlaybackController(
                     languagePreference = subtitleLangPref
                 )
             }
-            val effectiveSubs = if (fallbackSource != null) {
-                buildExternalSubtitles(
+            val asyncSubs = if (fallbackSource != null) {
+                subtitleController.buildAsyncCatalogForExo(
                     serverUrl = session.serverUrl,
+                    accessToken = session.accessToken,
                     detail = detail,
                     selectedSource = fallbackSource,
-                    includeEmbeddedTextSubs = true,
-                    engineKind = EngineKind.EXO,
-                    savedPreference = savedSubtitlePref,
-                    languagePreference = subtitleLangPref,
-                    burnInActive = burnInSubIdx != null
+                    includeEmbeddedTextSubs = true
                 )
             } else {
-                externalSubs
+                emptyList()
             }
-            currentExternalSubtitles = effectiveSubs
-            subtitleSelectionJob?.cancel()
-            subtitleSelectionJob = null
+            subtitleController.stopSession(clearEngineCues = true)
 
             val playSessionId = UUID.randomUUID().toString()
             activeTranscodeSessionId = playSessionId
@@ -930,17 +910,21 @@ class VideoPlaybackController(
                         url = streamUrl,
                         startSec = if (startSec > 0.0) startSec else null,
                         headers = headers,
-                        externalSubtitles = effectiveSubs,
-                        mode = PlaybackMode.VIDEO
+                        externalSubtitles = emptyList(),
+                        mode = PlaybackMode.VIDEO,
+                        initialSubtitleDisabled = true
                     )
                 )
                 if (fallbackSource != null) {
-                    startSubtitleSync(
+                    subtitleController.startSession(
                         engine = targetEngine,
+                        detail = detail,
                         selectedSource = fallbackSource,
-                        externalSubs = effectiveSubs,
+                        asyncSubtitles = asyncSubs,
+                        mpvExternalCount = 0,
                         savedPreference = savedSubtitlePref,
-                        languagePreference = subtitleLangPref
+                        languagePreference = subtitleLangPref,
+                        burnInSubtitleIndex = burnInSubIdx
                     )
                 }
             }
@@ -959,7 +943,6 @@ class VideoPlaybackController(
                 detail = detail,
                 mediaSourceId = mediaSourceId,
                 audioStreamIndex = audioStreamIndex,
-                externalSubs = effectiveSubs,
                 engine = targetEngine,
                 tier = step.nextTier
             )
@@ -987,14 +970,7 @@ class VideoPlaybackController(
     fun stop() {
         watchdogJob?.cancel()
         watchdogJob = null
-        subtitleSelectionJob?.cancel()
-        subtitleSelectionJob = null
-        subtitleStyleJob?.cancel()
-        subtitleStyleJob = null
-        userOverrodeSubtitleForCurrentLoad = false
-        lastAutoAppliedSubtitleTrackId = Int.MIN_VALUE
-        autoApplyAttemptsForCurrentTrackId = 0
-        currentExternalSubtitles = emptyList()
+        subtitleController.stopSession(clearEngineCues = true)
         fallbackInProgress = false
         currentFallbackTier = 0
         safetyGuard.markMpvVideoHealthy()
@@ -1026,174 +1002,6 @@ class VideoPlaybackController(
         _burnInSubtitleTracks.value = emptyList()
         _activeBurnInTrackId.value = null
         _episodes.value = emptyList()
-    }
-
-    private fun startSubtitleSync(
-        engine: PlaybackEngine,
-        selectedSource: MediaSourceInfo,
-        externalSubs: List<ExternalSubtitle>,
-        savedPreference: SubtitleTrackPreference?,
-        languagePreference: SubtitleLanguagePreference
-    ) {
-        subtitleSelectionJob?.cancel()
-        subtitleStyleJob?.cancel()
-        userOverrodeSubtitleForCurrentLoad = false
-        activeSavedSubtitlePref = savedPreference
-        lastAutoAppliedSubtitleTrackId = Int.MIN_VALUE
-        autoApplyAttemptsForCurrentTrackId = 0
-
-        subtitleStyleJob = scope.launch(Dispatchers.Main) {
-            playbackSettings.subtitleStyle.distinctUntilChanged().collect { style ->
-                if (_activeEngine.value === engine) {
-                    engine.setSubtitleStyle(style)
-                }
-            }
-        }
-
-        val expectAsyncExternalOnMpv = engine is MpvEngine && externalSubs.isNotEmpty()
-        var mpvFileLoaded = !expectAsyncExternalOnMpv
-
-        subtitleSelectionJob = scope.launch(Dispatchers.Main) {
-            if (expectAsyncExternalOnMpv) {
-                launch {
-                    engine.events.collect { evt ->
-                        if (evt is EngineEvent.FileLoaded) {
-                            mpvFileLoaded = true
-                            val tracks = engine.state.value.subtitleTracks
-                            applyAutoSubtitleIfNeeded(
-                                engine = engine,
-                                tracks = tracks,
-                                selectedSource = selectedSource,
-                                savedPreference = savedPreference,
-                                languagePreference = languagePreference,
-                                awaitingExternal = false
-                            )
-                        }
-                    }
-                }
-            }
-
-            engine.state
-                .map { it.subtitleTracks }
-                .distinctUntilChanged()
-                .collect { tracks ->
-                    val awaitingExternal = expectAsyncExternalOnMpv &&
-                        !mpvFileLoaded &&
-                        tracks.count { it.external } < externalSubs.size
-                    applyAutoSubtitleIfNeeded(
-                        engine = engine,
-                        tracks = tracks,
-                        selectedSource = selectedSource,
-                        savedPreference = savedPreference,
-                        languagePreference = languagePreference,
-                        awaitingExternal = awaitingExternal
-                    )
-                }
-        }
-    }
-
-    private fun applyAutoSubtitleIfNeeded(
-        engine: PlaybackEngine,
-        tracks: List<com.jmgo.jellylite.player.engine.EngineTrack>,
-        selectedSource: MediaSourceInfo,
-        savedPreference: SubtitleTrackPreference?,
-        languagePreference: SubtitleLanguagePreference,
-        awaitingExternal: Boolean
-    ) {
-        if (userOverrodeSubtitleForCurrentLoad || _activeEngine.value !== engine) return
-        // 若服务端已烧录图形字幕，客户端不再叠加文本字幕，防止双层重叠
-        if (activeBurnInSubtitleIndex != null) {
-            val selectedText = tracks.firstOrNull { it.selected }
-            if (selectedText != null) {
-                engine.setSubtitleTrack(-1)
-            }
-            return
-        }
-        if (tracks.isEmpty()) return
-        val effectiveSavedPref = activeSavedSubtitlePref ?: savedPreference
-        val targetId = SubtitleTrackMatcher.selectBestTrack(
-            tracks = tracks,
-            savedPreference = effectiveSavedPref,
-            languagePreference = languagePreference,
-            mediaStreams = selectedSource.mediaStreams.orEmpty(),
-            mediaDefaultStreamIndex = selectedSource.defaultSubtitleStreamIndex,
-            awaitingExternalSubtitles = awaitingExternal
-        ) ?: return
-
-        val currentId = tracks.firstOrNull { it.selected }?.id ?: -1
-        if (targetId != currentId) {
-            if (targetId == lastAutoAppliedSubtitleTrackId) {
-                if (autoApplyAttemptsForCurrentTrackId >= 2) return
-                autoApplyAttemptsForCurrentTrackId++
-            } else {
-                lastAutoAppliedSubtitleTrackId = targetId
-                autoApplyAttemptsForCurrentTrackId = 1
-            }
-            engine.setSubtitleTrack(targetId)
-        }
-    }
-
-    private fun buildExternalSubtitles(
-        serverUrl: String,
-        detail: BaseItemDto,
-        selectedSource: MediaSourceInfo,
-        includeEmbeddedTextSubs: Boolean,
-        engineKind: EngineKind,
-        savedPreference: SubtitleTrackPreference? = null,
-        languagePreference: SubtitleLanguagePreference = SubtitleLanguagePreference.DEFAULT,
-        burnInActive: Boolean = false
-    ): List<ExternalSubtitle> {
-        val candidateStreams = selectedSource.mediaStreams.orEmpty()
-            .filter { stream ->
-                if (!stream.type.equals("Subtitle", ignoreCase = true)) return@filter false
-                if (stream.isExternal == true) return@filter TranscodePlanResolver.isDeliverableTextSubtitle(stream.codec) || stream.codec.isNullOrBlank()
-                includeEmbeddedTextSubs && TranscodePlanResolver.isDeliverableTextSubtitle(stream.codec)
-            }
-            .filter { it.index != null }
-
-        val preferredStreamIndex: Int? = if (burnInActive || candidateStreams.isEmpty()) {
-            null
-        } else {
-            val pseudoTracks = candidateStreams.mapNotNull { s ->
-                val idx = s.index ?: return@mapNotNull null
-                EngineTrack(
-                    id = idx,
-                    type = "sub",
-                    title = s.displayTitle?.takeIf { it.isNotBlank() } ?: s.title,
-                    lang = s.language,
-                    external = s.isExternal == true,
-                    selected = false
-                )
-            }
-            SubtitleTrackMatcher.selectBestTrack(
-                tracks = pseudoTracks,
-                savedPreference = savedPreference,
-                languagePreference = languagePreference,
-                mediaStreams = selectedSource.mediaStreams.orEmpty(),
-                mediaDefaultStreamIndex = selectedSource.defaultSubtitleStreamIndex,
-                awaitingExternalSubtitles = false
-            )?.takeIf { it >= 0 }
-        }
-
-        return candidateStreams.mapNotNull { stream ->
-            val idx = stream.index ?: return@mapNotNull null
-            val delivery = stream.deliveryUrl?.takeIf { it.isNotBlank() }
-            val targetExt = TranscodePlanResolver.preferredSubtitleExtension(stream.codec, engineKind)
-            val useDirectDelivery = delivery != null && engineKind != EngineKind.EXO
-            val subUrl = if (useDirectDelivery) {
-                JellyfinUrls.resolveServerRelativeUrl(serverUrl, delivery)
-            } else {
-                apiClient.subtitleUrl(serverUrl, detail.id, selectedSource.id, idx, targetExt)
-            }
-            val effectiveCodec = if (useDirectDelivery) stream.codec else targetExt
-            ExternalSubtitle(
-                url = subUrl,
-                title = stream.displayTitle?.takeIf { it.isNotBlank() } ?: stream.title,
-                lang = stream.language,
-                codec = effectiveCodec,
-                isDefault = preferredStreamIndex != null && idx == preferredStreamIndex
-            )
-        }
     }
 
     private fun stopActiveServerEncodingAsync() {

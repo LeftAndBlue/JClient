@@ -45,7 +45,7 @@ class GlobalSearchDialogFragment : DialogFragment() {
     }
 
     private lateinit var adapter: GlobalSearchAdapter
-    private val keyThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
+    private val keyThrottle = com.jmgo.jellylite.tvremote.RemoteKeyThrottle.eased()
     private var pressedConfirmView: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {

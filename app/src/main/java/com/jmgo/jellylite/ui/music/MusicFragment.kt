@@ -13,15 +13,16 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentMusicBinding
+import com.jmgo.jellylite.tvremote.RemoteBackCoordinator
+import com.jmgo.jellylite.tvremote.RemoteKeyEvent
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.PosterCardStyle
@@ -32,21 +33,22 @@ import kotlinx.coroutines.launch
 /**
  * 专辑 / 歌曲列表页（DESIGN §1.2 & §6 M3）。
  */
-class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
+class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), RemoteKeyHandler {
 
     private val viewModel: MusicViewModel by viewModels {
         ViewModelFactories.music(appContainer())
     }
 
     private lateinit var albumAdapter: PosterAdapter
-    private lateinit var albumGridManager: GridLayoutManager
     private lateinit var trackAdapter: TrackAdapter
 
     private var libraryId: String = ""
     private var baseTitle: String = ""
     private var initialAlbumId: String? = null
     private var rawTracks: List<BaseItemDto> = emptyList()
-    private var consumedBackDown: Boolean = false
+    private val backCoordinator = RemoteBackCoordinator(
+        onInterceptBack = ::handleMusicBackStep
+    )
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -56,17 +58,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (!handleMusicBackStep()) {
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                    }
-                }
-            }
-        )
+        backCoordinator.attach(requireActivity().onBackPressedDispatcher, viewLifecycleOwner)
         libraryId = arguments?.getString(ARG_LIBRARY_ID).orEmpty()
         baseTitle = arguments?.getString(ARG_TITLE).orEmpty().ifBlank { getString(R.string.music_mode_albums) }
         initialAlbumId = arguments?.getString(ARG_ALBUM_ID)
@@ -85,18 +77,12 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
-        albumGridManager = GridLayoutManager(requireContext(), DeviceFormFactor.albumGridSpan(requireContext()))
-        binding.rvAlbums.layoutManager = albumGridManager
+        binding.rvAlbums.configureGrid(
+            spanCount = DeviceFormFactor.albumGridSpan(requireContext()),
+            prefetchThreshold = PREFETCH_THRESHOLD,
+            onNearEnd = { viewModel.loadNextPage() }
+        )
         binding.rvAlbums.adapter = albumAdapter
-        binding.rvAlbums.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val lastVisible = albumGridManager.findLastVisibleItemPosition()
-                val total = albumAdapter.itemCount
-                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
-                    viewModel.loadNextPage()
-                }
-            }
-        })
 
         val trackLayoutManager = LinearLayoutManager(requireContext())
         binding.rvTracks.layoutManager = trackLayoutManager
@@ -152,7 +138,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        albumGridManager.spanCount = DeviceFormFactor.albumGridSpan(requireContext())
+        binding.rvAlbums.updateSpanCount(DeviceFormFactor.albumGridSpan(requireContext()))
     }
 
     private fun render(state: MusicUiState) {
@@ -226,28 +212,8 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         }
     }
 
-    override fun onKey(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) {
-                if (consumedBackDown) {
-                    consumedBackDown = false
-                    return true
-                }
-                return false
-            }
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount > 0 && consumedBackDown) {
-                    return true
-                }
-                if (handleMusicBackStep()) {
-                    consumedBackDown = true
-                    return true
-                }
-                consumedBackDown = false
-                return false
-            }
-        }
-        return false
+    override fun onRemoteKey(event: RemoteKeyEvent): Boolean {
+        return backCoordinator.onRemoteKey(event)
     }
 
     private fun isTopMenuView(target: View): Boolean {
@@ -284,7 +250,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
     }
 
     override fun onDestroyView() {
-        consumedBackDown = false
+        backCoordinator.reset()
         super.onDestroyView()
     }
 

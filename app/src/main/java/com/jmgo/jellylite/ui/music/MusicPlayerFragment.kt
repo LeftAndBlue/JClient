@@ -152,7 +152,7 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (event.action == KeyEvent.ACTION_DOWN) {
                         val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                        val easedT = com.jmgo.jellylite.ui.common.RemoteRepeatEasing.cubicEaseInOut(
+                        val easedT = com.jmgo.jellylite.tvremote.RemoteRepeatEasing.cubicEaseInOut(
                             (event.repeatCount.toFloat() / 10f).coerceIn(0f, 1f)
                         )
                         val step = (5 + kotlin.math.round(13f * easedT).toInt()).coerceIn(5, 18)

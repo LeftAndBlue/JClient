@@ -1,4 +1,4 @@
-package com.jmgo.jellylite.player.video
+package com.jmgo.jellylite.player.subtitle
 
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaStream

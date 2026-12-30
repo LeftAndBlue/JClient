@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.ui.common
 
+import com.jmgo.jellylite.tvremote.RemoteRepeatEasing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

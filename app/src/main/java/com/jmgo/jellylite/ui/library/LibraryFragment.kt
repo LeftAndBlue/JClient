@@ -13,15 +13,16 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.FragmentLibraryBinding
+import com.jmgo.jellylite.tvremote.RemoteKey
+import com.jmgo.jellylite.tvremote.RemoteKeyEvent
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
+import com.jmgo.jellylite.tvremote.RemoteKeyThrottle
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
-import com.jmgo.jellylite.ui.common.KeyThrottle
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.PosterCardStyle
@@ -35,17 +36,16 @@ import kotlinx.coroutines.launch
 /**
  * 影视海报墙网格（5 列、顶部筛选排序栏、60ms 方向键节流与长按快捷操作，DESIGN §1.2, §2, §5）。
  */
-class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandler {
+class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), RemoteKeyHandler {
 
     private val viewModel: LibraryViewModel by viewModels {
         ViewModelFactories.library(appContainer())
     }
 
     private lateinit var adapter: PosterAdapter
-    private lateinit var gridLayoutManager: GridLayoutManager
     private lateinit var recentAdapter: PosterAdapter
     private lateinit var topRatedAdapter: PosterAdapter
-    private val keyThrottle = KeyThrottle.eased(
+    private val keyThrottle = RemoteKeyThrottle.eased(
         maxIntervalMs = 175L,
         minIntervalMs = 95L,
         rampDurationMs = 900L
@@ -79,19 +79,12 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
-        val span = DeviceFormFactor.landscapeGridSpan(requireContext())
-        gridLayoutManager = GridLayoutManager(requireContext(), span)
-        binding.rvPosters.layoutManager = gridLayoutManager
+        binding.rvPosters.configureGrid(
+            spanCount = DeviceFormFactor.landscapeGridSpan(requireContext()),
+            prefetchThreshold = PREFETCH_THRESHOLD,
+            onNearEnd = { viewModel.loadNextPage() }
+        )
         binding.rvPosters.adapter = adapter
-        binding.rvPosters.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val lastVisible = gridLayoutManager.findLastVisibleItemPosition()
-                val total = adapter.itemCount
-                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
-                    viewModel.loadNextPage()
-                }
-            }
-        })
 
         recentAdapter = PosterAdapter(
             cardStyle = PosterCardStyle.LANDSCAPE_SHELF,
@@ -200,27 +193,21 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         viewModel.initAndLoad(libraryId, collectionType)
     }
 
-    override fun onKey(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
-            code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_LEFT ||
-            code == KeyEvent.KEYCODE_DPAD_RIGHT
-
-        if (event.action == KeyEvent.ACTION_UP && isDpadDir) {
+    override fun onRemoteKey(event: RemoteKeyEvent): Boolean {
+        if (event.isActionUp && event.key.isDirectional) {
             keyThrottle.reset()
             return false
         }
 
-        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (!event.isActionDown) return false
 
-        if (isDpadDir && event.repeatCount > 0) {
-            if (!keyThrottle.shouldAccept(code)) {
+        if (event.key.isDirectional && event.isRepeatDown) {
+            if (!keyThrottle.shouldAccept(event.keyCode)) {
                 return true
             }
         }
 
-        if (code == KeyEvent.KEYCODE_MENU) {
+        if (event.key == RemoteKey.MENU) {
             val focused = view?.findFocus()
             val inFilterBar = focused != null && isViewInsideFilterBar(focused)
             if (inFilterBar) {
@@ -371,7 +358,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        gridLayoutManager.spanCount = DeviceFormFactor.landscapeGridSpan(requireContext())
+        binding.rvPosters.updateSpanCount(DeviceFormFactor.landscapeGridSpan(requireContext()))
     }
 
     override fun onResume() {

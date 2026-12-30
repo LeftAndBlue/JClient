@@ -153,7 +153,7 @@
         android:layout_marginTop="12dp"
         android:layout_weight="1">
 
-        <com.jmgo.jellylite.ui.common.TvGridRecyclerView
+        <com.jmgo.jellylite.tvremote.TvDpadGridView
             android:id="@+id/rv_albums"
             android:layout_width="match_parent"
             android:layout_height="match_parent"

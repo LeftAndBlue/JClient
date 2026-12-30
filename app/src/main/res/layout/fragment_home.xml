@@ -31,7 +31,7 @@
             android:layout_height="match_parent">
 
             <!-- 推荐：继续观看 / 接下来（16:9 横卡）+ 动态媒体库货架 + 高分推荐 -->
-            <com.jmgo.jellylite.ui.common.TvScrollView
+            <com.jmgo.jellylite.tvremote.TvScrollView
                 android:id="@+id/scroll_recommended"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -229,7 +229,7 @@
                         android:text="@string/home_section_resume"
                         android:visibility="gone" />
 
-                    <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+                    <com.jmgo.jellylite.tvremote.TvDpadShelfView
                         android:id="@+id/rv_resume"
                         style="@style/Widget.JellyLite.Shelf"
                         android:visibility="gone" />
@@ -240,7 +240,7 @@
                         android:text="@string/home_section_next_up"
                         android:visibility="gone" />
 
-                    <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+                    <com.jmgo.jellylite.tvremote.TvDpadShelfView
                         android:id="@+id/rv_next_up"
                         style="@style/Widget.JellyLite.Shelf"
                         android:visibility="gone" />
@@ -261,7 +261,7 @@
                         android:text="@string/home_section_recently_added"
                         android:visibility="gone" />
 
-                    <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+                    <com.jmgo.jellylite.tvremote.TvDpadShelfView
                         android:id="@+id/rv_recently_added"
                         style="@style/Widget.JellyLite.Shelf"
                         android:visibility="gone" />
@@ -272,14 +272,14 @@
                         android:text="@string/home_section_top_rated"
                         android:visibility="gone" />
 
-                    <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+                    <com.jmgo.jellylite.tvremote.TvDpadShelfView
                         android:id="@+id/rv_top_rated"
                         style="@style/Widget.JellyLite.Shelf"
                         android:visibility="gone" />
 
                 </LinearLayout>
 
-            </com.jmgo.jellylite.ui.common.TvScrollView>
+            </com.jmgo.jellylite.tvremote.TvScrollView>
 
             <!-- 电影 / 剧集 / 音乐：分类海报网格与音乐全部歌曲列表 -->
             <LinearLayout
@@ -345,7 +345,7 @@
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
-                    <com.jmgo.jellylite.ui.common.TvGridRecyclerView
+                    <com.jmgo.jellylite.tvremote.TvDpadGridView
                         android:id="@+id/rv_category"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"

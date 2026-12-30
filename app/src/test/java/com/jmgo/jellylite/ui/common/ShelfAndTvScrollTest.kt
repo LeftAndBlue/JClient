@@ -1,6 +1,8 @@
 package com.jmgo.jellylite.ui.common
 
 import androidx.recyclerview.widget.RecyclerView
+import com.jmgo.jellylite.tvremote.TvGridFocusMath
+import com.jmgo.jellylite.tvremote.TvScrollMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,17 +12,17 @@ class ShelfAndTvScrollTest {
 
     @Test
     fun shelfBoundaryBlocksStartAndEndOnly() {
-        assertTrue(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 0, itemCount = 5, isMovingEnd = false))
-        assertFalse(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 0, itemCount = 5, isMovingEnd = true))
+        assertTrue(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 0, itemCount = 5, isMovingEnd = false))
+        assertFalse(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 0, itemCount = 5, isMovingEnd = true))
 
-        assertTrue(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 4, itemCount = 5, isMovingEnd = true))
-        assertFalse(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 4, itemCount = 5, isMovingEnd = false))
+        assertTrue(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 4, itemCount = 5, isMovingEnd = true))
+        assertFalse(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 4, itemCount = 5, isMovingEnd = false))
 
-        assertFalse(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 2, itemCount = 5, isMovingEnd = false))
-        assertFalse(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 2, itemCount = 5, isMovingEnd = true))
+        assertFalse(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 2, itemCount = 5, isMovingEnd = false))
+        assertFalse(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 2, itemCount = 5, isMovingEnd = true))
 
-        assertFalse(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = RecyclerView.NO_POSITION, itemCount = 5, isMovingEnd = true))
-        assertFalse(ShelfRecyclerView.isHorizontalBoundaryBlocked(position = 0, itemCount = 0, isMovingEnd = false))
+        assertFalse(TvGridFocusMath.isHorizontalBoundaryBlocked(position = RecyclerView.NO_POSITION, itemCount = 5, isMovingEnd = true))
+        assertFalse(TvGridFocusMath.isHorizontalBoundaryBlocked(position = 0, itemCount = 0, isMovingEnd = false))
     }
 
     @Test

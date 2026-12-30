@@ -1,5 +1,6 @@
 package com.jmgo.jellylite.ui.common
 
+import com.jmgo.jellylite.tvremote.RemoteKeyThrottle as KeyThrottle
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

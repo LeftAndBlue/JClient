@@ -14,14 +14,14 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.FragmentPosterWallBinding
+import com.jmgo.jellylite.tvremote.RemoteBackCoordinator
+import com.jmgo.jellylite.tvremote.RemoteKeyEvent
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
+import com.jmgo.jellylite.tvremote.RemoteKeyThrottle
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
-import com.jmgo.jellylite.ui.common.KeyThrottle
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -33,22 +33,22 @@ import kotlinx.coroutines.launch
 /**
  * 无侧边栏全屏纯海报墙页：全屏铺满资源海报，支持轻量化顶部分类与全局搜索。
  */
-class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), KeyHandler {
+class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), RemoteKeyHandler {
 
     private val viewModel: PosterWallViewModel by viewModels {
         ViewModelFactories.posterWall(appContainer())
     }
 
     private lateinit var adapter: PosterWallAdapter
-    private lateinit var gridLayoutManager: GridLayoutManager
-    // 垂直 2:3 海报网格单行高度较大，限制连按最低间隔 95ms 确保布局与滚动严密跟手
-    private val keyThrottle = KeyThrottle.eased(
+    private val keyThrottle = RemoteKeyThrottle.eased(
         maxIntervalMs = 175L,
         minIntervalMs = 95L,
         rampDurationMs = 900L
     )
     private var requestedInitialFocus = false
-    private var consumedBackDown = false
+    private val backCoordinator = RemoteBackCoordinator(
+        onInterceptBack = ::returnFocusToTopMenuIfNeeded
+    )
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -58,17 +58,7 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (!returnFocusToTopMenuIfNeeded()) {
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                    }
-                }
-            }
-        )
+        backCoordinator.attach(requireActivity().onBackPressedDispatcher, viewLifecycleOwner)
 
         val isTv = DeviceFormFactor.isTv(requireContext())
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
@@ -104,21 +94,12 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
             onLongClick = { entry -> showContextDialog(entry) },
             onClick = { entry -> openItem(entry) }
         )
-        gridLayoutManager = GridLayoutManager(
-            requireContext(),
-            PosterWallViewModel.calculateWallSpan(resources.configuration.screenWidthDp)
+        binding.rvPosterWall.configureGrid(
+            spanCount = PosterWallViewModel.calculateWallSpan(resources.configuration.screenWidthDp),
+            prefetchThreshold = PREFETCH_THRESHOLD,
+            onNearEnd = { viewModel.loadNextPage() }
         )
-        binding.rvPosterWall.layoutManager = gridLayoutManager
         binding.rvPosterWall.adapter = adapter
-        binding.rvPosterWall.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val lastVisible = gridLayoutManager.findLastVisibleItemPosition()
-                val total = adapter.itemCount
-                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
-                    viewModel.loadNextPage()
-                }
-            }
-        })
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -138,42 +119,17 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        gridLayoutManager.spanCount = PosterWallViewModel.calculateWallSpan(newConfig.screenWidthDp)
+        binding.rvPosterWall.updateSpanCount(PosterWallViewModel.calculateWallSpan(newConfig.screenWidthDp))
     }
 
-    override fun onKey(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        if (code == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) {
-                if (consumedBackDown) {
-                    consumedBackDown = false
-                    return true
-                }
-                return false
-            }
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount > 0 && consumedBackDown) {
-                    return true
-                }
-                if (returnFocusToTopMenuIfNeeded()) {
-                    consumedBackDown = true
-                    return true
-                }
-                consumedBackDown = false
-                return false
-            }
-        }
-        val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
-            code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_LEFT ||
-            code == KeyEvent.KEYCODE_DPAD_RIGHT
-
-        if (event.action == KeyEvent.ACTION_UP && isDpadDir) {
+    override fun onRemoteKey(event: RemoteKeyEvent): Boolean {
+        if (backCoordinator.onRemoteKey(event)) return true
+        if (event.isActionUp && event.key.isDirectional) {
             keyThrottle.reset()
             return false
         }
-        if (event.action != KeyEvent.ACTION_DOWN) return false
-        if (isDpadDir && event.repeatCount > 0 && !keyThrottle.shouldAccept(code)) {
+        if (!event.isActionDown) return false
+        if (event.key.isDirectional && event.isRepeatDown && !keyThrottle.shouldAccept(event.keyCode)) {
             return true
         }
         return false
@@ -208,7 +164,7 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Key
     }
 
     override fun onDestroyView() {
-        consumedBackDown = false
+        backCoordinator.reset()
         super.onDestroyView()
     }
 

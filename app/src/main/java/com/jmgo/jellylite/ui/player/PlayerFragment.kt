@@ -42,9 +42,13 @@ import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.mpv.MpvEngine
+import com.jmgo.jellylite.player.subtitle.SubtitleLoadState
+import com.jmgo.jellylite.tvremote.PlayerRemoteKeyPolicy
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
+import com.jmgo.jellylite.tvremote.RemoteKeyMapper
+import com.jmgo.jellylite.tvremote.RemoteKeyThrottle
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.UiAnimations
@@ -61,7 +65,7 @@ import java.util.Locale
  * 全屏视频播放页（支持 SurfaceView、Exo SubtitleView、Trickplay 进度预览与遥控器快操作，DESIGN §1.2, §4.3, §5）。
  */
 @OptIn(markerClass = [UnstableApi::class])
-class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler {
+class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHandler {
 
     private val viewModel: PlayerViewModel by viewModels {
         ViewModelFactories.player(appContainer())
@@ -90,7 +94,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     private var consumedBackDown = false
     private var preBoostSpeed: Double? = null
     private var lastRenderedPaused: Boolean? = null
-    private val panelKeyThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
+    private val panelKeyThrottle = RemoteKeyThrottle.eased()
     private var nextCountdownJob: Job? = null
     private var pendingNextEpisode: BaseItemDto? = null
     private var lastRenderedMediaSheetItemId: String? = null
@@ -276,8 +280,6 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         binding.layoutPlayerMediaSheet.clipToOutline = true
         binding.layoutPlayerPanel.outlineProvider = ViewOutlineProvider.BACKGROUND
         binding.layoutPlayerPanel.clipToOutline = true
-        binding.rvMediaSheet.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvMediaSheet.adapter = mediaCardAdapter
         mediaSheetController = PlayerMediaSheetController(
             context = requireContext(),
@@ -538,6 +540,20 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                 }
                 launch {
                     viewModel.engineState.map { it.subtitleTracks }.distinctUntilChanged().collect {
+                        if (activePanel == ActivePanel.SUBTITLE) {
+                            renderActivePanel()
+                        }
+                    }
+                }
+                launch {
+                    viewModel.asyncSubtitleTracks.collect {
+                        if (activePanel == ActivePanel.SUBTITLE) {
+                            renderActivePanel()
+                        }
+                    }
+                }
+                launch {
+                    viewModel.subtitleLoadState.collect {
                         if (activePanel == ActivePanel.SUBTITLE) {
                             renderActivePanel()
                         }
@@ -1004,8 +1020,16 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
                         scheduleHideTouchHud()
                     }
                 )
+                val loadState = viewModel.subtitleLoadState.value
                 for (track in viewModel.displaySubtitleTracks()) {
-                    val label = formatTrackLabel(track, fallbackPrefix = "字幕")
+                    val baseLabel = formatTrackLabel(track, fallbackPrefix = "字幕")
+                    val label = when {
+                        loadState is SubtitleLoadState.Loading && loadState.trackId == track.id ->
+                            "$baseLabel · 加载中…"
+                        loadState is SubtitleLoadState.Error && loadState.trackId == track.id ->
+                            "$baseLabel · 加载失败"
+                        else -> baseLabel
+                    }
                     container.addView(
                         buildOptionRow(
                             label = label,
@@ -1233,7 +1257,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
         )
         wrapper.addView(posRow)
 
-        if (viewModel.activeEngine.value is MpvEngine) {
+        if (viewModel.supportsSubtitleDelay()) {
             val curDelay = viewModel.subtitleDelaySec.value
             val delayStr = String.format(Locale.US, "%+.1fs", curDelay).replace("+0.0s", "0.0s")
             addSectionTitle("${getString(R.string.player_sub_delay_label)}（$delayStr）")
@@ -1432,19 +1456,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), KeyHandler 
     }
 
     private fun mapKeyCode(keyCode: Int): PlayerRemoteKeyPolicy.Key {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> PlayerRemoteKeyPolicy.Key.UP
-            KeyEvent.KEYCODE_DPAD_DOWN -> PlayerRemoteKeyPolicy.Key.DOWN
-            KeyEvent.KEYCODE_DPAD_LEFT -> PlayerRemoteKeyPolicy.Key.LEFT
-            KeyEvent.KEYCODE_DPAD_RIGHT -> PlayerRemoteKeyPolicy.Key.RIGHT
-            KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER -> PlayerRemoteKeyPolicy.Key.OK
-            KeyEvent.KEYCODE_BACK -> PlayerRemoteKeyPolicy.Key.BACK
-            KeyEvent.KEYCODE_MENU -> PlayerRemoteKeyPolicy.Key.MENU
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> PlayerRemoteKeyPolicy.Key.MEDIA_PLAY_PAUSE
-            else -> PlayerRemoteKeyPolicy.Key.OTHER
-        }
+        return PlayerRemoteKeyPolicy.fromRemoteKey(RemoteKeyMapper.mapKeyCode(keyCode))
     }
 
     /**

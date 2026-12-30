@@ -21,6 +21,8 @@ import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineState
 import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.engine.PlaybackEngine
+import com.jmgo.jellylite.player.mpv.MpvEngine
+import com.jmgo.jellylite.player.subtitle.SubtitleLoadState
 import com.jmgo.jellylite.player.trickplay.TrickplayFrame
 import com.jmgo.jellylite.player.trickplay.TrickplayFrameLocator
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
@@ -112,6 +114,13 @@ class PlayerViewModel(
     val isBurnInSubtitleActive: StateFlow<Boolean> = controller.activeBurnInTrackId
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val subtitleLoadState: StateFlow<SubtitleLoadState> = controller.subtitleLoadState
+
+    val asyncSubtitleTracks: StateFlow<List<EngineTrack>> = controller.asyncSubtitleTracks
+
+    fun supportsSubtitleDelay(): Boolean =
+        activeEngine.value is MpvEngine || controller.activeAsyncSubtitleTrackId.value != null
 
     val subtitleScale: StateFlow<Double> = subtitleStyle
         .map { it.scale }
@@ -208,13 +217,16 @@ class PlayerViewModel(
         viewModelScope.launch {
             combine(
                 engineState.map { it.subtitleTracks }.distinctUntilChanged(),
+                controller.asyncSubtitleTracks,
+                controller.activeAsyncSubtitleTrackId,
                 controller.burnInSubtitleTracks,
                 controller.activeBurnInTrackId
-            ) { liveTracks, burnInTracks, activeBurnId ->
+            ) { liveTracks, asyncTracks, activeAsyncId, burnInTracks, activeBurnId ->
                 when {
                     activeBurnId != null -> activeBurnId
+                    activeAsyncId != null -> activeAsyncId
                     liveTracks.isNotEmpty() -> liveTracks.firstOrNull { it.selected }?.id ?: -1
-                    burnInTracks.isNotEmpty() -> -1
+                    asyncTracks.isNotEmpty() || burnInTracks.isNotEmpty() -> -1
                     else -> null
                 }
             }.collect { resolvedId ->
@@ -488,17 +500,32 @@ class PlayerViewModel(
 
     fun displaySubtitleTracks(): List<EngineTrack> {
         val burnIn = controller.burnInSubtitleTracks.value
+        val asyncTracks = controller.asyncSubtitleTracks.value
         val live = engineState.value.subtitleTracks
-        if (burnIn.isNotEmpty()) {
+        val combined = buildList {
             val activeBurnId = controller.activeBurnInTrackId.value
-            val normalizedLive = if (activeBurnId != null) {
-                live.map { it.copy(selected = false) }
-            } else {
-                live
+            val activeAsyncId = controller.activeAsyncSubtitleTrackId.value
+            if (live.isNotEmpty()) {
+                val normalizedLive = if (activeBurnId != null || activeAsyncId != null) {
+                    live.map { it.copy(selected = false) }
+                } else {
+                    live
+                }
+                addAll(normalizedLive)
             }
-            return normalizedLive + burnIn
+            if (asyncTracks.isNotEmpty()) {
+                val normalizedAsync = if (activeBurnId != null) {
+                    asyncTracks.map { it.copy(selected = false) }
+                } else {
+                    asyncTracks
+                }
+                addAll(normalizedAsync)
+            }
+            if (burnIn.isNotEmpty()) {
+                addAll(burnIn)
+            }
         }
-        if (live.isNotEmpty()) return live
+        if (combined.isNotEmpty()) return combined
         return buildFallbackTracks(currentItem.value, "Subtitle")
     }
 
@@ -699,11 +726,11 @@ class PlayerViewModel(
             if (repeatCount >= 16) return maxMs
             val interpolated = if (repeatCount <= 6) {
                 val t = repeatCount.toFloat() / 6f
-                val eased = com.jmgo.jellylite.ui.common.RemoteRepeatEasing.cubicEaseInOut(t)
+                val eased = com.jmgo.jellylite.tvremote.RemoteRepeatEasing.cubicEaseInOut(t)
                 baseMs + (midMs - baseMs) * eased
             } else {
                 val t = (repeatCount - 6).toFloat() / 10f
-                val eased = com.jmgo.jellylite.ui.common.RemoteRepeatEasing.cubicEaseInOut(t)
+                val eased = com.jmgo.jellylite.tvremote.RemoteRepeatEasing.cubicEaseInOut(t)
                 midMs + (maxMs - midMs) * eased
             }
             val roundedSec = (interpolated / 1000.0).let { kotlin.math.round(it).toLong() }

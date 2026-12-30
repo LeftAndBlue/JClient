@@ -1,4 +1,4 @@
-package com.jmgo.jellylite.ui.common
+package com.jmgo.jellylite.tvremote
 
 import kotlin.math.roundToLong
 
@@ -34,14 +34,6 @@ object RemoteRepeatEasing {
         return x * x
     }
 
-    /**
-     * 按长按持续时长计算当前方向键连发的有效节流间隔（ms）。
-     *
-     * @param elapsedHoldMs 同一方向连续按住的时长（ms）
-     * @param maxIntervalMs 起步间隔（较慢，防误滑过头）
-     * @param minIntervalMs 满速间隔（高速顺滑浏览）
-     * @param rampDurationMs 从起步平滑加速到满速的持续时间（ms）
-     */
     fun computeRepeatIntervalMs(
         elapsedHoldMs: Long,
         maxIntervalMs: Long = DEFAULT_EASED_MAX_INTERVAL_MS,
@@ -56,9 +48,6 @@ object RemoteRepeatEasing {
         return (high - (high - low) * eased).roundToLong().coerceIn(low, high)
     }
 
-    /**
-     * 根据长按连发次数自适应收紧焦点过渡时长，让连续长按切换保持跟手不拖尾。
-     */
     fun computeFocusTransitionDurationMs(
         repeatCount: Int,
         baseDurationMs: Long = 175L,

@@ -8,6 +8,7 @@ import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.ChapterInfoDto
+import com.jmgo.jellylite.tvremote.TvDpadShelfView
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import java.util.Locale
@@ -107,13 +108,29 @@ class PlayerMediaSheetController(
     }
 
     fun scrollAndFocus(targetIndex: Int, isSheetStillOpen: () -> Boolean) {
-        val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
         val count = adapter.itemCount
         if (count <= 0) return
 
         cancelPendingScrollAndFocus()
 
         val safeIdx = targetIndex.coerceIn(0, count - 1)
+        val shelf = recyclerView as? TvDpadShelfView
+        if (shelf != null) {
+            shelf.setSelectedPosition(safeIdx)
+            val focusRunnable = Runnable {
+                pendingFocusRunnable = null
+                if (!isSheetStillOpen()) return@Runnable
+                if (DeviceFormFactor.isTv(context)) {
+                    shelf.findViewHolderForAdapterPosition(safeIdx)?.itemView?.requestFocus()
+                        ?: shelf.scrollToAndFocus(safeIdx, requestFocus = true)
+                }
+            }
+            pendingFocusRunnable = focusRunnable
+            shelf.post(focusRunnable)
+            return
+        }
+
+        val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
         val offsetPx = (20 * context.resources.displayMetrics.density).toInt()
         lm.scrollToPositionWithOffset(safeIdx, offsetPx)
 

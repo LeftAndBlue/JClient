@@ -23,13 +23,13 @@ import coil3.request.crossfade
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentDetailBinding
+import com.jmgo.jellylite.tvremote.TvScrollMath
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.MediaTitleFormatter
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
 import com.jmgo.jellylite.ui.common.PosterCardStyle
-import com.jmgo.jellylite.ui.common.TvScrollMath
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.person.PersonFragment
@@ -101,20 +101,9 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
         }
 
-        binding.rvSeasons.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvSeasons.adapter = seasonAdapter
-
-        binding.rvEpisodes.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvEpisodes.adapter = episodeAdapter
-
-        binding.rvPeople.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvPeople.adapter = peopleAdapter
-
-        binding.rvSimilar.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         binding.rvSimilar.adapter = similarAdapter
 
         val isTv = DeviceFormFactor.isTv(requireContext())
@@ -421,21 +410,16 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
 
         if (state.episodeListRevision != lastScrolledEpisodeRevision) {
             lastScrolledEpisodeRevision = state.episodeListRevision
-            val offsetPx = (16 * resources.displayMetrics.density).toInt()
             if (hasSeasons && state.selectedSeasonIndex >= 0) {
                 val seasonIdx = state.selectedSeasonIndex
                 binding.rvSeasons.post {
-                    val b = bindingOrNull ?: return@post
-                    (b.rvSeasons.layoutManager as? LinearLayoutManager)
-                        ?.scrollToPositionWithOffset(seasonIdx, offsetPx)
+                    bindingOrNull?.rvSeasons?.scrollToAndFocus(seasonIdx, requestFocus = false)
                 }
             }
             if (hasEpisodes && state.targetEpisodeIndex >= 0) {
                 val epIdx = state.targetEpisodeIndex
                 binding.rvEpisodes.post {
-                    val b = bindingOrNull ?: return@post
-                    (b.rvEpisodes.layoutManager as? LinearLayoutManager)
-                        ?.scrollToPositionWithOffset(epIdx, offsetPx)
+                    bindingOrNull?.rvEpisodes?.scrollToAndFocus(epIdx, requestFocus = false)
                 }
             }
         }

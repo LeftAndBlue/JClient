@@ -33,7 +33,6 @@ class PersonFragment : BaseBindingFragment<FragmentPersonBinding>() {
     }
 
     private lateinit var adapter: PosterAdapter
-    private lateinit var gridLayoutManager: GridLayoutManager
 
     override fun inflateBinding(
         inflater: LayoutInflater,
@@ -66,8 +65,9 @@ class PersonFragment : BaseBindingFragment<FragmentPersonBinding>() {
         adapter = PosterAdapter { poster ->
             Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
         }
-        gridLayoutManager = GridLayoutManager(requireContext(), DeviceFormFactor.landscapeGridSpan(requireContext()))
-        binding.rvPersonWorks.layoutManager = gridLayoutManager
+        binding.rvPersonWorks.configureGrid(
+            spanCount = DeviceFormFactor.landscapeGridSpan(requireContext())
+        )
         binding.rvPersonWorks.adapter = adapter
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -83,7 +83,7 @@ class PersonFragment : BaseBindingFragment<FragmentPersonBinding>() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        gridLayoutManager.spanCount = DeviceFormFactor.landscapeGridSpan(requireContext())
+        binding.rvPersonWorks.updateSpanCount(DeviceFormFactor.landscapeGridSpan(requireContext()))
     }
 
     private fun render(state: PersonUiState) {

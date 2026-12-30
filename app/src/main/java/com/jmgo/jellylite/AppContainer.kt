@@ -22,6 +22,8 @@ import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.livetv.LiveTvSession
 import com.jmgo.jellylite.player.mpv.MpvEngine
 import com.jmgo.jellylite.player.music.MusicPlayer
+import com.jmgo.jellylite.player.subtitle.SubtitleRepository
+import com.jmgo.jellylite.player.subtitle.SubtitleSessionController
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
 import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.player.video.PlaybackSafetyGuard
@@ -133,6 +135,19 @@ class AppContainer(context: Context) {
         )
     }
 
+    val subtitleRepository: SubtitleRepository by lazy {
+        SubtitleRepository(baseOkHttpClient = okHttpClient)
+    }
+
+    val subtitleSessionController: SubtitleSessionController by lazy {
+        SubtitleSessionController(
+            apiClient = apiClient,
+            subtitleRepository = subtitleRepository,
+            playbackSettings = playbackSettings,
+            scope = appScope
+        )
+    }
+
     val videoPlaybackController: VideoPlaybackController by lazy {
         VideoPlaybackController(
             context = appContext,
@@ -145,6 +160,7 @@ class AppContainer(context: Context) {
             coordinator = playbackCoordinator,
             audioOutputPolicy = audioOutputPolicy,
             playbackSettings = playbackSettings,
+            subtitleController = subtitleSessionController,
             swrCache = swrCache,
             scope = appScope
         )

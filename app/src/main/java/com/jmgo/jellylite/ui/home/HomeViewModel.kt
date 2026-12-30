@@ -10,7 +10,7 @@ import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.player.video.PlaybackReporter
-import com.jmgo.jellylite.ui.common.FocusMemory
+import com.jmgo.jellylite.tvremote.FocusMemory
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

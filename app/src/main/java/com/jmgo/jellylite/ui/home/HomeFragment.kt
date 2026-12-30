@@ -20,7 +20,6 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
@@ -29,9 +28,14 @@ import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentHomeBinding
 import com.jmgo.jellylite.databinding.ItemHomeLibraryShelfBinding
+import com.jmgo.jellylite.tvremote.RemoteBackCoordinator
+import com.jmgo.jellylite.tvremote.RemoteKey
+import com.jmgo.jellylite.tvremote.RemoteKeyEvent
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
+import com.jmgo.jellylite.tvremote.RemoteKeyThrottle
+import com.jmgo.jellylite.tvremote.TvDpadShelfView
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -57,7 +61,7 @@ import kotlinx.coroutines.launch
  * Jellyfin 影院级首页：静态氛围底图 + 单行极简顶栏 + 横竖混排货架与按媒体库拆行。
  * 其余 Tab（电影 / 剧集 / 音乐）展示全宽分类海报网格与歌曲列表。
  */
-class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
+class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandler {
 
     private val viewModel: HomeViewModel by viewModels {
         ViewModelFactories.home(appContainer())
@@ -90,16 +94,18 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     private lateinit var topRatedAdapter: HomeMediaCardAdapter
     private val shelfHolders: LinkedHashMap<String, LibraryShelfViewHolder> = LinkedHashMap()
     private lateinit var categoryAdapter: PosterWallAdapter
-    private lateinit var categoryLayoutManager: GridLayoutManager
     private lateinit var musicTrackAdapter: TrackAdapter
     private lateinit var musicTrackLayoutManager: LinearLayoutManager
-    private val categoryKeyThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased(
+    private val categoryKeyThrottle = RemoteKeyThrottle.eased(
         maxIntervalMs = 175L,
         minIntervalMs = 95L,
         rampDurationMs = 900L
     )
     private var pendingFocusRestore: Boolean = false
-    private var consumedBackDown: Boolean = false
+    private val backCoordinator = RemoteBackCoordinator(
+        reenableAfterPassthrough = true,
+        onInterceptBack = ::returnFocusToTopMenuIfNeeded
+    )
     private val topBarGlobalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
         if (newFocus != null && isTopMenuView(newFocus)) {
             showTopBarImmediate()
@@ -127,18 +133,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (!returnFocusToTopMenuIfNeeded()) {
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
-                }
-            }
-        )
+        backCoordinator.attach(requireActivity().onBackPressedDispatcher, viewLifecycleOwner)
 
         resumeAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
             val card = resumeCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
@@ -172,18 +167,12 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         setupHorizontalRow(binding.rvRecentlyAdded, recentAdapter)
         setupHorizontalRow(binding.rvTopRated, topRatedAdapter)
 
-        categoryLayoutManager = GridLayoutManager(requireContext(), categorySpan())
-        binding.rvCategory.layoutManager = categoryLayoutManager
+        binding.rvCategory.configureGrid(
+            spanCount = categorySpan(),
+            prefetchThreshold = PREFETCH_THRESHOLD,
+            onNearEnd = { categoryViewModel.loadNextPage() }
+        )
         binding.rvCategory.adapter = categoryAdapter
-        binding.rvCategory.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val lastVisible = categoryLayoutManager.findLastVisibleItemPosition()
-                val total = categoryAdapter.itemCount
-                if (total > 0 && lastVisible >= total - PREFETCH_THRESHOLD) {
-                    categoryViewModel.loadNextPage()
-                }
-            }
-        })
 
         musicTrackLayoutManager = LinearLayoutManager(requireContext())
         binding.rvMusicTracks.layoutManager = musicTrackLayoutManager
@@ -298,7 +287,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        categoryLayoutManager.spanCount = categorySpan()
+        binding.rvCategory.updateSpanCount(categorySpan())
         applyTopbarResponsive()
     }
 
@@ -416,8 +405,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
-    private fun setupHorizontalRow(rv: RecyclerView, adapter: RecyclerView.Adapter<*>) {
-        rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+    private fun setupHorizontalRow(rv: TvDpadShelfView, adapter: RecyclerView.Adapter<*>) {
         rv.adapter = adapter
         rv.setHasFixedSize(false)
     }
@@ -799,44 +787,19 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
         }
     }
 
-    override fun onKey(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        if (code == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) {
-                if (consumedBackDown) {
-                    consumedBackDown = false
-                    return true
-                }
-                return false
-            }
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount > 0 && consumedBackDown) {
-                    return true
-                }
-                if (returnFocusToTopMenuIfNeeded()) {
-                    consumedBackDown = true
-                    return true
-                }
-                consumedBackDown = false
-                return false
-            }
-        }
-        val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
-            code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_LEFT ||
-            code == KeyEvent.KEYCODE_DPAD_RIGHT
-        if (event.action == KeyEvent.ACTION_UP && isDpadDir) {
+    override fun onRemoteKey(event: RemoteKeyEvent): Boolean {
+        if (backCoordinator.onRemoteKey(event)) return true
+        if (event.isActionUp && event.key.isDirectional) {
             categoryKeyThrottle.reset()
             return false
         }
-        if (event.action != KeyEvent.ACTION_DOWN) return false
-        if (isDpadDir && event.repeatCount > 0 && viewModel.selectedTab != 0) {
-            if (!categoryKeyThrottle.shouldAccept(code)) {
+        if (!event.isActionDown) return false
+        if (event.key.isDirectional && event.isRepeatDown && viewModel.selectedTab != 0) {
+            if (!categoryKeyThrottle.shouldAccept(event.keyCode)) {
                 return true
             }
         }
-        // 遥控器菜单键：快速回到当前分类 Tab
-        if (code == KeyEvent.KEYCODE_MENU) {
+        if (event.key == RemoteKey.MENU) {
             val b = bindingOrNull ?: return false
             showTopBarImmediate()
             if (viewModel.selectedTab == 0 && b.scrollRecommended.scrollY > 0) {
@@ -1069,7 +1032,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
 
     override fun onDestroyView() {
         bindingOrNull?.root?.viewTreeObserver?.removeOnGlobalFocusChangeListener(topBarGlobalFocusListener)
-        consumedBackDown = false
+        backCoordinator.reset()
         renderedAvatarUrl = null
         renderedBackdropUrl = null
         renderedHeroBackdropUrl = null

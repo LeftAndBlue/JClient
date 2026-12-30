@@ -11,6 +11,7 @@ import com.jmgo.jellylite.player.capability.DolbyAudioFormat
 import com.jmgo.jellylite.player.engine.EngineKind
 import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.engine.StreamStrategy
+import com.jmgo.jellylite.player.subtitle.SubtitleTrackMatcher
 
 /**
  * 统一规划单次播放的推流方式、服务端转码目标规格与字幕投递策略：

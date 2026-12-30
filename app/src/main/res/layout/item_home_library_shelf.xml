@@ -18,7 +18,7 @@
         android:paddingHorizontal="8dp"
         android:paddingVertical="4dp" />
 
-    <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+    <com.jmgo.jellylite.tvremote.TvDpadShelfView
         android:id="@+id/rv_shelf_items"
         style="@style/Widget.JellyLite.Shelf" />
 

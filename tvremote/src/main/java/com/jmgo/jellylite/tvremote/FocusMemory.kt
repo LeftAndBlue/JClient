@@ -1,8 +1,7 @@
-package com.jmgo.jellylite.ui.common
+package com.jmgo.jellylite.tvremote
 
 /**
- * 全局导航焦点记忆容器（DESIGN §5）：
- * 侧边栏与内容区各自记录最后焦点位置，左右切回时不跳回第一项。
+ * 作用域焦点记忆容器：在页面/标签/货架间切换或返回时精准恢复上次聚焦位置。
  */
 class FocusMemory {
 

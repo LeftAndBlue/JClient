@@ -4,6 +4,7 @@ import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaStream
 import com.jmgo.jellylite.core.settings.SubtitleLanguagePreference
 import com.jmgo.jellylite.player.engine.EngineTrack
+import com.jmgo.jellylite.player.subtitle.SubtitleTrackMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

@@ -175,7 +175,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
         glideAnimator?.cancel()
         overlayAlpha = 1f
 
-        val durationMs = RemoteRepeatEasing.computeFocusTransitionDurationMs(
+        val durationMs = com.jmgo.jellylite.tvremote.RemoteRepeatEasing.computeFocusTransitionDurationMs(
             repeatCount = rapidSwitchStreak,
             baseDurationMs = 185L,
             minDurationMs = 82L,

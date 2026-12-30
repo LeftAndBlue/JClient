@@ -18,10 +18,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.databinding.FragmentLivetvBinding
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
+import com.jmgo.jellylite.tvremote.RemoteKeyThrottle
 import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
-import com.jmgo.jellylite.ui.common.KeyThrottle
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 /**
  * 左侧频道列表 + 当前/下一档 EPG 节目单 + 全屏上下键切台页（DESIGN §1.2 & §5）。
  */
-class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler {
+class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), RemoteKeyHandler {
 
     private val viewModel: LiveTvViewModel by viewModels {
         ViewModelFactories.liveTv(appContainer())
@@ -45,7 +45,7 @@ class LiveTvFragment : BaseBindingFragment<FragmentLivetvBinding>(), KeyHandler 
     }
 
     private var guideInitialFocusDone = false
-    private val zapThrottle = KeyThrottle.eased(
+    private val zapThrottle = RemoteKeyThrottle.eased(
         maxIntervalMs = 280L,
         minIntervalMs = 100L,
         rampDurationMs = 1000L

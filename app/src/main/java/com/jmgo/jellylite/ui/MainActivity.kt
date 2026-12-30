@@ -20,8 +20,10 @@ import com.jmgo.jellylite.JellyLiteApp
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.databinding.ActivityMainBinding
+import com.jmgo.jellylite.tvremote.RemoteKey
+import com.jmgo.jellylite.tvremote.RemoteKeyDispatcher
+import com.jmgo.jellylite.tvremote.RemoteKeyHandler
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
-import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.home.HomeFragment
 import com.jmgo.jellylite.ui.livetv.LiveTvFragment
@@ -46,8 +48,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var updateUi: UpdateUiController
         private set
 
-    private val dpadRepeatThrottle = com.jmgo.jellylite.ui.common.KeyThrottle.eased()
-    private var pressedConfirmView: View? = null
+    private lateinit var remoteKeyDispatcher: RemoteKeyDispatcher
     private var exitConfirmDialog: android.app.Dialog? = null
     private var renderedMiniCoverUrl: String? = null
 
@@ -124,6 +125,20 @@ class MainActivity : AppCompatActivity() {
             )
         }
         binding.glassFocusGlide.attachTo(binding.root)
+
+        remoteKeyDispatcher = RemoteKeyDispatcher(
+            onConfirmKeyDown = { focused ->
+                com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyDown(focused)
+            },
+            onConfirmKeyUp = { view ->
+                com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyUp(view)
+            },
+            onSearchShortcut = {
+                openGlobalSearch()
+                true
+            },
+            onGlobalMediaKey = { key -> handleGlobalMusicRemoteKey(key) }
+        )
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -356,82 +371,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        val isConfirmKey = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
-        if (isConfirmKey) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val focused = currentFocus
-                if (focused != null && focused !is android.widget.EditText) {
-                    pressedConfirmView = focused
-                    com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyDown(focused)
-                }
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                com.jmgo.jellylite.ui.common.UiAnimations.onRemoteConfirmKeyUp(pressedConfirmView)
-                pressedConfirmView = null
-            }
-        }
-
-        val current = supportFragmentManager.findFragmentById(R.id.nav_host)
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val isSearchShortcut = code == KeyEvent.KEYCODE_SEARCH ||
-                (code == KeyEvent.KEYCODE_K && event.isCtrlPressed)
-            if (isSearchShortcut) {
-                openGlobalSearch()
-                return true
-            }
-        }
-        if (current is KeyHandler && current.onKey(event)) {
+        val current = supportFragmentManager.findFragmentById(R.id.nav_host) as? RemoteKeyHandler
+        if (remoteKeyDispatcher.dispatch(event, currentFocus, current)) {
             return true
         }
-
-        val isDpadDir = code == KeyEvent.KEYCODE_DPAD_UP ||
-            code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_LEFT ||
-            code == KeyEvent.KEYCODE_DPAD_RIGHT
-        if (isDpadDir) {
-            if (event.action == KeyEvent.ACTION_UP) {
-                dpadRepeatThrottle.reset()
-            } else if (event.action == KeyEvent.ACTION_DOWN &&
-                event.repeatCount > 0 &&
-                currentFocus !is android.widget.EditText
-            ) {
-                if (!dpadRepeatThrottle.shouldAccept(code)) {
-                    return true
-                }
-            }
-        }
-
-        // 全局后台音乐媒体键与菜单键快捷控制（DESIGN §5 音乐播放）
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val container = (application as JellyLiteApp).container
-            if (container.musicPlayer.nowPlaying.value != null &&
-                current !is PlayerFragment &&
-                current !is LiveTvFragment &&
-                current !is LoginFragment
-            ) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                        container.musicPlayer.togglePause()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                        container.appScope.launch { container.musicPlayer.next() }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                        container.appScope.launch { container.musicPlayer.prev() }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_MENU -> {
-                        // 当前页面未消费 MENU 键且迷你音乐栏可见时，将焦点快捷切至迷你控制栏
-                        if (binding.miniPlayer.root.visibility == View.VISIBLE) {
-                            binding.miniPlayer.btnMiniPlayPause.requestFocus()
-                            return true
-                        }
-                    }
-                }
-            }
-        }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleGlobalMusicRemoteKey(key: RemoteKey): Boolean {
+        val current = supportFragmentManager.findFragmentById(R.id.nav_host)
+        val container = (application as JellyLiteApp).container
+        if (container.musicPlayer.nowPlaying.value == null ||
+            current is PlayerFragment ||
+            current is LiveTvFragment ||
+            current is LoginFragment
+        ) {
+            return false
+        }
+        return when (key) {
+            RemoteKey.PLAY_PAUSE -> {
+                container.musicPlayer.togglePause()
+                true
+            }
+            RemoteKey.NEXT -> {
+                container.appScope.launch { container.musicPlayer.next() }
+                true
+            }
+            RemoteKey.PREVIOUS -> {
+                container.appScope.launch { container.musicPlayer.prev() }
+                true
+            }
+            RemoteKey.MENU -> {
+                if (binding.miniPlayer.root.visibility == View.VISIBLE) {
+                    binding.miniPlayer.btnMiniPlayPause.requestFocus()
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
     }
 }

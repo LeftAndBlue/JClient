@@ -332,7 +332,7 @@
 
         </LinearLayout>
 
-        <com.jmgo.jellylite.ui.common.ShelfRecyclerView
+        <com.jmgo.jellylite.tvremote.TvDpadShelfView
             android:id="@+id/rv_media_sheet"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

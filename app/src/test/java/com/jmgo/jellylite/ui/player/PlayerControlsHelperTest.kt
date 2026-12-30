@@ -6,6 +6,7 @@ import com.jmgo.jellylite.core.network.dto.MediaSourceInfo
 import com.jmgo.jellylite.core.network.dto.MediaStream
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.mpv.MpvOptions
+import com.jmgo.jellylite.tvremote.PlayerRemoteKeyPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

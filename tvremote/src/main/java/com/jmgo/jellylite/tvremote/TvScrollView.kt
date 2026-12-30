@@ -1,4 +1,4 @@
-package com.jmgo.jellylite.ui.common
+package com.jmgo.jellylite.tvremote
 
 import android.animation.ObjectAnimator
 import android.content.Context
@@ -52,7 +52,7 @@ object TvScrollMath {
  * 遥控器友好 ScrollView：
  * - 为获焦卡片保留上下安全留白，避免预览图或标题被底边裁切；
  * - 放宽上下方向键的下一焦点探测距离，按一次下键即可直接聚焦并完整滚入目标卡片；
- * - 焦点滚动使用三次缓出插值器，长按连续切行时无缝衔接目标位移，避免硬跳与断续感。
+ * - 焦点滚动使用三次缓出插值器，长按连续切行时无缝衔接目标位移。
  */
 class TvScrollView @JvmOverloads constructor(
     context: Context,

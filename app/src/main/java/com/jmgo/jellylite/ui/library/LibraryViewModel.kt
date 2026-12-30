@@ -11,7 +11,7 @@ import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.BaseItemDtoQueryResult
 import com.jmgo.jellylite.core.network.dto.QueryFiltersLegacy
-import com.jmgo.jellylite.ui.common.FocusMemory
+import com.jmgo.jellylite.tvremote.FocusMemory
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException

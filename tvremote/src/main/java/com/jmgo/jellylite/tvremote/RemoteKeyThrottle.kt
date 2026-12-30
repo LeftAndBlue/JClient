@@ -1,12 +1,9 @@
-package com.jmgo.jellylite.ui.common
+package com.jmgo.jellylite.tvremote
 
 /**
- * 遥控器方向键长按节流器（DESIGN §5）。
- *
- * - 固定间隔模式：`KeyThrottle(intervalMs = 60L)`，恒定防抖节流。
- * - 缓动加速模式：`KeyThrottle.eased(...)`，长按起手稳健防过冲，随按住时间按三次缓动曲线平滑加速至高速浏览。
+ * 遥控器方向键长按节流器（支持固定间隔防抖与 S 型缓动加速）。
  */
-class KeyThrottle(
+class RemoteKeyThrottle(
     private val intervalMs: Long = 60L,
     private val minIntervalMs: Long = intervalMs,
     private val rampDurationMs: Long = 0L
@@ -35,13 +32,11 @@ class KeyThrottle(
         return true
     }
 
-    /** 当前连续长按对应的动态节流间隔（ms）。 */
     fun currentIntervalMs(nowMs: Long = System.currentTimeMillis()): Long {
         if (holdStartMs == Long.MIN_VALUE) return intervalMs
         return currentIntervalForElapsed((nowMs - holdStartMs).coerceAtLeast(0L))
     }
 
-    /** 当前连续长按的加速步数（用于自适应焦点过渡动画时长）。 */
     fun currentStreak(): Int = acceptedStreak
 
     private fun currentIntervalForElapsed(elapsedHoldMs: Long): Long {
@@ -68,7 +63,7 @@ class KeyThrottle(
             maxIntervalMs: Long = RemoteRepeatEasing.DEFAULT_EASED_MAX_INTERVAL_MS,
             minIntervalMs: Long = RemoteRepeatEasing.DEFAULT_EASED_MIN_INTERVAL_MS,
             rampDurationMs: Long = RemoteRepeatEasing.DEFAULT_EASED_RAMP_MS
-        ): KeyThrottle = KeyThrottle(
+        ): RemoteKeyThrottle = RemoteKeyThrottle(
             intervalMs = maxIntervalMs,
             minIntervalMs = minIntervalMs,
             rampDurationMs = rampDurationMs
