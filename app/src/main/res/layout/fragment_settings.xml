@@ -7,8 +7,8 @@
     android:clipToPadding="false"
     android:orientation="vertical"
     android:paddingHorizontal="@dimen/screen_padding"
-    android:paddingTop="20dp"
-    android:paddingBottom="16dp">
+    android:paddingTop="22dp"
+    android:paddingBottom="18dp">
 
     <!-- 顶栏：返回与主标题 -->
     <LinearLayout
@@ -21,14 +21,14 @@
 
         <ImageView
             android:id="@+id/btn_back"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginEnd="10dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="12dp"
             android:background="@drawable/bg_icon_btn"
             android:clickable="true"
             android:contentDescription="@string/action_back"
             android:focusable="true"
-            android:padding="6dp"
+            android:padding="7dp"
             android:src="@drawable/ic_back"
             android:visibility="gone" />
 
@@ -40,17 +40,17 @@
             android:letterSpacing="-0.01"
             android:text="@string/settings_title"
             android:textColor="@color/text_primary"
-            android:textSize="24sp"
+            android:textSize="26sp"
             android:textStyle="bold" />
 
     </LinearLayout>
 
-    <!-- 响应式主体：宽屏左导航 + 右内容；手机端上分段 + 下内容 -->
+    <!-- 响应式主体：宽屏左导航 + 右内容（方案 B：去双层套框、舒展间距与悬浮阴影） -->
     <LinearLayout
         android:id="@+id/layout_settings_body"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="26dp"
         android:layout_weight="1"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -59,9 +59,9 @@
         <!-- 分类导航栏 -->
         <LinearLayout
             android:id="@+id/layout_settings_nav"
-            android:layout_width="224dp"
+            android:layout_width="240dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="28dp"
+            android:layout_marginEnd="44dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical"
@@ -74,50 +74,53 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_settings_nav_item"
                 android:clickable="true"
-                android:drawablePadding="12dp"
+                android:drawablePadding="14dp"
                 android:drawableStart="@drawable/ic_hdr"
+                android:elevation="4dp"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="13dp"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="15dp"
                 android:text="@string/setting_nav_playback"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:textSize="15.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/nav_subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/settings_nav_gap"
                 android:background="@drawable/bg_settings_nav_item"
                 android:clickable="true"
-                android:drawablePadding="12dp"
+                android:drawablePadding="14dp"
                 android:drawableStart="@drawable/ic_subtitle"
+                android:elevation="4dp"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="13dp"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="15dp"
                 android:text="@string/setting_nav_subtitle"
                 android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
+                android:textSize="15.5sp" />
 
             <TextView
                 android:id="@+id/nav_system"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/settings_nav_gap"
                 android:background="@drawable/bg_settings_nav_item"
                 android:clickable="true"
-                android:drawablePadding="12dp"
+                android:drawablePadding="14dp"
                 android:drawableStart="@drawable/ic_settings"
+                android:elevation="4dp"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="13dp"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="15dp"
                 android:text="@string/setting_nav_system"
                 android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
+                android:textSize="15.5sp" />
 
         </LinearLayout>
 
@@ -129,7 +132,7 @@
             android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingHorizontal="6dp"
+            android:paddingHorizontal="8dp"
             android:paddingTop="4dp"
             android:scrollbars="none">
 
@@ -140,7 +143,7 @@
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:orientation="vertical"
-                android:paddingBottom="48dp">
+                android:paddingBottom="56dp">
 
                 <!-- 分组 1：播放与画质 -->
                 <LinearLayout
@@ -154,20 +157,19 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="14dp"
+                        android:letterSpacing="0.03"
                         android:text="@string/setting_section_playback"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="13sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_settings_group"
                         android:clipChildren="false"
                         android:clipToPadding="false"
-                        android:orientation="vertical"
-                        android:padding="8dp">
+                        android:orientation="vertical">
 
                         <TextView
                             android:id="@+id/item_server_transcode"
@@ -175,12 +177,13 @@
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_hdr"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="15dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="17dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -188,15 +191,16 @@
                             android:id="@+id/item_audio_passthrough"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_audio"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="15dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="17dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -204,15 +208,16 @@
                             android:id="@+id/item_dv_engine"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_hdr"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="15dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="17dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -220,15 +225,16 @@
                             android:id="@+id/item_seek_step"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_fast_forward"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="15dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="17dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -237,11 +243,12 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="22dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="@dimen/settings_section_gap"
+                        android:layout_marginBottom="14dp"
+                        android:letterSpacing="0.03"
                         android:text="@string/setting_section_diagnostics"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="13sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -249,11 +256,12 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_settings_group"
+                        android:elevation="6dp"
                         android:focusable="false"
-                        android:lineSpacingExtra="4dp"
-                        android:padding="16dp"
+                        android:lineSpacingExtra="5dp"
+                        android:padding="20dp"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textSize="13.5sp" />
 
                 </LinearLayout>
 
@@ -271,21 +279,23 @@
                         android:id="@+id/tv_section_subtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="14dp"
+                        android:letterSpacing="0.03"
                         android:text="@string/setting_section_subtitle"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="13sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <FrameLayout
                         android:id="@+id/layout_subtitle_preview"
                         android:layout_width="match_parent"
-                        android:layout_height="128dp"
+                        android:layout_height="136dp"
                         android:background="@drawable/bg_subtitle_preview"
                         android:clipChildren="true"
+                        android:elevation="6dp"
                         android:focusable="false"
-                        android:paddingHorizontal="16dp"
-                        android:paddingVertical="10dp">
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="12dp">
 
                         <TextView
                             android:id="@+id/tv_subtitle_preview"
@@ -304,12 +314,10 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:background="@drawable/bg_settings_group"
+                        android:layout_marginTop="20dp"
                         android:clipChildren="false"
                         android:clipToPadding="false"
-                        android:orientation="vertical"
-                        android:padding="8dp">
+                        android:orientation="vertical">
 
                         <TextView
                             android:id="@+id/item_subtitle_lang"
@@ -317,12 +325,13 @@
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_subtitle"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -330,15 +339,16 @@
                             android:id="@+id/item_subtitle_size"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_subtitle"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -346,15 +356,16 @@
                             android:id="@+id/item_subtitle_pos"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_subtitle"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -362,15 +373,16 @@
                             android:id="@+id/item_subtitle_color"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_subtitle"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -378,15 +390,16 @@
                             android:id="@+id/item_subtitle_bg"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_subtitle"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -394,15 +407,16 @@
                             android:id="@+id/item_subtitle_bold"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_subtitle"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -410,18 +424,19 @@
                             android:id="@+id/item_subtitle_reset"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_replay"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="14dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="16dp"
                             android:text="@string/setting_subtitle_reset"
                             android:textColor="@color/text_secondary"
-                            android:textSize="14.5sp" />
+                            android:textSize="15sp" />
 
                     </LinearLayout>
 
@@ -441,29 +456,31 @@
                         android:id="@+id/tv_section_system"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="14dp"
+                        android:letterSpacing="0.03"
                         android:text="@string/setting_section_system"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="13sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
                         android:id="@+id/layout_account_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="14dp"
+                        android:layout_marginBottom="20dp"
                         android:background="@drawable/bg_settings_group"
                         android:clickable="false"
+                        android:elevation="6dp"
                         android:focusable="false"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="18dp"
+                        android:padding="20dp"
                         android:visibility="gone">
 
                         <FrameLayout
                             android:id="@+id/frame_settings_avatar"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
+                            android:layout_width="52dp"
+                            android:layout_height="52dp"
                             android:background="@drawable/bg_avatar_circle">
 
                             <TextView
@@ -473,7 +490,7 @@
                                 android:gravity="center"
                                 android:text="J"
                                 android:textColor="@color/on_accent"
-                                android:textSize="18sp"
+                                android:textSize="20sp"
                                 android:textStyle="bold" />
 
                             <ImageView
@@ -489,7 +506,7 @@
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
+                            android:layout_marginStart="18dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -499,28 +516,28 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/setting_account_label"
                                 android:textColor="@color/text_tertiary"
-                                android:textSize="12sp" />
+                                android:textSize="12.5sp" />
 
                             <TextView
                                 android:id="@+id/tv_account_name"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
+                                android:layout_marginTop="3dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:textColor="@color/text_primary"
-                                android:textSize="17sp"
+                                android:textSize="17.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
                                 android:id="@+id/tv_account_server"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
+                                android:layout_marginTop="3dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:textColor="@color/text_secondary"
-                                android:textSize="12.5sp" />
+                                android:textSize="13sp" />
 
                         </LinearLayout>
 
@@ -529,11 +546,9 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_settings_group"
                         android:clipChildren="false"
                         android:clipToPadding="false"
-                        android:orientation="vertical"
-                        android:padding="8dp">
+                        android:orientation="vertical">
 
                         <TextView
                             android:id="@+id/item_check_update"
@@ -541,12 +556,13 @@
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_update"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="15dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="17dp"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp" />
 
@@ -554,15 +570,16 @@
                             android:id="@+id/item_logout"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="@dimen/settings_item_gap"
                             android:background="@drawable/bg_btn_outlined"
                             android:clickable="true"
-                            android:drawablePadding="14dp"
+                            android:drawablePadding="16dp"
                             android:drawableStart="@drawable/ic_logout"
+                            android:elevation="6dp"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="15dp"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="17dp"
                             android:text="@string/nav_logout"
                             android:textColor="@color/badge_favorite"
                             android:textSize="15.5sp"

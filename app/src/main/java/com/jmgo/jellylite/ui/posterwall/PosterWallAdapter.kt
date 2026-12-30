@@ -17,7 +17,7 @@ import com.jmgo.jellylite.ui.common.bindResolutionBadge
 import com.jmgo.jellylite.ui.common.highlightRatingSpan
 
 /**
- * 全宽自适应海报墙适配器：按列宽等比撑满 2:3 海报卡片，支持点击进入与长按快捷操作。
+ * 全宽自适应海报墙适配器：影视条目采用 16:9 横版海报，音乐专辑保持 1:1 方形封面。
  */
 class PosterWallAdapter(
     private val onLongClick: (PosterWallItemUi) -> Unit,
@@ -53,12 +53,18 @@ class PosterWallAdapter(
                 }
             }
             binding.posterContainer.clipToOutline = true
-            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.04f)
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f)
         }
 
         fun bind(entry: PosterWallItemUi) {
             val item = entry.poster
             boundId = item.id
+            binding.posterContainer.heightRatio =
+                if (entry.itemType.equals("MusicAlbum", ignoreCase = true)) {
+                    PosterAspectFrameLayout.RATIO_SQUARE
+                } else {
+                    PosterAspectFrameLayout.RATIO_LANDSCAPE_16_9
+                }
 
             binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.title)
             val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() }

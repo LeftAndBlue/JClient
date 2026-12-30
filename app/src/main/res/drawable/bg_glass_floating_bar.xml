@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 高透琉璃流光悬浮容器（方案 B）：供海报墙顶栏、直播频道抽屉等浮层复用 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#B8161D2E"
+                android:endColor="#AE0E1422"
+                android:startColor="#C4212C45"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_luminous" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:gravity="top"
+        android:left="18dp"
+        android:right="18dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:centerColor="#52FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:startColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

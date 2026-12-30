@@ -9,6 +9,7 @@ import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.ui.common.PosterItemUi
+import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -191,10 +192,7 @@ class PosterWallViewModel(
     }
 
     private fun BaseItemDto.toPosterUi(serverUrl: String): PosterItemUi {
-        val tag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
-        val url = tag?.let {
-            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = it)
-        }
+        val url = resolveWallImageUrl(serverUrl, this)
         return PosterItemUi(
             id = id,
             title = name.orEmpty(),
@@ -212,6 +210,22 @@ class PosterWallViewModel(
         private const val PAGE_SIZE = 48
 
         fun calculateWallSpan(screenWidthDp: Int): Int =
-            ((screenWidthDp - 16) / 116).coerceIn(3, 8)
+            ((screenWidthDp - 24) / 224).coerceIn(2, 5)
+
+        fun resolveWallImageUrl(serverUrl: String, dto: BaseItemDto): String? {
+            if (dto.type.equals("MusicAlbum", ignoreCase = true)) {
+                val tag = dto.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+                return tag?.let {
+                    ImageUrlBuilder.primary(
+                        serverUrl = serverUrl,
+                        itemId = dto.id,
+                        tag = it,
+                        fillWidth = 400,
+                        quality = 78
+                    )
+                }
+            }
+            return HomeImageResolver.resolveLandscapeImageUrl(serverUrl, dto)
+        }
     }
 }

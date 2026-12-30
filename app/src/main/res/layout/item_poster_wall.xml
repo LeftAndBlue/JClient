@@ -2,18 +2,20 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="5dp"
+    android:layout_margin="@dimen/poster_wall_item_margin"
     android:background="@drawable/bg_poster_frame"
     android:clickable="true"
+    android:elevation="6dp"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:padding="6dp">
 
     <com.jmgo.jellylite.ui.posterwall.PosterAspectFrameLayout
         android:id="@+id/poster_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bg_surface">
+        android:background="@color/bg_surface"
+        android:foreground="@drawable/fg_card_inner_rim">
 
         <ImageView
             android:id="@+id/iv_poster"
@@ -28,10 +30,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_margin="4dp"
-            android:background="@color/bg_overlay"
-            android:paddingHorizontal="5dp"
-            android:paddingVertical="1dp"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_resolution_badge"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="1.5dp"
             android:text="♥"
             android:textColor="@color/badge_favorite"
             android:textSize="11sp"
@@ -42,11 +44,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
-            android:layout_marginStart="5dp"
-            android:layout_marginBottom="7dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/bg_resolution_badge"
-            android:paddingHorizontal="5dp"
-            android:paddingVertical="1dp"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="1.5dp"
             android:textColor="@color/text_primary"
             android:textSize="11sp"
             android:textStyle="bold"
@@ -73,15 +75,14 @@
         android:id="@+id/tv_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="9dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:includeFontPadding="false"
-        android:lineSpacingExtra="2dp"
-        android:maxLines="2"
-        android:paddingHorizontal="2dp"
+        android:maxLines="1"
+        android:paddingHorizontal="3dp"
         android:textColor="@color/text_primary"
-        android:textSize="16sp" />
+        android:textSize="15sp" />
 
     <TextView
         android:id="@+id/tv_subtitle"
@@ -91,8 +92,9 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:paddingHorizontal="2dp"
+        android:paddingHorizontal="3dp"
+        android:paddingBottom="2dp"
         android:textColor="@color/text_secondary"
-        android:textSize="14sp" />
+        android:textSize="13sp" />
 
 </LinearLayout>

@@ -1,29 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 海报与横卡同心圆角聚焦框（14dp 外框配 10dp 内图 + 4dp 呼吸间距） -->
+<!-- 高透琉璃流光卡片外框（方案 B）：斜向半透折光底 + 顶部微光 + 聚焦香槟暖金双层光边 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="140"
     android:exitFadeDuration="140">
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <solid android:color="#1FE8B954" />
-            <stroke
-                android:width="1.8dp"
-                android:color="@color/accent_primary" />
-            <corners android:radius="@dimen/poster_frame_corner_radius" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:endColor="#24161D2C"
+                        android:startColor="#3DD8B878"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1.8dp"
+                        android:color="@color/accent_primary" />
+                    <corners android:radius="@dimen/poster_frame_corner_radius" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <solid android:color="#1CFFFFFF" />
-            <stroke
-                android:width="@dimen/focus_stroke_width"
-                android:color="@color/focus_ring_white" />
-            <corners android:radius="@dimen/poster_frame_corner_radius" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:endColor="@color/glass_luminous_focus_end"
+                        android:startColor="@color/glass_luminous_focus_start"
+                        android:type="linear" />
+                    <stroke
+                        android:width="@dimen/focus_stroke_width"
+                        android:color="@color/accent_primary" />
+                    <corners android:radius="@dimen/poster_frame_corner_radius" />
+                </shape>
+            </item>
+            <item
+                android:bottom="1.5dp"
+                android:left="1.5dp"
+                android:right="1.5dp"
+                android:top="1.5dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:endColor="@color/glass_sheen_fade"
+                        android:startColor="#29FFFFFF"
+                        android:type="linear" />
+                    <stroke
+                        android:width="0.8dp"
+                        android:color="#52FFFFFF" />
+                    <corners android:radius="@dimen/poster_frame_corner_radius" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
-            <solid android:color="#12FFFFFF" />
+            <gradient
+                android:angle="315"
+                android:endColor="#1F182030"
+                android:startColor="#38344462"
+                android:type="linear" />
             <stroke
                 android:width="1.2dp"
                 android:color="@color/glass_rim_hover" />
@@ -31,9 +68,35 @@
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#00000000" />
-            <corners android:radius="@dimen/poster_frame_corner_radius" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:centerColor="@color/glass_luminous_mid"
+                        android:endColor="@color/glass_luminous_end"
+                        android:startColor="@color/glass_luminous_start"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1dp"
+                        android:color="@color/glass_rim_subtle" />
+                    <corners android:radius="@dimen/poster_frame_corner_radius" />
+                </shape>
+            </item>
+            <item
+                android:bottom="1dp"
+                android:left="1dp"
+                android:right="1dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:endColor="@color/glass_sheen_fade"
+                        android:startColor="#16FFFFFF"
+                        android:type="linear" />
+                    <corners android:radius="@dimen/poster_frame_corner_radius" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

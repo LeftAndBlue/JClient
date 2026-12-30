@@ -17,6 +17,7 @@ import com.jmgo.jellylite.ui.common.BaseBindingFragment
 import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
+import com.jmgo.jellylite.ui.common.PosterCardStyle
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import com.jmgo.jellylite.ui.detail.DetailFragment
@@ -65,7 +66,7 @@ class PersonFragment : BaseBindingFragment<FragmentPersonBinding>() {
         adapter = PosterAdapter { poster ->
             Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
         }
-        gridLayoutManager = GridLayoutManager(requireContext(), DeviceFormFactor.posterGridSpan(requireContext()))
+        gridLayoutManager = GridLayoutManager(requireContext(), DeviceFormFactor.landscapeGridSpan(requireContext()))
         binding.rvPersonWorks.layoutManager = gridLayoutManager
         binding.rvPersonWorks.adapter = adapter
 
@@ -82,7 +83,7 @@ class PersonFragment : BaseBindingFragment<FragmentPersonBinding>() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        gridLayoutManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
+        gridLayoutManager.spanCount = DeviceFormFactor.landscapeGridSpan(requireContext())
     }
 
     private fun render(state: PersonUiState) {

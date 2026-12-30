@@ -24,6 +24,7 @@ import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.KeyThrottle
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
+import com.jmgo.jellylite.ui.common.PosterCardStyle
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
@@ -68,6 +69,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         }
 
         adapter = PosterAdapter(
+            cardStyle = PosterCardStyle.LANDSCAPE_GRID,
             onLongClick = { poster -> showPosterContextDialog(poster) },
             onClick = { poster ->
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
@@ -77,7 +79,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
-        val span = DeviceFormFactor.posterGridSpan(requireContext())
+        val span = DeviceFormFactor.landscapeGridSpan(requireContext())
         gridLayoutManager = GridLayoutManager(requireContext(), span)
         binding.rvPosters.layoutManager = gridLayoutManager
         binding.rvPosters.adapter = adapter
@@ -92,12 +94,14 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
         })
 
         recentAdapter = PosterAdapter(
+            cardStyle = PosterCardStyle.LANDSCAPE_SHELF,
             onLongClick = { poster -> showPosterContextDialog(poster) },
             onClick = { poster ->
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
             }
         )
         topRatedAdapter = PosterAdapter(
+            cardStyle = PosterCardStyle.LANDSCAPE_SHELF,
             onLongClick = { poster -> showPosterContextDialog(poster) },
             onClick = { poster ->
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
@@ -367,7 +371,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), KeyHandle
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        gridLayoutManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
+        gridLayoutManager.spanCount = DeviceFormFactor.landscapeGridSpan(requireContext())
     }
 
     override fun onResume() {

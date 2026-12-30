@@ -138,11 +138,11 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             val card = nextUpCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        recentAdapter = HomeMediaCardAdapter(HomeCardStyle.POSTER) { poster ->
+        recentAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
             val card = recentCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        topRatedAdapter = HomeMediaCardAdapter(HomeCardStyle.POSTER) { poster ->
+        topRatedAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
             val card = topRatedCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
@@ -602,7 +602,10 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), KeyHandler {
             for (shelf in shelves) {
                 val shelfBinding = ItemHomeLibraryShelfBinding.inflate(inflater, container, false)
                 val libId = shelf.libraryId
-                val adapter = HomeMediaCardAdapter(HomeCardStyle.POSTER) { poster ->
+                val isMusicShelf = shelf.collectionType.equals("music", ignoreCase = true)
+                val adapter = HomeMediaCardAdapter(
+                    if (isMusicShelf) HomeCardStyle.POSTER else HomeCardStyle.LANDSCAPE
+                ) { poster ->
                     val currentShelf = libraryShelvesMap[libId] ?: return@HomeMediaCardAdapter
                     val card = currentShelf.items.firstOrNull { it.poster.id == poster.id }
                         ?: return@HomeMediaCardAdapter

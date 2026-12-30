@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="252dp"
+    android:layout_width="258dp"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="10dp"
-    android:background="@drawable/bg_focusable"
+    android:layout_marginEnd="16dp"
+    android:background="@drawable/bg_poster_frame"
     android:clickable="true"
+    android:elevation="6dp"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="7dp">
 
     <FrameLayout
         android:id="@+id/thumb_container"
         android:layout_width="match_parent"
-        android:layout_height="134dp"
-        android:background="@drawable/bg_player_thumb_placeholder">
+        android:layout_height="138dp"
+        android:background="@drawable/bg_player_thumb_placeholder"
+        android:foreground="@drawable/fg_card_inner_rim">
 
         <ImageView
             android:id="@+id/iv_thumb"

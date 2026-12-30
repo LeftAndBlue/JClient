@@ -1,11 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 页面画布：柔和浅黑雾面斜向微渐变，轻盈透气且零模糊性能开销 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <gradient
-        android:angle="315"
-        android:centerColor="@color/bg_window"
-        android:endColor="@color/bg_canvas_end"
-        android:startColor="@color/bg_canvas_start"
-        android:type="linear" />
-</shape>
+<!-- 页面画布（方案 B）：深曜石斜向底渐变 + 左上冷靛流光晕 + 右下香槟暖金微光晕，零实时模糊开销 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="@color/bg_window"
+                android:endColor="@color/bg_canvas_end"
+                android:startColor="@color/bg_canvas_start"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.16"
+                android:centerY="0.12"
+                android:endColor="#00000000"
+                android:gradientRadius="680dp"
+                android:startColor="@color/canvas_caustic_indigo"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.86"
+                android:centerY="0.82"
+                android:endColor="#00000000"
+                android:gradientRadius="560dp"
+                android:startColor="@color/canvas_caustic_amber"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

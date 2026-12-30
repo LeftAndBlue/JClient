@@ -1,39 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 叠加在视频上的扁平列表行（直播频道单等） -->
+<!-- 叠加在视频上的高透琉璃列表行（直播频道单等，方案 B） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_pressed" />
-            <corners android:radius="@dimen/card_corner_radius" />
+            <stroke
+                android:width="1.2dp"
+                android:color="@color/accent_primary" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_focus" />
+            <gradient
+                android:angle="315"
+                android:endColor="@color/glass_luminous_focus_end"
+                android:startColor="@color/glass_luminous_focus_start"
+                android:type="linear" />
             <stroke
-                android:width="1.5dp"
-                android:color="@color/glass_rim_focus" />
-            <corners android:radius="@dimen/card_corner_radius" />
+                android:width="1.6dp"
+                android:color="@color/accent_primary" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_hover" />
-            <corners android:radius="@dimen/card_corner_radius" />
+            <stroke
+                android:width="0.8dp"
+                android:color="@color/glass_rim_hover" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_selected" />
-            <corners android:radius="@dimen/card_corner_radius" />
+            <gradient
+                android:angle="315"
+                android:endColor="#20D8B878"
+                android:startColor="#38F5D491"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/accent_stroke" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_normal" />
-            <corners android:radius="@dimen/card_corner_radius" />
+            <solid android:color="#1A242E42" />
+            <stroke
+                android:width="0.8dp"
+                android:color="#1FFFFFFF" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
 </selector>

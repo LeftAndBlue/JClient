@@ -31,58 +31,58 @@ object UiAnimations {
         val focusedElevationDp: Float
     ) {
         CARD(
-            focusedScale = 1.045f,
-            hoveredScale = 1.025f,
+            focusedScale = 1.035f,
+            hoveredScale = 1.02f,
             pressedScale = 0.965f,
-            focusedLiftDp = -2.5f,
-            hoveredLiftDp = -1.5f,
+            focusedLiftDp = -4.0f,
+            hoveredLiftDp = -2.0f,
             pressedSinkDp = 1.0f,
-            focusedElevationDp = 6f
+            focusedElevationDp = 18f
         ),
         BUTTON(
-            focusedScale = 1.055f,
-            hoveredScale = 1.03f,
-            pressedScale = 0.945f,
-            focusedLiftDp = -1.5f,
-            hoveredLiftDp = -1.0f,
-            pressedSinkDp = 1.0f,
-            focusedElevationDp = 5f
-        ),
-        ICON_BUTTON(
-            focusedScale = 1.09f,
-            hoveredScale = 1.055f,
-            pressedScale = 0.91f,
-            focusedLiftDp = -1.0f,
-            hoveredLiftDp = -0.5f,
-            pressedSinkDp = 0.8f,
-            focusedElevationDp = 4f
-        ),
-        PILL(
-            focusedScale = 1.05f,
+            focusedScale = 1.045f,
             hoveredScale = 1.025f,
             pressedScale = 0.95f,
+            focusedLiftDp = -2.0f,
+            hoveredLiftDp = -1.0f,
+            pressedSinkDp = 1.0f,
+            focusedElevationDp = 14f
+        ),
+        ICON_BUTTON(
+            focusedScale = 1.08f,
+            hoveredScale = 1.045f,
+            pressedScale = 0.92f,
             focusedLiftDp = -1.5f,
             hoveredLiftDp = -0.8f,
             pressedSinkDp = 0.8f,
-            focusedElevationDp = 4f
+            focusedElevationDp = 12f
+        ),
+        PILL(
+            focusedScale = 1.045f,
+            hoveredScale = 1.022f,
+            pressedScale = 0.955f,
+            focusedLiftDp = -2.0f,
+            hoveredLiftDp = -1.0f,
+            pressedSinkDp = 0.8f,
+            focusedElevationDp = 12f
         ),
         SEARCH_BOX(
             focusedScale = 1.012f,
             hoveredScale = 1.006f,
             pressedScale = 0.992f,
-            focusedLiftDp = -1.0f,
+            focusedLiftDp = -1.5f,
             hoveredLiftDp = -0.5f,
             pressedSinkDp = 0.5f,
-            focusedElevationDp = 5f
+            focusedElevationDp = 12f
         ),
         ROW(
             focusedScale = 1.018f,
             hoveredScale = 1.01f,
             pressedScale = 0.985f,
-            focusedLiftDp = -0.5f,
-            hoveredLiftDp = -0.3f,
+            focusedLiftDp = -1.0f,
+            hoveredLiftDp = -0.5f,
             pressedSinkDp = 0.5f,
-            focusedElevationDp = 3f
+            focusedElevationDp = 10f
         )
     }
 

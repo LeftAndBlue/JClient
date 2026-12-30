@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="screen_padding">36dp</dimen>
-    <dimen name="poster_grid_padding_horizontal">31dp</dimen>
+    <dimen name="poster_grid_padding_horizontal">28dp</dimen>
+    <dimen name="poster_wall_item_margin">8dp</dimen>
     <dimen name="home_hero_height">284dp</dimen>
     <dimen name="home_hero_title_size">27sp</dimen>
     <dimen name="home_hero_logo_max_width">296dp</dimen>
@@ -12,15 +13,19 @@
     <dimen name="detail_logo_max_width">310dp</dimen>
     <dimen name="detail_logo_height">78dp</dimen>
 
-    <dimen name="home_landscape_card_width">236dp</dimen>
-    <dimen name="home_landscape_image_width">228dp</dimen>
-    <dimen name="home_landscape_image_height">128dp</dimen>
+    <dimen name="settings_item_gap">14dp</dimen>
+    <dimen name="settings_section_gap">30dp</dimen>
+    <dimen name="settings_nav_gap">12dp</dimen>
+
+    <dimen name="home_landscape_card_width">264dp</dimen>
+    <dimen name="home_landscape_image_width">252dp</dimen>
+    <dimen name="home_landscape_image_height">142dp</dimen>
     <dimen name="home_poster_card_width">144dp</dimen>
     <dimen name="home_poster_image_width">136dp</dimen>
     <dimen name="home_poster_image_height">204dp</dimen>
-    <dimen name="home_card_spacing">16dp</dimen>
-    <dimen name="home_section_margin_top">28dp</dimen>
+    <dimen name="home_card_spacing">18dp</dimen>
+    <dimen name="home_section_margin_top">30dp</dimen>
     <dimen name="home_section_title_size">18sp</dimen>
-    <dimen name="home_card_title_size">13.5sp</dimen>
-    <dimen name="home_card_subtitle_size">11.5sp</dimen>
+    <dimen name="home_card_title_size">14sp</dimen>
+    <dimen name="home_card_subtitle_size">12sp</dimen>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 香槟暖金影院主行动胶囊按钮（微光泽线性渐变，零模糊开销） -->
+<!-- 香槟暖金流光主行动胶囊按钮（方案 B） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
@@ -11,27 +11,41 @@
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#FFFFFCF4" />
+            <gradient
+                android:angle="270"
+                android:endColor="#FFF5D491"
+                android:startColor="#FFFFFBF0"
+                android:type="linear" />
             <stroke
-                android:width="1.8dp"
-                android:color="@color/accent_primary" />
+                android:width="2dp"
+                android:color="#FFFFFFFF" />
             <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_amber_hover" />
+            <stroke
+                android:width="1dp"
+                android:color="#99FFFFFF" />
             <corners android:radius="999dp" />
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#FFDFAD43"
-                android:startColor="#FFF2C76B"
-                android:type="linear" />
-            <corners android:radius="999dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:endColor="#FFD8B878"
+                        android:startColor="#FFF8E0A8"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1dp"
+                        android:color="#66FFFFFF" />
+                    <corners android:radius="999dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

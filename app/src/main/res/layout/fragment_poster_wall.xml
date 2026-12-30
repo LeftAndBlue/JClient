@@ -5,29 +5,32 @@
     android:background="@drawable/bg_canvas_gradient"
     android:orientation="vertical">
 
-    <!-- 轻量单行顶栏：统一全站安全边距，保留返回、分类胶囊与全局搜索 -->
+    <!-- 悬浮高透琉璃单行顶栏（方案 B） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_home_topbar_scrim"
+        android:layout_marginHorizontal="@dimen/screen_padding"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_glass_floating_bar"
         android:clipChildren="false"
         android:clipToPadding="false"
+        android:elevation="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/screen_padding"
-        android:paddingTop="14dp"
-        android:paddingBottom="10dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
 
         <ImageView
             android:id="@+id/btn_back"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="10dp"
             android:background="@drawable/bg_icon_btn"
             android:clickable="true"
             android:contentDescription="@string/action_back"
             android:focusable="true"
-            android:padding="6dp"
+            android:padding="7dp"
             android:src="@drawable/ic_back"
             android:visibility="gone" />
 
@@ -37,21 +40,21 @@
             android:layout_height="wrap_content"
             android:text="@string/nav_poster_wall"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="10dp"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:textSize="12.5sp" />
 
         <HorizontalScrollView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="14dp"
             android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false"
@@ -68,7 +71,7 @@
                 android:gravity="end|center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="6dp"
-                android:paddingVertical="6dp">
+                android:paddingVertical="4dp">
 
                 <TextView
                     android:id="@+id/btn_filter_all"
@@ -77,53 +80,53 @@
                     android:background="@drawable/bg_filter_pill"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="5dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="7dp"
                     android:text="@string/poster_wall_filter_all"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_filter_movies"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="10dp"
                     android:background="@drawable/bg_filter_pill"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="5dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="7dp"
                     android:text="@string/poster_wall_filter_movies"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_filter_series"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="10dp"
                     android:background="@drawable/bg_filter_pill"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="5dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="7dp"
                     android:text="@string/poster_wall_filter_series"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_filter_music"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="10dp"
                     android:background="@drawable/bg_filter_pill"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="5dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="7dp"
                     android:text="@string/poster_wall_filter_music"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
             </LinearLayout>
 
@@ -131,19 +134,19 @@
 
         <ImageView
             android:id="@+id/btn_search"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="12dp"
             android:background="@drawable/bg_icon_btn"
             android:clickable="true"
             android:contentDescription="@string/nav_search"
             android:focusable="true"
-            android:padding="7dp"
+            android:padding="8dp"
             android:src="@drawable/ic_search" />
 
     </LinearLayout>
 
-    <!-- 满幅纯海报墙网格（无侧边栏） -->
+    <!-- 满幅 16:9 横版海报墙网格 -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -153,10 +156,11 @@
             android:id="@+id/rv_poster_wall"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipChildren="false"
             android:clipToPadding="false"
             android:paddingHorizontal="@dimen/poster_grid_padding_horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="56dp" />
+            android:paddingTop="10dp"
+            android:paddingBottom="60dp" />
 
         <TextView
             android:id="@+id/tv_status"

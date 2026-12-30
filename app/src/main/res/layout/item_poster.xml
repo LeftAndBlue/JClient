@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="136dp"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="10dp"
-    android:layout_marginBottom="14dp"
+    android:layout_margin="@dimen/poster_wall_item_margin"
     android:background="@drawable/bg_poster_frame"
     android:clickable="true"
+    android:elevation="6dp"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:padding="6dp">
 
-    <FrameLayout
+    <com.jmgo.jellylite.ui.posterwall.PosterAspectFrameLayout
         android:id="@+id/poster_container"
-        android:layout_width="128dp"
-        android:layout_height="192dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:background="@color/bg_surface"
         android:foreground="@drawable/fg_card_inner_rim">
 
@@ -30,12 +30,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:layout_margin="5dp"
+            android:layout_margin="6dp"
             android:background="@drawable/bg_resolution_badge"
             android:paddingHorizontal="7dp"
             android:paddingVertical="2dp"
             android:textColor="@color/media_text_primary"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -58,11 +58,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
-            android:layout_marginStart="5dp"
-            android:layout_marginBottom="7dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/bg_resolution_badge"
-            android:paddingHorizontal="5dp"
-            android:paddingVertical="1dp"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="1.5dp"
             android:textColor="@color/text_primary"
             android:textSize="11sp"
             android:textStyle="bold"
@@ -83,33 +83,33 @@
                 android:background="@color/accent_primary" />
         </FrameLayout>
 
-    </FrameLayout>
+    </com.jmgo.jellylite.ui.posterwall.PosterAspectFrameLayout>
 
     <TextView
         android:id="@+id/tv_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="9dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:includeFontPadding="false"
         android:letterSpacing="0.01"
-        android:lineSpacingExtra="2dp"
-        android:maxLines="2"
+        android:maxLines="1"
         android:paddingHorizontal="3dp"
         android:textColor="@color/text_primary"
-        android:textSize="13.5sp" />
+        android:textSize="14.5sp" />
 
     <TextView
         android:id="@+id/tv_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:paddingHorizontal="3dp"
+        android:paddingBottom="2dp"
         android:textColor="@color/text_secondary"
-        android:textSize="11.5sp" />
+        android:textSize="12.5sp" />
 
 </LinearLayout>

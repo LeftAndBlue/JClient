@@ -24,6 +24,7 @@ import com.jmgo.jellylite.ui.common.DeviceFormFactor
 import com.jmgo.jellylite.ui.common.KeyHandler
 import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.common.PosterAdapter
+import com.jmgo.jellylite.ui.common.PosterCardStyle
 import com.jmgo.jellylite.ui.common.ViewModelFactories
 import com.jmgo.jellylite.ui.common.appContainer
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         baseTitle = arguments?.getString(ARG_TITLE).orEmpty().ifBlank { getString(R.string.music_mode_albums) }
         initialAlbumId = arguments?.getString(ARG_ALBUM_ID)
 
-        albumAdapter = PosterAdapter { poster ->
+        albumAdapter = PosterAdapter(cardStyle = PosterCardStyle.SQUARE_GRID) { poster ->
             viewModel.loadAlbumTracks(poster.id, poster.title)
         }
         trackAdapter = TrackAdapter { index, _ ->
@@ -84,7 +85,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
-        albumGridManager = GridLayoutManager(requireContext(), DeviceFormFactor.posterGridSpan(requireContext()))
+        albumGridManager = GridLayoutManager(requireContext(), DeviceFormFactor.albumGridSpan(requireContext()))
         binding.rvAlbums.layoutManager = albumGridManager
         binding.rvAlbums.adapter = albumAdapter
         binding.rvAlbums.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -151,7 +152,7 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), KeyHandler {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        albumGridManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
+        albumGridManager.spanCount = DeviceFormFactor.albumGridSpan(requireContext())
     }
 
     private fun render(state: MusicUiState) {

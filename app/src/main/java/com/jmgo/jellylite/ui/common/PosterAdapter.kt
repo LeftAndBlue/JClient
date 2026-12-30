@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
@@ -16,12 +17,20 @@ import coil3.load
 import coil3.request.crossfade
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.databinding.ItemPosterBinding
+import com.jmgo.jellylite.ui.posterwall.PosterAspectFrameLayout
+
+enum class PosterCardStyle {
+    LANDSCAPE_GRID,
+    LANDSCAPE_SHELF,
+    SQUARE_GRID
+}
 
 /**
- * Plex 风格媒体库海报墙与首页媒体行复用适配器（DESIGN §1.2 & §2）。
+ * 媒体库海报墙、演员作品墙与音乐专辑复用适配器（方案 B：影视 16:9 横版，音乐专辑 1:1 方卡）。
  * 支持短按进入详情/播放与长按快捷收藏/已看操作（DESIGN §5），通过 DiffUtil + payload 增量刷新避免 TV 焦点丢失。
  */
 class PosterAdapter(
+    private val cardStyle: PosterCardStyle = PosterCardStyle.LANDSCAPE_GRID,
     private val onLongClick: ((PosterItemUi) -> Unit)? = null,
     private val onClick: (PosterItemUi) -> Unit = {}
 ) : RecyclerView.Adapter<PosterAdapter.Holder>() {
@@ -69,7 +78,7 @@ class PosterAdapter(
             parent,
             false
         )
-        return Holder(binding, onLongClick, onClick)
+        return Holder(binding, cardStyle, onLongClick, onClick)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -88,19 +97,47 @@ class PosterAdapter(
 
     class Holder(
         private val binding: ItemPosterBinding,
+        cardStyle: PosterCardStyle,
         private val onLongClick: ((PosterItemUi) -> Unit)?,
         private val onClick: (PosterItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private var boundId: String? = null
+
         init {
-            val radiusPx = binding.root.resources.getDimension(R.dimen.card_corner_radius)
+            val res = binding.root.resources
+            val lp = binding.root.layoutParams as? MarginLayoutParams
+            when (cardStyle) {
+                PosterCardStyle.LANDSCAPE_GRID -> {
+                    lp?.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    val m = res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
+                    lp?.setMargins(m, m, m, m)
+                    binding.posterContainer.heightRatio = PosterAspectFrameLayout.RATIO_LANDSCAPE_16_9
+                }
+                PosterCardStyle.LANDSCAPE_SHELF -> {
+                    lp?.width = res.getDimensionPixelSize(R.dimen.home_landscape_card_width)
+                    val endGap = res.getDimensionPixelSize(R.dimen.home_card_spacing)
+                    val vGap = res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
+                    lp?.setMargins(0, vGap, endGap, vGap)
+                    binding.posterContainer.heightRatio = PosterAspectFrameLayout.RATIO_LANDSCAPE_16_9
+                }
+                PosterCardStyle.SQUARE_GRID -> {
+                    lp?.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    val m = res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
+                    lp?.setMargins(m, m, m, m)
+                    binding.posterContainer.heightRatio = PosterAspectFrameLayout.RATIO_SQUARE
+                }
+            }
+            if (lp != null) binding.root.layoutParams = lp
+
+            val radiusPx = res.getDimension(R.dimen.card_corner_radius)
             binding.posterContainer.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
                 }
             }
             binding.posterContainer.clipToOutline = true
-            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.04f)
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f)
         }
 
         fun bind(item: PosterItemUi) {
@@ -136,15 +173,13 @@ class PosterAdapter(
         }
 
         fun bindStatusAndActions(item: PosterItemUi) {
+            boundId = item.id
             binding.tvFavorite.visibility = if (item.isFavorite) View.VISIBLE else View.GONE
 
             val pct = item.progressPercent
             if (pct != null && pct > 0.5 && !item.played) {
                 binding.layoutProgress.visibility = View.VISIBLE
-                val totalWidth = binding.posterContainer.layoutParams.width
-                val fillLp = binding.viewProgressFill.layoutParams
-                fillLp.width = (totalWidth * pct.coerceIn(0.0, 100.0) / 100.0).toInt().coerceAtLeast(1)
-                binding.viewProgressFill.layoutParams = fillLp
+                applyProgressWidth(item.id, pct)
             } else {
                 binding.layoutProgress.visibility = View.GONE
             }
@@ -157,6 +192,21 @@ class PosterAdapter(
                 }
             } else {
                 binding.root.setOnLongClickListener(null)
+            }
+        }
+
+        private fun applyProgressWidth(itemId: String, pct: Double) {
+            val totalWidth = binding.posterContainer.width
+            if (totalWidth > 0) {
+                val fillLp = binding.viewProgressFill.layoutParams
+                fillLp.width = (totalWidth * pct.coerceIn(0.0, 100.0) / 100.0).toInt().coerceAtLeast(1)
+                binding.viewProgressFill.layoutParams = fillLp
+            } else {
+                binding.posterContainer.post {
+                    if (boundId == itemId && binding.posterContainer.width > 0) {
+                        applyProgressWidth(itemId, pct)
+                    }
+                }
             }
         }
     }

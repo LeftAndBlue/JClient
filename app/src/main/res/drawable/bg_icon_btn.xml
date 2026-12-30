@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 扁平圆形图标按钮 -->
+<!-- 高透琉璃圆形图标按钮（方案 B） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
@@ -7,31 +7,44 @@
         <shape android:shape="oval">
             <solid android:color="@color/glass_flat_pressed" />
             <stroke
-                android:width="1.2dp"
-                android:color="@color/glass_rim_pressed" />
+                android:width="1.3dp"
+                android:color="@color/accent_primary" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="oval">
-            <solid android:color="@color/glass_flat_focus" />
+            <gradient
+                android:angle="315"
+                android:endColor="@color/glass_luminous_focus_end"
+                android:startColor="@color/glass_luminous_focus_start"
+                android:type="linear" />
             <stroke
-                android:width="1.5dp"
-                android:color="@color/glass_rim_focus" />
+                android:width="1.7dp"
+                android:color="@color/accent_primary" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="oval">
             <solid android:color="@color/glass_flat_hover" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_hover" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="oval">
             <solid android:color="@color/glass_flat_selected" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/accent_stroke" />
         </shape>
     </item>
     <item>
         <shape android:shape="oval">
-            <solid android:color="#00000000" />
+            <solid android:color="#1A242E42" />
+            <stroke
+                android:width="1dp"
+                android:color="#2EFFFFFF" />
         </shape>
     </item>
 </selector>

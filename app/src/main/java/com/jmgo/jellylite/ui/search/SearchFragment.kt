@@ -56,7 +56,7 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE
         binding.btnBack.setOnClickListener { Navigator.pop(parentFragmentManager) }
 
-        gridLayoutManager = GridLayoutManager(requireContext(), DeviceFormFactor.posterGridSpan(requireContext()))
+        gridLayoutManager = GridLayoutManager(requireContext(), DeviceFormFactor.landscapeGridSpan(requireContext()))
         binding.rvResults.layoutManager = gridLayoutManager
         binding.rvResults.adapter = adapter
 
@@ -99,7 +99,7 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        gridLayoutManager.spanCount = DeviceFormFactor.posterGridSpan(requireContext())
+        gridLayoutManager.spanCount = DeviceFormFactor.landscapeGridSpan(requireContext())
     }
 
     private fun render(state: SearchUiState) {

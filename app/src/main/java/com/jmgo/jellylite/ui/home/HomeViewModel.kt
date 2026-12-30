@@ -226,7 +226,15 @@ class HomeViewModel(
                 libraryId = view.id,
                 libraryName = view.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
                 collectionType = view.collectionType,
-                items = rawItems.map { it.toPosterHomeCard(serverUrl) }
+                items = rawItems.map { item ->
+                    if (view.collectionType.equals("music", ignoreCase = true) ||
+                        item.type.equals("MusicAlbum", ignoreCase = true)
+                    ) {
+                        item.toPosterHomeCard(serverUrl)
+                    } else {
+                        item.toLandscapeHomeCard(serverUrl)
+                    }
+                }
             )
         }
         val rawLibraryItems = shelfResults.flatMap { it.second }
@@ -258,9 +266,9 @@ class HomeViewModel(
         )
         val resume = reconciled.resume.map { it.toLandscapeHomeCard(serverUrl) }
         val nextUp = reconciled.nextUp.map { it.toLandscapeHomeCard(serverUrl) }
-        val recentlyAdded = rawRecentItems.map { it.toPosterHomeCard(serverUrl) }
+        val recentlyAdded = rawRecentItems.map { it.toLandscapeHomeCard(serverUrl) }
         val rawTopRated = topDeferred.await()
-        val topRated = rawTopRated.map { it.toPosterHomeCard(serverUrl) }
+        val topRated = rawTopRated.map { it.toLandscapeHomeCard(serverUrl) }
         val hero = HomeImageResolver.pickHeroCandidate(
             resume = reconciled.resume,
             nextUp = reconciled.nextUp,

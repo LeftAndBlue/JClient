@@ -13,6 +13,7 @@ import com.jmgo.jellylite.core.network.dto.BaseItemDtoQueryResult
 import com.jmgo.jellylite.core.network.dto.QueryFiltersLegacy
 import com.jmgo.jellylite.ui.common.FocusMemory
 import com.jmgo.jellylite.ui.common.PosterItemUi
+import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -348,10 +349,7 @@ class LibraryViewModel(
     }
 
     private fun BaseItemDto.toPosterUi(serverUrl: String): PosterItemUi {
-        val tag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
-        val url = tag?.let {
-            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = it)
-        }
+        val url = HomeImageResolver.resolveLandscapeImageUrl(serverUrl, this)
         return PosterItemUi(
             id = id,
             title = name.orEmpty(),

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 分段胶囊分类 Tab：选中态呈现微光玻璃胶囊与底部香槟金细指示线 -->
+<!-- 分段胶囊分类 Tab（方案 B）：选中态香槟暖金微光琉璃胶囊 + 底部光条；聚焦态高亮折光金框 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
@@ -11,9 +11,13 @@
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_focus" />
+            <gradient
+                android:angle="315"
+                android:endColor="#38253048"
+                android:startColor="#5544567A"
+                android:type="linear" />
             <stroke
-                android:width="1.4dp"
+                android:width="1.6dp"
                 android:color="@color/accent_primary" />
             <corners android:radius="999dp" />
         </shape>
@@ -21,6 +25,9 @@
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_hover" />
+            <stroke
+                android:width="0.8dp"
+                android:color="@color/glass_rim_hover" />
             <corners android:radius="999dp" />
         </shape>
     </item>
@@ -28,15 +35,19 @@
         <layer-list>
             <item>
                 <shape android:shape="rectangle">
-                    <solid android:color="#22FFFFFF" />
+                    <gradient
+                        android:angle="315"
+                        android:endColor="#24D8B878"
+                        android:startColor="#42F5D491"
+                        android:type="linear" />
                     <stroke
                         android:width="1dp"
-                        android:color="#33FFFFFF" />
+                        android:color="@color/accent_stroke" />
                     <corners android:radius="999dp" />
                 </shape>
             </item>
             <item
-                android:width="16dp"
+                android:width="18dp"
                 android:height="2.5dp"
                 android:bottom="2dp"
                 android:gravity="bottom|center_horizontal">

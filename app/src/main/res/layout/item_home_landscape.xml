@@ -5,9 +5,10 @@
     android:layout_marginEnd="@dimen/home_card_spacing"
     android:background="@drawable/bg_poster_frame"
     android:clickable="true"
+    android:elevation="6dp"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:padding="6dp">
 
     <FrameLayout
         android:id="@+id/poster_container"
@@ -45,12 +46,12 @@
         android:id="@+id/tv_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="9dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:paddingHorizontal="2dp"
+        android:paddingHorizontal="3dp"
         android:textColor="@color/text_primary"
         android:textSize="@dimen/home_card_title_size" />
 
@@ -58,11 +59,12 @@
         android:id="@+id/tv_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:paddingHorizontal="2dp"
+        android:paddingHorizontal="3dp"
+        android:paddingBottom="2dp"
         android:textColor="@color/text_secondary"
         android:textSize="@dimen/home_card_subtitle_size" />
 

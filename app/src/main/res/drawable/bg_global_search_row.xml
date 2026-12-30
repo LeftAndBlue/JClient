@@ -1,33 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 全局搜索扁平结果行 -->
+<!-- 全局搜索高透琉璃结果行（方案 B） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_pressed" />
-            <corners android:radius="@dimen/control_corner_radius" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_focus" />
+            <gradient
+                android:angle="315"
+                android:endColor="@color/glass_luminous_focus_end"
+                android:startColor="@color/glass_luminous_focus_start"
+                android:type="linear" />
             <stroke
-                android:width="1.2dp"
-                android:color="@color/glass_rim_focus" />
-            <corners android:radius="@dimen/control_corner_radius" />
+                android:width="1.5dp"
+                android:color="@color/accent_primary" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_flat_hover" />
-            <corners android:radius="@dimen/control_corner_radius" />
+            <stroke
+                android:width="0.8dp"
+                android:color="@color/glass_rim_hover" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#00000000" />
-            <corners android:radius="@dimen/control_corner_radius" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
 </selector>

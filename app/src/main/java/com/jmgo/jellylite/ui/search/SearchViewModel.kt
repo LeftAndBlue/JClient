@@ -9,6 +9,7 @@ import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.MediaSourceInfo
 import com.jmgo.jellylite.ui.common.PosterItemUi
+import com.jmgo.jellylite.ui.home.HomeImageResolver
 import com.jmgo.jellylite.ui.detail.MediaBadge
 import com.jmgo.jellylite.ui.detail.MediaBadgeResolver
 import kotlinx.coroutines.CancellationException
@@ -170,9 +171,13 @@ class SearchViewModel(
     )
 
     private fun BaseItemDto.toPosterUi(serverUrl: String): PosterItemUi {
-        val tag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
-        val url = tag?.let {
-            ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = it)
+        val url = if (type.equals("MusicAlbum", ignoreCase = true) ||
+            type.equals("Audio", ignoreCase = true)
+        ) {
+            val tag = imageTags?.get("Primary")?.takeIf { it.isNotBlank() }
+            tag?.let { ImageUrlBuilder.primary(serverUrl = serverUrl, itemId = id, tag = it) }
+        } else {
+            HomeImageResolver.resolveLandscapeImageUrl(serverUrl, this)
         }
         return PosterItemUi(
             id = id,

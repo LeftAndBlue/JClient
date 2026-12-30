@@ -1,61 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 曜石影院暗场与香槟暖金主题：深邃冷夜底色 + 顶光微晕细描边 + 克制香槟金强调，零实时模糊开销。 -->
+<!-- 曜石影院暗场与高透琉璃流光主题（方案 B）：深邃暗场流动微光 + 斜向折光高光 + 克制香槟暖金强调，零实时模糊开销。 -->
 <resources>
-    <!-- 画布与背景层级（深曜石黑蓝影院暗场） -->
-    <color name="bg_window">#FF0B0D12</color>
-    <color name="bg_canvas_start">#FF131722</color>
-    <color name="bg_canvas_end">#FF07090D</color>
-    <color name="bg_topbar">#6607090D</color>
-    <color name="bg_sidebar">#E80E1118</color>
-    <color name="bg_surface">#16FFFFFF</color>
-    <color name="bg_surface_elevated">#F0131822</color>
-    <color name="bg_surface_variant">#1FFFFFFF</color>
-    <color name="bg_surface_pressed">#2EFFFFFF</color>
-    <color name="surface_stroke">#22FFFFFF</color>
-    <color name="surface_stroke_strong">#36FFFFFF</color>
-    <color name="divider">#1AFFFFFF</color>
+    <!-- 画布与背景层级（深曜石黑蓝影院暗场 + 流动光晕） -->
+    <color name="bg_window">#FF0B0D13</color>
+    <color name="bg_canvas_start">#FF141B2D</color>
+    <color name="bg_canvas_end">#FF07090E</color>
+    <color name="canvas_caustic_indigo">#2B284070</color>
+    <color name="canvas_caustic_amber">#1AF5D491</color>
+    <color name="bg_topbar">#6607090E</color>
+    <color name="bg_sidebar">#D90E121D</color>
+    <color name="bg_surface">#1E242E42</color>
+    <color name="bg_surface_elevated">#D9131928</color>
+    <color name="bg_surface_variant">#262B3852</color>
+    <color name="bg_surface_pressed">#36D8B878</color>
+    <color name="surface_stroke">#2EFFFFFF</color>
+    <color name="surface_stroke_strong">#47FFFFFF</color>
+    <color name="divider">#1FFFFFFF</color>
 
-    <!-- 轻透玻璃交互层次（零实时模糊：微透暗底 + 高光细边） -->
-    <color name="glass_flat_normal">#14FFFFFF</color>
-    <color name="glass_flat_hover">#21FFFFFF</color>
-    <color name="glass_flat_focus">#2EFFFFFF</color>
-    <color name="glass_flat_pressed">#26FFFFFF</color>
-    <color name="glass_flat_selected">#26E8B954</color>
-    <color name="glass_rim_subtle">#1CFFFFFF</color>
-    <color name="glass_rim_hover">#42FFFFFF</color>
-    <color name="glass_rim_focus">#D9FFFFFF</color>
-    <color name="glass_rim_pressed">#B3E8B954</color>
-    <color name="glass_sheet_flat">#F0121620</color>
-    <color name="glass_amber_hover">#FFF3CA6E</color>
-    <color name="glass_amber_pressed">#FFC99834</color>
+    <!-- 高透琉璃流光交互层次（零实时模糊：多层斜向半透渐变 + 折光高光细边） -->
+    <color name="glass_luminous_start">#28303E59</color>
+    <color name="glass_luminous_mid">#1820283B</color>
+    <color name="glass_luminous_end">#14121826</color>
+    <color name="glass_luminous_focus_start">#453D4D6E</color>
+    <color name="glass_luminous_focus_end">#2B1E2840</color>
+    <color name="glass_sheen_top">#38FFFFFF</color>
+    <color name="glass_sheen_fade">#00FFFFFF</color>
+    <color name="glass_rim_luminous">#38FFFFFF</color>
+    <color name="glass_rim_luminous_strong">#5CFFFFFF</color>
+
+    <color name="glass_flat_normal">#1E242E42</color>
+    <color name="glass_flat_hover">#2E33425E</color>
+    <color name="glass_flat_focus">#40425478</color>
+    <color name="glass_flat_pressed">#36D8B878</color>
+    <color name="glass_flat_selected">#2ED8B878</color>
+    <color name="glass_rim_subtle">#30FFFFFF</color>
+    <color name="glass_rim_hover">#59FFFFFF</color>
+    <color name="glass_rim_focus">#FFF5D491</color>
+    <color name="glass_rim_pressed">#CCF5D491</color>
+    <color name="glass_sheet_flat">#CC121726</color>
+    <color name="glass_amber_hover">#FFF8DFAA</color>
+    <color name="glass_amber_pressed">#FFC8A35B</color>
 
     <!-- 文字与图标 -->
     <color name="text_primary">#FFF5F7FA</color>
-    <color name="text_secondary">#FFA3AEBF</color>
-    <color name="text_tertiary">#FF6F7A8C</color>
-    <color name="icon_primary">#FFEDF1F7</color>
+    <color name="text_secondary">#FFAAB6C9</color>
+    <color name="text_tertiary">#FF78859A</color>
+    <color name="icon_primary">#FFF0F4FA</color>
 
     <!-- 主题强调色（克制香槟暖金） -->
-    <color name="accent_primary">#FFE8B954</color>
-    <color name="accent_soft">#2EE8B954</color>
-    <color name="accent_stroke">#66E8B954</color>
-    <color name="on_accent">#FF12151C</color>
-    <color name="focus_stroke">#FFE8B954</color>
-    <color name="avatar_bg">#FFE8B954</color>
+    <color name="accent_primary">#FFF5D491</color>
+    <color name="accent_soft">#2ED8B878</color>
+    <color name="accent_stroke">#8CF5D491</color>
+    <color name="on_accent">#FF1E1605</color>
+    <color name="focus_stroke">#FFF5D491</color>
+    <color name="avatar_bg">#FFD8B878</color>
 
-    <!-- 歌词面板半透明渐变层次 -->
-    <color name="lyrics_pane_start">#24FFFFFF</color>
-    <color name="lyrics_pane_end">#0DFFFFFF</color>
-    <color name="lyrics_pane_stroke">#24FFFFFF</color>
+    <!-- 歌词面板高透琉璃流光渐变层次 -->
+    <color name="lyrics_pane_start">#2E26324E</color>
+    <color name="lyrics_pane_end">#16121828</color>
+    <color name="lyrics_pane_stroke">#3DFFFFFF</color>
 
     <!-- 叠加在视频/海报图片上的半透明浮层与文字 -->
-    <color name="bg_overlay">#D6121620</color>
+    <color name="bg_overlay">#B8111623</color>
     <color name="media_text_primary">#FFFFFFFF</color>
-    <color name="media_text_secondary">#CCEDF1F7</color>
+    <color name="media_text_secondary">#D6EDF1F7</color>
     <color name="badge_favorite">#FFFF6B81</color>
     <color name="progress_track">#73000000</color>
-    <color name="cinema_progress_fill">#FFE8B954</color>
+    <color name="cinema_progress_fill">#FFF5D491</color>
     <color name="focus_ring_white">#F5FFFDF8</color>
-    <color name="hero_eyebrow_bg">#29E8B954</color>
-    <color name="hero_card_stroke">#2EFFFFFF</color>
+    <color name="hero_eyebrow_bg">#2ED8B878</color>
+    <color name="hero_card_stroke">#3DFFFFFF</color>
 </resources>

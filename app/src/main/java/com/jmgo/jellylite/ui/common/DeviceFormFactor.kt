@@ -12,6 +12,8 @@ object DeviceFormFactor {
 
     private const val COMPACT_WIDTH_DP = 600
     private const val DEFAULT_CARD_WIDTH_DP = 144
+    private const val LANDSCAPE_CARD_WIDTH_DP = 224
+    private const val ALBUM_CARD_WIDTH_DP = 176
 
     fun isTv(context: Context): Boolean {
         val uiMode = context.getSystemService(UiModeManager::class.java)
@@ -33,6 +35,32 @@ object DeviceFormFactor {
         context: Context,
         horizontalPaddingDp: Int = 32
     ): Int = calculatePosterGridSpan(
+        screenWidthDp = context.resources.configuration.screenWidthDp,
+        horizontalPaddingDp = horizontalPaddingDp
+    )
+
+    fun calculateLandscapeGridSpan(
+        screenWidthDp: Int,
+        horizontalPaddingDp: Int = 48
+    ): Int = ((screenWidthDp - horizontalPaddingDp) / LANDSCAPE_CARD_WIDTH_DP).coerceIn(2, 5)
+
+    fun landscapeGridSpan(
+        context: Context,
+        horizontalPaddingDp: Int = 48
+    ): Int = calculateLandscapeGridSpan(
+        screenWidthDp = context.resources.configuration.screenWidthDp,
+        horizontalPaddingDp = horizontalPaddingDp
+    )
+
+    fun calculateAlbumGridSpan(
+        screenWidthDp: Int,
+        horizontalPaddingDp: Int = 48
+    ): Int = ((screenWidthDp - horizontalPaddingDp) / ALBUM_CARD_WIDTH_DP).coerceIn(2, 6)
+
+    fun albumGridSpan(
+        context: Context,
+        horizontalPaddingDp: Int = 48
+    ): Int = calculateAlbumGridSpan(
         screenWidthDp = context.resources.configuration.screenWidthDp,
         horizontalPaddingDp = horizontalPaddingDp
     )

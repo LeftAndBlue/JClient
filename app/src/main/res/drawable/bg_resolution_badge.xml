@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 高透琉璃画质角标（方案 B） -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="6dp" />
-    <solid android:color="@color/bg_overlay" />
+    <gradient
+        android:angle="315"
+        android:endColor="#990C111E"
+        android:startColor="#BF1C253A"
+        android:type="linear" />
     <stroke
         android:width="0.8dp"
-        android:color="#36FFFFFF" />
+        android:color="#4DFFFFFF" />
 </shape>

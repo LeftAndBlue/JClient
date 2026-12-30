@@ -7,6 +7,7 @@ import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.ui.common.PosterItemUi
+import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -59,17 +60,12 @@ class PersonViewModel(
 
                     val personDetail = detailDeferred.await()
                     val works = worksDeferred.await().items.orEmpty().map { item ->
-                        val tag = item.imageTags?.get("Primary")
                         PosterItemUi(
                             id = item.id,
                             title = item.name.orEmpty(),
                             year = item.productionYear,
                             rating = item.communityRating,
-                            imageUrl = if (tag != null || !item.imageTags.isNullOrEmpty()) {
-                                ImageUrlBuilder.primary(session.serverUrl, item.id, tag)
-                            } else {
-                                null
-                            },
+                            imageUrl = HomeImageResolver.resolveLandscapeImageUrl(session.serverUrl, item),
                             isFavorite = item.userData?.isFavorite == true,
                             played = item.userData?.played == true,
                             progressPercent = item.userData?.playedPercentage,

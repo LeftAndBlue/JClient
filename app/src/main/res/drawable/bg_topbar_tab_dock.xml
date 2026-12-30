@@ -1,10 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 顶栏分类导航悬浮胶囊底座 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#14FFFFFF" />
-    <stroke
-        android:width="1dp"
-        android:color="#1FFFFFFF" />
-    <corners android:radius="999dp" />
-</shape>
+<!-- 顶栏分类导航高透琉璃悬浮胶囊底座（方案 B） -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#2020293E"
+                android:endColor="#1A131A2A"
+                android:startColor="#3032405C"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/glass_rim_luminous" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:gravity="top"
+        android:left="20dp"
+        android:right="20dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:centerColor="#45FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:startColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

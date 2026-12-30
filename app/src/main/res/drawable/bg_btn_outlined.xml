@@ -1,51 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 轻透玻璃次级胶囊按钮：常态带 1dp 微光细边，聚焦与选中平滑高亮 -->
+<!-- 高透琉璃次级按钮 / 设置行按钮（方案 B）：斜向折光玻璃底 + 1dp 高光细边 + 聚焦香槟暖金流光框 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_pressed" />
+            <gradient
+                android:angle="315"
+                android:endColor="#291E2536"
+                android:startColor="#45D8B878"
+                android:type="linear" />
             <stroke
-                android:width="1.2dp"
-                android:color="@color/glass_rim_pressed" />
-            <corners android:radius="14dp" />
+                android:width="1.4dp"
+                android:color="@color/accent_primary" />
+            <corners android:radius="16dp" />
         </shape>
     </item>
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_focus" />
-            <stroke
-                android:width="1.6dp"
-                android:color="@color/glass_rim_focus" />
-            <corners android:radius="14dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:endColor="@color/glass_luminous_focus_end"
+                        android:startColor="@color/glass_luminous_focus_start"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1.8dp"
+                        android:color="@color/accent_primary" />
+                    <corners android:radius="16dp" />
+                </shape>
+            </item>
+            <item
+                android:height="1dp"
+                android:gravity="top"
+                android:left="14dp"
+                android:right="14dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#78FFFFFF"
+                        android:endColor="#00FFFFFF"
+                        android:startColor="#00FFFFFF"
+                        android:type="linear" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_hover" />
+            <gradient
+                android:angle="315"
+                android:endColor="#241C2538"
+                android:startColor="#3B364666"
+                android:type="linear" />
             <stroke
-                android:width="1dp"
+                android:width="1.2dp"
                 android:color="@color/glass_rim_hover" />
-            <corners android:radius="14dp" />
+            <corners android:radius="16dp" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_selected" />
+            <gradient
+                android:angle="315"
+                android:endColor="#24D8B878"
+                android:startColor="#40F5D491"
+                android:type="linear" />
             <stroke
-                android:width="1dp"
+                android:width="1.2dp"
                 android:color="@color/accent_stroke" />
-            <corners android:radius="14dp" />
+            <corners android:radius="16dp" />
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_normal" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/glass_rim_subtle" />
-            <corners android:radius="14dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:centerColor="@color/glass_luminous_mid"
+                        android:endColor="@color/glass_luminous_end"
+                        android:startColor="@color/glass_luminous_start"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1dp"
+                        android:color="@color/glass_rim_subtle" />
+                    <corners android:radius="16dp" />
+                </shape>
+            </item>
+            <item
+                android:height="1dp"
+                android:gravity="top"
+                android:left="14dp"
+                android:right="14dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#45FFFFFF"
+                        android:endColor="#00FFFFFF"
+                        android:startColor="#00FFFFFF"
+                        android:type="linear" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

@@ -7,16 +7,18 @@
     android:paddingHorizontal="@dimen/screen_padding"
     android:paddingTop="14dp">
 
-    <!-- 单行合并顶栏：返回、库标题/数量 + 推荐/媒体库分段 Tab + 搜索，把纵向空间还给海报墙 -->
+    <!-- 单行合并悬浮高透琉璃顶栏（方案 B） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_glass_floating_bar"
         android:clipChildren="false"
         android:clipToPadding="false"
+        android:elevation="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
 
         <ImageView
             android:id="@+id/btn_back"
@@ -144,10 +146,10 @@
                     android:background="@drawable/bg_filter_pill"
                     android:focusable="true"
                     android:minHeight="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
                 <Button
 
@@ -155,14 +157,14 @@
                     android:id="@+id/btn_filter_year"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="12dp"
                     android:background="@drawable/bg_filter_pill"
                     android:focusable="true"
                     android:minHeight="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
                 <Button
 
@@ -170,14 +172,14 @@
                     android:id="@+id/btn_filter_rating"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="12dp"
                     android:background="@drawable/bg_filter_pill"
                     android:focusable="true"
                     android:minHeight="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
                 <Button
 
@@ -185,14 +187,14 @@
                     android:id="@+id/btn_filter_status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="12dp"
                     android:background="@drawable/bg_filter_pill"
                     android:focusable="true"
                     android:minHeight="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
                 <Button
 
@@ -200,14 +202,14 @@
                     android:id="@+id/btn_sort_by"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="12dp"
                     android:background="@drawable/bg_filter_pill"
                     android:focusable="true"
                     android:minHeight="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
                 <Button
 
@@ -215,14 +217,14 @@
                     android:id="@+id/btn_sort_order"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="12dp"
                     android:background="@drawable/bg_filter_pill"
                     android:focusable="true"
                     android:minHeight="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
             </LinearLayout>
 

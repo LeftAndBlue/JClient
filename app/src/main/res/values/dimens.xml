@@ -1,18 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="screen_padding">16dp</dimen>
-    <dimen name="poster_grid_padding_horizontal">11dp</dimen>
+    <dimen name="poster_grid_padding_horizontal">10dp</dimen>
+    <dimen name="poster_wall_item_margin">6dp</dimen>
     <dimen name="home_topbar_padding_horizontal">14dp</dimen>
     <dimen name="home_tabs_padding_horizontal">4dp</dimen>
     <dimen name="home_topbar_item_gap">10dp</dimen>
-    <dimen name="home_topbar_icon_gap">4dp</dimen>
-    <dimen name="home_topbar_icon_size">34dp</dimen>
-    <dimen name="focus_stroke_width">1.8dp</dimen>
-    <dimen name="card_corner_radius">10dp</dimen>
-    <dimen name="poster_frame_corner_radius">14dp</dimen>
-    <dimen name="hero_card_corner_radius">20dp</dimen>
+    <dimen name="home_topbar_icon_gap">6dp</dimen>
+    <dimen name="home_topbar_icon_size">36dp</dimen>
+    <dimen name="focus_stroke_width">2dp</dimen>
+    <dimen name="card_corner_radius">12dp</dimen>
+    <dimen name="poster_frame_corner_radius">16dp</dimen>
+    <dimen name="hero_card_corner_radius">24dp</dimen>
     <dimen name="control_corner_radius">999dp</dimen>
-    <dimen name="mini_player_height">56dp</dimen>
+    <dimen name="mini_player_height">58dp</dimen>
+
+    <!-- 设置页舒展间距（手机竖屏 < 600dp） -->
+    <dimen name="settings_item_gap">12dp</dimen>
+    <dimen name="settings_section_gap">26dp</dimen>
+    <dimen name="settings_nav_gap">10dp</dimen>
 
     <!-- 首页与详情页 Hero 响应式尺寸（手机竖屏 < 600dp） -->
     <dimen name="home_hero_height">228dp</dimen>
@@ -26,15 +32,15 @@
     <dimen name="detail_logo_height">64dp</dimen>
 
     <!-- 首页响应式卡片尺寸（手机竖屏 < 600dp） -->
-    <dimen name="home_landscape_card_width">204dp</dimen>
-    <dimen name="home_landscape_image_width">196dp</dimen>
-    <dimen name="home_landscape_image_height">110dp</dimen>
+    <dimen name="home_landscape_card_width">220dp</dimen>
+    <dimen name="home_landscape_image_width">208dp</dimen>
+    <dimen name="home_landscape_image_height">117dp</dimen>
     <dimen name="home_poster_card_width">122dp</dimen>
     <dimen name="home_poster_image_width">114dp</dimen>
     <dimen name="home_poster_image_height">171dp</dimen>
-    <dimen name="home_card_spacing">12dp</dimen>
-    <dimen name="home_section_margin_top">22dp</dimen>
+    <dimen name="home_card_spacing">14dp</dimen>
+    <dimen name="home_section_margin_top">26dp</dimen>
     <dimen name="home_section_title_size">16sp</dimen>
-    <dimen name="home_card_title_size">13sp</dimen>
-    <dimen name="home_card_subtitle_size">11sp</dimen>
+    <dimen name="home_card_title_size">13.5sp</dimen>
+    <dimen name="home_card_subtitle_size">11.5sp</dimen>
 </resources>

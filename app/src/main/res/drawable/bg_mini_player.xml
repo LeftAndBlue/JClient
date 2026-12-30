@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 底部悬浮迷你音乐条：柔和半透明浅黑底 + 顶部 1dp 微光分割线 -->
+<!-- 底部悬浮高透琉璃迷你音乐条（方案 B） -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_surface_elevated" />
+            <gradient
+                android:angle="0"
+                android:centerColor="#C8141B2D"
+                android:endColor="#C8101624"
+                android:startColor="#D11E2840"
+                android:type="linear" />
         </shape>
     </item>
     <item
-        android:gravity="top"
-        android:height="1dp">
+        android:height="1dp"
+        android:gravity="top">
         <shape android:shape="rectangle">
-            <solid android:color="@color/surface_stroke_strong" />
+            <gradient
+                android:angle="0"
+                android:centerColor="#52FFFFFF"
+                android:endColor="#1AFFFFFF"
+                android:startColor="#24FFFFFF"
+                android:type="linear" />
         </shape>
     </item>
 </layer-list>

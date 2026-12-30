@@ -266,14 +266,14 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             navLp.width = ViewGroup.LayoutParams.MATCH_PARENT
             navLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
             navLp.marginEnd = 0
-            navLp.bottomMargin = (16 * density).toInt()
+            navLp.bottomMargin = (20 * density).toInt()
 
             navItems.forEachIndexed { idx, tv ->
                 val itemLp = tv.layoutParams as LinearLayout.LayoutParams
                 itemLp.width = 0
                 itemLp.weight = 1f
                 itemLp.topMargin = 0
-                itemLp.marginStart = if (idx == 0) 0 else (8 * density).toInt()
+                itemLp.marginStart = if (idx == 0) 0 else (10 * density).toInt()
                 tv.layoutParams = itemLp
             }
 
@@ -282,10 +282,11 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             scrollLp.weight = 1f
             innerLp.width = ViewGroup.LayoutParams.MATCH_PARENT
         } else {
+            val navGapPx = resources.getDimensionPixelSize(R.dimen.settings_nav_gap)
             binding.layoutSettingsNav.orientation = LinearLayout.VERTICAL
-            navLp.width = (224 * density).toInt()
+            navLp.width = (240 * density).toInt()
             navLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            navLp.marginEnd = (28 * density).toInt()
+            navLp.marginEnd = (44 * density).toInt()
             navLp.bottomMargin = 0
 
             navItems.forEachIndexed { idx, tv ->
@@ -293,15 +294,15 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                 itemLp.width = ViewGroup.LayoutParams.MATCH_PARENT
                 itemLp.weight = 0f
                 itemLp.marginStart = 0
-                itemLp.topMargin = if (idx == 0) 0 else (8 * density).toInt()
+                itemLp.topMargin = if (idx == 0) 0 else navGapPx
                 tv.layoutParams = itemLp
             }
 
             scrollLp.width = 0
             scrollLp.height = ViewGroup.LayoutParams.MATCH_PARENT
             scrollLp.weight = 1f
-            val availablePx = resources.displayMetrics.widthPixels - (320 * density).toInt()
-            val maxContentPx = (720 * density).toInt()
+            val availablePx = resources.displayMetrics.widthPixels - (340 * density).toInt()
+            val maxContentPx = (780 * density).toInt()
             innerLp.width = if (availablePx > maxContentPx) maxContentPx else ViewGroup.LayoutParams.MATCH_PARENT
         }
         binding.layoutSettingsNav.layoutParams = navLp
