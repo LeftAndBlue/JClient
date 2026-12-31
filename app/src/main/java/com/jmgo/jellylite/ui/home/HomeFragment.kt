@@ -293,36 +293,100 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
 
     private fun applyTopbarResponsive() {
         val b = bindingOrNull ?: return
+        val res = resources
         val compact = DeviceFormFactor.isCompactWidth(requireContext())
         b.tvBrandName.visibility = if (compact) View.GONE else View.VISIBLE
-        val lp = b.layoutHomeTabs.layoutParams
-        if (lp is FrameLayout.LayoutParams) {
-            val targetGravity = if (compact) {
-                Gravity.START or Gravity.CENTER_VERTICAL
-            } else {
-                Gravity.CENTER
-            }
-            if (lp.gravity != targetGravity) {
-                lp.gravity = targetGravity
-                b.layoutHomeTabs.layoutParams = lp
+
+        val topbarPaddingH = res.getDimensionPixelSize(R.dimen.home_topbar_padding_horizontal)
+        if (b.layoutHomeTopbar.paddingLeft != topbarPaddingH || b.layoutHomeTopbar.paddingRight != topbarPaddingH) {
+            b.layoutHomeTopbar.setPadding(
+                topbarPaddingH,
+                b.layoutHomeTopbar.paddingTop,
+                topbarPaddingH,
+                b.layoutHomeTopbar.paddingBottom
+            )
+        }
+
+        val viewportMarginH = res.getDimensionPixelSize(R.dimen.home_tabs_viewport_margin_horizontal)
+        (b.layoutHomeTabsViewport.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            if (lp.marginStart != viewportMarginH || lp.marginEnd != viewportMarginH) {
+                lp.marginStart = viewportMarginH
+                lp.marginEnd = viewportMarginH
+                b.layoutHomeTabsViewport.layoutParams = lp
             }
         }
-        val density = resources.displayMetrics.density
+
+        val tabsPaddingH = res.getDimensionPixelSize(R.dimen.home_tabs_padding_horizontal)
+        if (b.layoutHomeTabs.paddingLeft != tabsPaddingH || b.layoutHomeTabs.paddingRight != tabsPaddingH) {
+            b.layoutHomeTabs.setPadding(
+                tabsPaddingH,
+                b.layoutHomeTabs.paddingTop,
+                tabsPaddingH,
+                b.layoutHomeTabs.paddingBottom
+            )
+        }
+
+        val tabMinWidth = res.getDimensionPixelSize(R.dimen.home_tab_min_width)
+        val tabPaddingH = res.getDimensionPixelSize(R.dimen.home_tab_padding_horizontal)
+        val tabMarginH = res.getDimensionPixelSize(R.dimen.home_tab_margin_horizontal)
+        tabViews.forEach { tab ->
+            if (tab.minimumWidth != tabMinWidth) {
+                tab.minimumWidth = tabMinWidth
+            }
+            if (tab.paddingLeft != tabPaddingH || tab.paddingRight != tabPaddingH) {
+                tab.setPadding(tabPaddingH, tab.paddingTop, tabPaddingH, tab.paddingBottom)
+            }
+            (tab.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                if (lp.marginStart != tabMarginH || lp.marginEnd != tabMarginH) {
+                    lp.marginStart = tabMarginH
+                    lp.marginEnd = tabMarginH
+                    tab.layoutParams = lp
+                }
+            }
+        }
+
+        val iconSize = res.getDimensionPixelSize(R.dimen.home_topbar_icon_size)
+        val iconGap = res.getDimensionPixelSize(R.dimen.home_topbar_icon_gap)
+        val iconButtons = listOf(
+            b.navNowPlayingTop,
+            b.navSearch,
+            b.btnHomePosterWall,
+            b.btnUserAvatar
+        )
+        iconButtons.forEachIndexed { idx, btn ->
+            val lp = btn.layoutParams
+            var changed = false
+            if (lp.width != iconSize || lp.height != iconSize) {
+                lp.width = iconSize
+                lp.height = iconSize
+                changed = true
+            }
+            if (idx > 0 && lp is ViewGroup.MarginLayoutParams && lp.marginStart != iconGap) {
+                lp.marginStart = iconGap
+                changed = true
+            }
+            if (changed) {
+                btn.layoutParams = lp
+            }
+        }
+
+        applyTabTextAppearance(viewModel.selectedTab)
+        updateTabsGravity()
+
+        val density = res.displayMetrics.density
         val heroContentLp = b.layoutHeroContent.layoutParams
-        heroContentLp.width = if (compact) {
+        val targetHeroWidth = if (compact) {
             ViewGroup.LayoutParams.MATCH_PARENT
         } else {
             (560 * density).toInt()
         }
-        b.layoutHeroContent.layoutParams = heroContentLp
+        if (heroContentLp.width != targetHeroWidth) {
+            heroContentLp.width = targetHeroWidth
+            b.layoutHeroContent.layoutParams = heroContentLp
+        }
     }
 
-    private fun categorySpan(): Int =
-        PosterWallViewModel.calculateWallSpan(resources.configuration.screenWidthDp)
-
-    private fun selectTab(index: Int, initial: Boolean = false) {
-        val safeIndex = index.coerceIn(0, TAB_FILTERS.size)
-        viewModel.selectedTab = safeIndex
+    private fun applyTabTextAppearance(safeIndex: Int) {
         val selectedColor = ContextCompat.getColor(requireContext(), R.color.text_primary)
         val normalColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
         val compact = DeviceFormFactor.isCompactWidth(requireContext())
@@ -332,11 +396,53 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
             tab.setTextColor(if (selected) selectedColor else normalColor)
             tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
             tab.textSize = when {
-                compact && selected -> 14.5f
-                compact -> 14f
+                compact && selected -> 14f
+                compact -> 13.5f
                 selected -> 16f
                 else -> 15f
             }
+        }
+    }
+
+    private fun updateTabsGravity() {
+        val b = bindingOrNull ?: return
+        val lp = b.layoutHomeTabs.layoutParams as? FrameLayout.LayoutParams ?: return
+        val alignment = resolveTabsAlignment(
+            compact = DeviceFormFactor.isCompactWidth(requireContext()),
+            tabsContentWidth = b.layoutHomeTabs.width,
+            viewportWidth = b.scrollHomeTabs.width
+        )
+        val targetGravity = when (alignment) {
+            TopBarTabsAlignment.START -> Gravity.START or Gravity.CENTER_VERTICAL
+            TopBarTabsAlignment.CENTER -> Gravity.CENTER
+        }
+        if (lp.gravity != targetGravity) {
+            lp.gravity = targetGravity
+            b.layoutHomeTabs.layoutParams = lp
+        }
+    }
+
+    private fun scrollTabIntoView(tab: TextView) {
+        val b = bindingOrNull ?: return
+        val scroll = b.scrollHomeTabs
+        scroll.post {
+            if (!isAdded || bindingOrNull == null) return@post
+            if (b.layoutHomeTabs.width <= scroll.width || scroll.width <= 0) return@post
+            val targetX = (tab.left + tab.width / 2 - scroll.width / 2)
+                .coerceIn(0, (b.layoutHomeTabs.width - scroll.width).coerceAtLeast(0))
+            scroll.smoothScrollTo(targetX, 0)
+        }
+    }
+
+    private fun categorySpan(): Int =
+        PosterWallViewModel.calculateWallSpan(resources.configuration.screenWidthDp)
+
+    private fun selectTab(index: Int, initial: Boolean = false) {
+        val safeIndex = index.coerceIn(0, TAB_FILTERS.size)
+        viewModel.selectedTab = safeIndex
+        applyTabTextAppearance(safeIndex)
+        if (!initial) {
+            tabViews.getOrNull(safeIndex)?.let(::scrollTabIntoView)
         }
 
         val isRecommended = safeIndex == 0
@@ -837,6 +943,13 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
                 }
             }
         }
+        val tabsLayoutChangeListener = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                updateTabsGravity()
+            }
+        }
+        b.scrollHomeTabs.addOnLayoutChangeListener(tabsLayoutChangeListener)
+        b.layoutHomeTabs.addOnLayoutChangeListener(tabsLayoutChangeListener)
         b.scrollRecommended.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             if (viewModel.selectedTab == 0) {
                 updateRecommendedTopBarForScroll(scrollY)
@@ -1041,6 +1154,11 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
         super.onDestroyView()
     }
 
+    internal enum class TopBarTabsAlignment {
+        START,
+        CENTER
+    }
+
     internal data class TopBarScrollState(
         val translationY: Float,
         val alpha: Float,
@@ -1048,6 +1166,17 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
     )
 
     companion object {
+        internal fun resolveTabsAlignment(
+            compact: Boolean,
+            tabsContentWidth: Int,
+            viewportWidth: Int
+        ): TopBarTabsAlignment {
+            if (compact || (viewportWidth > 0 && tabsContentWidth > viewportWidth)) {
+                return TopBarTabsAlignment.START
+            }
+            return TopBarTabsAlignment.CENTER
+        }
+
         internal fun computeTopBarScrollState(
             scrollY: Int,
             barHeight: Int,

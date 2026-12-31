@@ -421,55 +421,65 @@
 
             </LinearLayout>
 
-            <HorizontalScrollView
+            <FrameLayout
+                android:id="@+id/layout_home_tabs_viewport"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="6dp"
+                android:layout_marginHorizontal="@dimen/home_tabs_viewport_margin_horizontal"
                 android:layout_weight="1"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:fadingEdgeLength="14dp"
-                android:fillViewport="true"
-                android:focusable="false"
-                android:focusableInTouchMode="false"
-                android:requiresFadingEdge="horizontal"
-                android:scrollbars="none">
+                android:clipChildren="true"
+                android:clipToPadding="true">
 
-                <LinearLayout
-                    android:id="@+id/layout_home_tabs"
-                    android:layout_width="wrap_content"
+                <HorizontalScrollView
+                    android:id="@+id/scroll_home_tabs"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal|center_vertical"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="6dp">
+                    android:clipChildren="true"
+                    android:clipToPadding="true"
+                    android:fadingEdgeLength="12dp"
+                    android:fillViewport="false"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:requiresFadingEdge="horizontal"
+                    android:scrollbars="none">
 
-                    <TextView
-                        android:id="@+id/tab_recommended"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_recommended" />
+                    <LinearLayout
+                        android:id="@+id/layout_home_tabs"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="@dimen/home_tabs_padding_horizontal"
+                        android:paddingVertical="6dp">
 
-                    <TextView
-                        android:id="@+id/tab_movies"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_movies" />
+                        <TextView
+                            android:id="@+id/tab_recommended"
+                            style="@style/Widget.JellyLite.CategoryTab"
+                            android:text="@string/home_tab_recommended" />
 
-                    <TextView
-                        android:id="@+id/tab_series"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_series" />
+                        <TextView
+                            android:id="@+id/tab_movies"
+                            style="@style/Widget.JellyLite.CategoryTab"
+                            android:text="@string/home_tab_movies" />
 
-                    <TextView
-                        android:id="@+id/tab_music"
-                        style="@style/Widget.JellyLite.CategoryTab"
-                        android:text="@string/home_tab_music" />
+                        <TextView
+                            android:id="@+id/tab_series"
+                            style="@style/Widget.JellyLite.CategoryTab"
+                            android:text="@string/home_tab_series" />
 
-                </LinearLayout>
+                        <TextView
+                            android:id="@+id/tab_music"
+                            style="@style/Widget.JellyLite.CategoryTab"
+                            android:text="@string/home_tab_music" />
 
-            </HorizontalScrollView>
+                    </LinearLayout>
+
+                </HorizontalScrollView>
+
+            </FrameLayout>
 
             <ImageView
                 android:id="@+id/nav_now_playing_top"

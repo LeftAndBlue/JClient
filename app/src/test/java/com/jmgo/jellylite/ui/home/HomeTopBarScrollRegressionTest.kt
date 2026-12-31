@@ -53,4 +53,52 @@ class HomeTopBarScrollRegressionTest {
         assertEquals(1f, restored.alpha, 1e-4f)
         assertTrue(restored.visible)
     }
+
+    @Test
+    fun compactWidthAlwaysAlignsTabsToStart() {
+        assertEquals(
+            HomeFragment.TopBarTabsAlignment.START,
+            HomeFragment.resolveTabsAlignment(
+                compact = true,
+                tabsContentWidth = 180,
+                viewportWidth = 220
+            )
+        )
+        assertEquals(
+            HomeFragment.TopBarTabsAlignment.START,
+            HomeFragment.resolveTabsAlignment(
+                compact = true,
+                tabsContentWidth = 260,
+                viewportWidth = 200
+            )
+        )
+    }
+
+    @Test
+    fun wideWidthCentersTabsOnlyWhenContentFitsViewport() {
+        assertEquals(
+            HomeFragment.TopBarTabsAlignment.CENTER,
+            HomeFragment.resolveTabsAlignment(
+                compact = false,
+                tabsContentWidth = 320,
+                viewportWidth = 600
+            )
+        )
+        assertEquals(
+            HomeFragment.TopBarTabsAlignment.CENTER,
+            HomeFragment.resolveTabsAlignment(
+                compact = false,
+                tabsContentWidth = 320,
+                viewportWidth = 0
+            )
+        )
+        assertEquals(
+            HomeFragment.TopBarTabsAlignment.START,
+            HomeFragment.resolveTabsAlignment(
+                compact = false,
+                tabsContentWidth = 620,
+                viewportWidth = 500
+            )
+        )
+    }
 }
