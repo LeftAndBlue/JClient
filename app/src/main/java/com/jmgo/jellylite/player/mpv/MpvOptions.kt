@@ -12,6 +12,8 @@ object MpvOptions {
 
     const val DEFAULT_CACHE_SECS: String = "20"
     const val LIVE_TV_CACHE_SECS: String = "5"
+    const val LAN_PROBESIZE_BYTES: String = "2097152"
+    const val LAN_ANALYZE_DURATION_SEC: String = "1.5"
     // 取值由 AudioOutputPolicy 按设备直通能力动态生成，例如 "ac3,eac3,truehd" 或 ""（DESIGN §4.4）
     const val AUDIO_SPDIF: String = "audio-spdif"
 
@@ -45,6 +47,9 @@ object MpvOptions {
         "demuxer-max-bytes" to "48MiB",
         "demuxer-max-back-bytes" to "16MiB",
         "demuxer-readahead-secs" to "15",
+        // 收紧 lavf 探测窗口，大幅降低局域网高码率 MKV/TS 起播首帧探测耗时
+        "demuxer-lavf-probesize" to LAN_PROBESIZE_BYTES,
+        "demuxer-lavf-analyzeduration" to LAN_ANALYZE_DURATION_SEC,
         "network-timeout" to "30",
         // 音频输出
         "ao" to "audiotrack,opensles"

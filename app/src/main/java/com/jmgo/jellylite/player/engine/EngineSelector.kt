@@ -122,7 +122,7 @@ class EngineSelector(
         const val WARNING_MPV_CIRCUIT_BROKEN = "检测到上次 libmpv 播放异常，已启用 ExoPlayer 防卡死保护模式"
 
         private val EXO_FRIENDLY_CONTAINERS = setOf(
-            "mkv", "matroska", "mp4", "m4v", "mov", "webm", "ts", "m2ts", "mpegts", "mp4,m4a,3gp,3g2,mj2"
+            "mkv", "matroska", "mp4", "m4v", "mov", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "mp4,m4a,3gp,3g2,mj2"
         )
 
         fun isExoFriendlyContainer(container: String?): Boolean {
@@ -228,6 +228,16 @@ class EngineSelector(
                 }
                 if (dvProfile == 7) {
                     return Decision(useExo = false, reason = "杜比视界 Profile 7 双层走 libmpv 播放基础层")
+                }
+                // 手机/平板等非 TV 端：若硬件支持 DV Profile 8/4/9 兼容基础层，同样最大化路由至 ExoPlayer SurfaceView 零拷贝硬解
+                if (hardwareProfile != null &&
+                    canExoDecodeDvBaseLayer(dv, hardwareProfile, container, width, height, bitDepth)
+                ) {
+                    return Decision(
+                        useExo = true,
+                        streamStrategy = StreamStrategy.DIRECT_PLAY,
+                        reason = "杜比视界 Profile $dvProfile 走 ExoPlayer 零拷贝硬解兼容基础层"
+                    )
                 }
                 val warning = if (dvProfile == 5) WARNING_P5_UNSUPPORTED else null
                 return Decision(

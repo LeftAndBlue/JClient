@@ -272,7 +272,8 @@ class GlobalSearchDialogFragment : DialogFragment() {
                     fm,
                     PlayerFragment.newInstance(
                         itemId = result.item.id,
-                        resumeTicks = null
+                        resumeTicks = null,
+                        preloadedItem = result.item
                     )
                 )
             }

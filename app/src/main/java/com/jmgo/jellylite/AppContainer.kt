@@ -3,6 +3,7 @@ package com.jmgo.jellylite
 import android.content.Context
 import com.jmgo.jellylite.core.auth.AuthRepository
 import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.DetailPrefetcher
 import com.jmgo.jellylite.core.cache.FilterDictionaryCache
 import com.jmgo.jellylite.core.cache.SwrCache
 import com.jmgo.jellylite.core.network.AuthInterceptor
@@ -10,6 +11,7 @@ import com.jmgo.jellylite.core.network.HttpClientProvider
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.JsonProvider
 import com.jmgo.jellylite.core.settings.PlaybackSettings
+import com.jmgo.jellylite.core.telemetry.PlaybackTtffTracker
 import com.jmgo.jellylite.core.update.ApkDownloader
 import com.jmgo.jellylite.core.update.ApkInstaller
 import com.jmgo.jellylite.core.update.UpdateChecker
@@ -25,6 +27,7 @@ import com.jmgo.jellylite.player.music.MusicPlayer
 import com.jmgo.jellylite.player.subtitle.SubtitleRepository
 import com.jmgo.jellylite.player.subtitle.SubtitleSessionController
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import com.jmgo.jellylite.player.video.DirectPlayPreloader
 import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.player.video.PlaybackSafetyGuard
 import com.jmgo.jellylite.player.video.VideoPlaybackController
@@ -82,7 +85,16 @@ class AppContainer(context: Context) {
 
     val filterDictionaryCache: FilterDictionaryCache by lazy { FilterDictionaryCache() }
 
-    val swrCache: SwrCache<String, Any> by lazy { SwrCache(maxEntries = 64) }
+    val swrCache: SwrCache<String, Any> by lazy { SwrCache(maxEntries = 128) }
+
+    val detailPrefetcher: DetailPrefetcher by lazy {
+        DetailPrefetcher(
+            apiClient = apiClient,
+            authStore = authStore,
+            swrCache = swrCache,
+            scope = appScope
+        )
+    }
 
     val deviceMediaCapabilities: DeviceMediaCapabilities by lazy {
         DeviceMediaCapabilities(appContext)
@@ -95,9 +107,16 @@ class AppContainer(context: Context) {
         )
     }
 
+    val ttffTracker: PlaybackTtffTracker by lazy { PlaybackTtffTracker() }
+
     val mpvEngine: MpvEngine by lazy { MpvEngine() }
 
-    val exoEngine: ExoEngine by lazy { ExoEngine(okHttpClient) }
+    val exoEngine: ExoEngine by lazy {
+        ExoEngine(
+            okHttpClient = okHttpClient,
+            preloadedHeadProvider = { url -> directPlayPreloader.getCachedHead(url) }
+        )
+    }
 
     val playbackSafetyGuard: PlaybackSafetyGuard by lazy {
         PlaybackSafetyGuard(appContext)
@@ -110,6 +129,18 @@ class AppContainer(context: Context) {
             capabilities = deviceMediaCapabilities,
             playbackSettings = playbackSettings,
             safetyGuard = playbackSafetyGuard
+        )
+    }
+
+    val directPlayPreloader: DirectPlayPreloader by lazy {
+        DirectPlayPreloader(
+            okHttpClient = okHttpClient,
+            apiClient = apiClient,
+            authStore = authStore,
+            engineSelector = engineSelector,
+            audioOutputPolicy = audioOutputPolicy,
+            playbackSettings = playbackSettings,
+            scope = appScope
         )
     }
 
@@ -162,7 +193,9 @@ class AppContainer(context: Context) {
             playbackSettings = playbackSettings,
             subtitleController = subtitleSessionController,
             swrCache = swrCache,
-            scope = appScope
+            scope = appScope,
+            directPlayPreloader = directPlayPreloader,
+            ttffTracker = ttffTracker
         )
     }
 

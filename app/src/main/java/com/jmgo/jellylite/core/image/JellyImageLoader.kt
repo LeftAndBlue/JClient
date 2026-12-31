@@ -13,7 +13,8 @@ import okio.Path.Companion.toOkioPath
 
 /**
  * Coil 3 全局 ImageLoader 工厂（DESIGN §1.2 & §2 Image 模块）。
- * 配置 15% 内存缓存、256MB 磁盘缓存、关闭 crossfade 动画、禁用硬件位图抖动并允许 RGB_565 降低 4K 桌面内存占用。
+ * 配置 15% 内存缓存、256MB 磁盘缓存、关闭 crossfade 动画、全局开启 GPU 硬件位图（消除滚动期 CPU→GPU 纹理上传毛刺）
+ * 并允许 RGB_565 降低 4K 桌面内存占用（仅需读取像素的页面如音乐页取色局部关闭硬件位图）。
  */
 object JellyImageLoader {
 
@@ -37,7 +38,7 @@ object JellyImageLoader {
                     .build()
             }
             .crossfade(false)
-            .allowHardware(false)
+            .allowHardware(true)
             .allowRgb565(true)
             .build()
     }

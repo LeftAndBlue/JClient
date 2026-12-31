@@ -92,6 +92,12 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
     private lateinit var nextUpAdapter: HomeMediaCardAdapter
     private lateinit var recentAdapter: HomeMediaCardAdapter
     private lateinit var topRatedAdapter: HomeMediaCardAdapter
+    private val sharedShelfViewPool: RecyclerView.RecycledViewPool by lazy {
+        RecyclerView.RecycledViewPool().apply {
+            setMaxRecycledViews(HomeMediaCardAdapter.VIEW_TYPE_LANDSCAPE, 24)
+            setMaxRecycledViews(HomeMediaCardAdapter.VIEW_TYPE_POSTER, 12)
+        }
+    }
     private val shelfHolders: LinkedHashMap<String, LibraryShelfViewHolder> = LinkedHashMap()
     private lateinit var categoryAdapter: PosterWallAdapter
     private lateinit var musicTrackAdapter: TrackAdapter
@@ -107,6 +113,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
         onInterceptBack = ::returnFocusToTopMenuIfNeeded
     )
     private val topBarGlobalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
+        if (!isResumed || isHidden) return@OnGlobalFocusChangeListener
         if (newFocus != null && isTopMenuView(newFocus)) {
             showTopBarImmediate()
             val cur = bindingOrNull
@@ -135,24 +142,48 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
 
         backCoordinator.attach(requireActivity().onBackPressedDispatcher, viewLifecycleOwner)
 
-        resumeAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
+        val detailPrefetcher = appContainer().detailPrefetcher
+        resumeAdapter = HomeMediaCardAdapter(
+            style = HomeCardStyle.LANDSCAPE,
+            onItemFocused = { poster ->
+                val card = resumeCards.firstOrNull { it.poster.id == poster.id }
+                detailPrefetcher.schedulePrefetch(card?.item?.id ?: poster.id)
+            }
+        ) { poster ->
             val card = resumeCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        nextUpAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
+        nextUpAdapter = HomeMediaCardAdapter(
+            style = HomeCardStyle.LANDSCAPE,
+            onItemFocused = { poster ->
+                val card = nextUpCards.firstOrNull { it.poster.id == poster.id }
+                detailPrefetcher.schedulePrefetch(card?.item?.id ?: poster.id)
+            }
+        ) { poster ->
             val card = nextUpCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        recentAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
+        recentAdapter = HomeMediaCardAdapter(
+            style = HomeCardStyle.LANDSCAPE,
+            onItemFocused = { poster -> detailPrefetcher.schedulePrefetch(poster.id) }
+        ) { poster ->
             val card = recentCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
-        topRatedAdapter = HomeMediaCardAdapter(HomeCardStyle.LANDSCAPE) { poster ->
+        topRatedAdapter = HomeMediaCardAdapter(
+            style = HomeCardStyle.LANDSCAPE,
+            onItemFocused = { poster -> detailPrefetcher.schedulePrefetch(poster.id) }
+        ) { poster ->
             val card = topRatedCards.firstOrNull { it.poster.id == poster.id } ?: return@HomeMediaCardAdapter
             openPlayableOrDetail(card)
         }
         categoryAdapter = PosterWallAdapter(
             onLongClick = { entry -> showCategoryContextDialog(entry) },
+            onItemFocused = { entry ->
+                if (!entry.itemType.equals("MusicAlbum", ignoreCase = true)) {
+                    detailPrefetcher.schedulePrefetch(entry.poster.id)
+                }
+            },
             onClick = { entry -> openCategoryItem(entry) }
         )
         musicTrackAdapter = TrackAdapter { index, _ ->
@@ -524,8 +555,12 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
     }
 
     private fun setupHorizontalRow(rv: TvDpadShelfView, adapter: RecyclerView.Adapter<*>) {
+        rv.attachSharedPool(
+            pool = sharedShelfViewPool,
+            initialPrefetchCount = TvDpadShelfView.DEFAULT_INITIAL_PREFETCH_COUNT
+        )
         rv.adapter = adapter
-        rv.setHasFixedSize(false)
+        rv.setHasFixedSize(true)
     }
 
     private fun render(state: HomeUiState) {
@@ -681,7 +716,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
                 parentFragmentManager,
                 PlayerFragment.newInstance(
                     itemId = hero.item.id,
-                    resumeTicks = null
+                    resumeTicks = null,
+                    preloadedItem = hero.item
                 )
             )
         } else {
@@ -725,8 +761,14 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
                 val shelfBinding = ItemHomeLibraryShelfBinding.inflate(inflater, container, false)
                 val libId = shelf.libraryId
                 val isMusicShelf = shelf.collectionType.equals("music", ignoreCase = true)
+                val detailPrefetcher = appContainer().detailPrefetcher
                 val adapter = HomeMediaCardAdapter(
-                    if (isMusicShelf) HomeCardStyle.POSTER else HomeCardStyle.LANDSCAPE
+                    style = if (isMusicShelf) HomeCardStyle.POSTER else HomeCardStyle.LANDSCAPE,
+                    onItemFocused = if (isMusicShelf) {
+                        null
+                    } else {
+                        { poster -> detailPrefetcher.schedulePrefetch(poster.id) }
+                    }
                 ) { poster ->
                     val currentShelf = libraryShelvesMap[libId] ?: return@HomeMediaCardAdapter
                     val card = currentShelf.items.firstOrNull { it.poster.id == poster.id }
@@ -862,7 +904,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
                 parentFragmentManager,
                 PlayerFragment.newInstance(
                     itemId = card.item.id,
-                    resumeTicks = null
+                    resumeTicks = null,
+                    preloadedItem = card.item
                 )
             )
         } else {
@@ -1026,6 +1069,8 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
     }
 
     override fun onPause() {
+        backCoordinator.setActive(false)
+        appContainer().detailPrefetcher.cancelPending()
         val b = bindingOrNull
         val focused = view?.findFocus()
         if (b != null && focused != null) {
@@ -1046,6 +1091,11 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
 
     override fun onResume() {
         super.onResume()
+        backCoordinator.setActive(true)
+        viewModel.refreshIfStale()
+        if (viewModel.selectedTab != 0 && viewModel.selectedTab != MUSIC_TAB_INDEX) {
+            categoryViewModel.refreshIfStale()
+        }
         if (!DeviceFormFactor.isTv(requireContext())) return
         if (viewModel.uiState.value.loading) {
             pendingFocusRestore = true
@@ -1156,6 +1206,7 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
     }
 
     override fun onDestroyView() {
+        appContainer().detailPrefetcher.cancelPending()
         bindingOrNull?.root?.viewTreeObserver?.removeOnGlobalFocusChangeListener(topBarGlobalFocusListener)
         backCoordinator.reset()
         renderedAvatarUrl = null

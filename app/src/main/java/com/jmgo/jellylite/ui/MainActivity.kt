@@ -19,6 +19,7 @@ import coil3.load
 import com.jmgo.jellylite.JellyLiteApp
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
+import com.jmgo.jellylite.core.telemetry.UiJankMonitor
 import com.jmgo.jellylite.databinding.ActivityMainBinding
 import com.jmgo.jellylite.tvremote.RemoteKey
 import com.jmgo.jellylite.tvremote.RemoteKeyDispatcher
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
         private set
 
     private lateinit var remoteKeyDispatcher: RemoteKeyDispatcher
+    private var jankMonitor: UiJankMonitor? = null
     private var exitConfirmDialog: android.app.Dialog? = null
     private var renderedMiniCoverUrl: String? = null
 
@@ -56,8 +58,9 @@ class MainActivity : AppCompatActivity() {
 
     private val fragmentLifecycleCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
-            if (f.id == R.id.nav_host) {
+            if (f.id == R.id.nav_host && !f.isHidden) {
                 binding.glassFocusGlide.clearPersistentLens()
+                jankMonitor?.setCurrentScreen(f::class.java.simpleName)
                 updateMiniPlayerBar()
                 updateScreenMode()
             }
@@ -66,6 +69,9 @@ class MainActivity : AppCompatActivity() {
 
     private val backStackListener = FragmentManager.OnBackStackChangedListener {
         binding.glassFocusGlide.clearPersistentLens()
+        Navigator.currentFragment(supportFragmentManager)?.let { current ->
+            jankMonitor?.setCurrentScreen(current::class.java.simpleName)
+        }
         updateMiniPlayerBar()
         updateScreenMode()
     }
@@ -74,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        jankMonitor = runCatching { UiJankMonitor(window) }.getOrNull()
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             latestSafeInsets = insets.getInsets(
@@ -93,7 +100,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         val openMusicPlayer = View.OnClickListener {
-            val current = supportFragmentManager.findFragmentById(R.id.nav_host)
+            val current = Navigator.currentFragment(supportFragmentManager)
             if (current !is MusicPlayerFragment) {
                 Navigator.push(supportFragmentManager, MusicPlayerFragment())
             }
@@ -200,7 +207,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        jankMonitor?.setTrackingEnabled(true)
         updateUi.onActivityResumed()
+    }
+
+    override fun onPause() {
+        jankMonitor?.setTrackingEnabled(false)
+        super.onPause()
     }
 
     private fun showExitConfirmDialog() {
@@ -239,7 +252,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateScreenMode() {
-        val current = supportFragmentManager.findFragmentById(R.id.nav_host)
+        val current = Navigator.currentFragment(supportFragmentManager)
         val isFullscreenVideo = current is PlayerFragment || current is LiveTvFragment
         binding.glassFocusGlide.setBackdropRefractionEnabled(!isFullscreenVideo)
         val controller = WindowInsetsControllerCompat(window, binding.root)
@@ -271,7 +284,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateMiniPlayerBar() {
-        val current = supportFragmentManager.findFragmentById(R.id.nav_host)
+        val current = Navigator.currentFragment(supportFragmentManager)
         val hiddenOnScreen = current is PlayerFragment ||
             current is MusicPlayerFragment ||
             current is LiveTvFragment ||
@@ -370,7 +383,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun openGlobalSearch() {
-        val current = supportFragmentManager.findFragmentById(R.id.nav_host)
+        val current = Navigator.currentFragment(supportFragmentManager)
         if (current is LoginFragment || current is PlayerFragment || current is LiveTvFragment) {
             return
         }
@@ -378,7 +391,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val current = supportFragmentManager.findFragmentById(R.id.nav_host) as? RemoteKeyHandler
+        val current = Navigator.currentFragment(supportFragmentManager) as? RemoteKeyHandler
         if (remoteKeyDispatcher.dispatch(event, currentFocus, current)) {
             return true
         }
@@ -386,7 +399,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleGlobalMusicRemoteKey(key: RemoteKey): Boolean {
-        val current = supportFragmentManager.findFragmentById(R.id.nav_host)
+        val current = Navigator.currentFragment(supportFragmentManager)
         val container = (application as JellyLiteApp).container
         if (container.musicPlayer.nowPlaying.value == null ||
             current is PlayerFragment ||

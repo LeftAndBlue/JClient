@@ -23,6 +23,10 @@ interface PlaybackEngine {
     fun setPaused(paused: Boolean)
     fun seekRelative(seconds: Double)
     fun seekAbsolute(seconds: Double)
+    fun seekAbsolute(seconds: Double, keyframeOnly: Boolean) {
+        seekAbsolute(seconds)
+    }
+    fun setFastSeekMode(enabled: Boolean) {}
     fun setAudioTrack(trackId: Int)
     fun setSubtitleTrack(trackId: Int)
     fun setSpeed(speed: Double)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.Surface
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.cache.SwrCacheKeys
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.JellyfinUrls
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
@@ -13,6 +14,7 @@ import com.jmgo.jellylite.core.settings.SubtitleLanguagePreference
 import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.core.settings.SubtitleTrackPreference
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
+import com.jmgo.jellylite.core.telemetry.PlaybackTtffTracker
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import android.media.AudioAttributes
 import com.jmgo.jellylite.player.audio.AudioFocusController
@@ -74,12 +76,18 @@ class VideoPlaybackController(
     private val playbackSettings: PlaybackSettings,
     private val subtitleController: SubtitleSessionController,
     private val swrCache: SwrCache<String, Any>,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val directPlayPreloader: DirectPlayPreloader? = null,
+    private val ttffTracker: PlaybackTtffTracker? = null
 ) {
 
     private var currentSurface: Surface? = null
     private var surfaceWidth: Int = 0
     private var surfaceHeight: Int = 0
+    private val frameRateMatcher = SurfaceFrameRateMatcher()
+    private var currentSourceFrameRate: Float? = null
+    private var frameRateSyncJob: Job? = null
+    private var firstFrameMetricsJob: Job? = null
     private var episodesJob: Job? = null
     private var watchdogJob: Job? = null
     private var currentFallbackTier: Int = 0
@@ -155,6 +163,9 @@ class VideoPlaybackController(
         currentSurface = surface
         surfaceWidth = width
         surfaceHeight = height
+        currentSourceFrameRate?.let { fps ->
+            frameRateMatcher.applyIfReady(surface, fps)
+        }
         val engine = _activeEngine.value ?: return
         if (engine is MpvEngine) {
             engine.attachSurface(surface, width, height)
@@ -173,8 +184,31 @@ class VideoPlaybackController(
     }
 
     fun detachSurface() {
+        val prevSurface = currentSurface
         currentSurface = null
+        frameRateMatcher.reset(prevSurface)
         _activeEngine.value?.detachSurface()
+    }
+
+    /**
+     * 详情页获焦预热：在无视频播放时提前初始化 ExoPlayer 实例，消除起播冷初始化耗时。
+     */
+    fun prewarmExoEngineIfIdle() {
+        if (_activeEngine.value == null) {
+            try {
+                exoEngine.ensureInitialized(context)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * 若播放以直传轻元数据（如首页续播/分集列表）秒开，后台补齐完整详情（章节/Trickplay）后静默回填。
+     */
+    fun enrichCurrentItem(fullItem: BaseItemDto) {
+        if (_currentItem.value?.id == fullItem.id) {
+            _currentItem.value = fullItem
+        }
     }
 
     suspend fun play(
@@ -187,6 +221,10 @@ class VideoPlaybackController(
     ): EngineChoice {
         watchdogJob?.cancel()
         watchdogJob = null
+        firstFrameMetricsJob?.cancel()
+        firstFrameMetricsJob = null
+        frameRateSyncJob?.cancel()
+        frameRateSyncJob = null
         currentFallbackTier = 0
         fallbackInProgress = false
         stopActiveServerEncodingAsync()
@@ -201,12 +239,16 @@ class VideoPlaybackController(
             lastExplicitBitrateOverride = bitrateOverride
         }
 
-        // 若正在播放上一集（如播放页弹窗选集直跳或切换码率），先补报 Stopped 并刷新缓存
-        if (_currentItem.value != null) {
+        // 若正在播放上一集（如播放页弹窗选集直跳或切换码率），先补报 Stopped 并按 itemId/seriesId 局部失效缓存
+        _currentItem.value?.let { prevItem ->
             val prevPosTicks =
                 ((_activeEngine.value?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
             reporter.onStopped(prevPosTicks)
-            swrCache.clear()
+            SwrCacheKeys.invalidateForItemPlayback(
+                swrCache = swrCache,
+                itemId = prevItem.id,
+                seriesId = prevItem.seriesId
+            )
         }
 
         val detail = if (item.mediaSources.isNullOrEmpty()) {
@@ -307,17 +349,37 @@ class VideoPlaybackController(
         currentSourceBitrateBps = srcBitrate
         currentSourceWidth = srcWidth
         currentSourceHeight = srcHeight
+        currentSourceFrameRate = SurfaceFrameRateMatcher.resolveSourceFrameRate(detail, selectedSource)
         _selectedBitrate.value = plan.effectiveBitrateOption
         _playbackModeBadge.value = plan.hudBadgeLabel
         activeTranscodeAudioIndex = plan.audioStreamIndex
         activeBurnInSubtitleIndex = plan.burnInSubtitleStreamIndex
 
         currentSurface?.let { surface ->
+            currentSourceFrameRate?.let { fps ->
+                frameRateMatcher.applyIfReady(surface, fps)
+            }
             if (engine is MpvEngine) {
                 engine.attachSurface(surface, surfaceWidth, surfaceHeight)
             } else {
                 engine.attachSurface(surface)
             }
+        }
+        frameRateSyncJob = scope.launch(Dispatchers.Main) {
+            engine.state
+                .map { it.videoFrameRate }
+                .distinctUntilChanged()
+                .collect { reportedFps ->
+                    val resolved = SurfaceFrameRateMatcher.resolveSourceFrameRate(
+                        item = detail,
+                        selectedSource = selectedSource,
+                        engineReportedFps = reportedFps
+                    )
+                    if (resolved != null) {
+                        currentSourceFrameRate = resolved
+                        frameRateMatcher.applyIfReady(currentSurface, resolved)
+                    }
+                }
         }
 
         val playSessionId = UUID.randomUUID().toString()
@@ -406,6 +468,19 @@ class VideoPlaybackController(
 
         if (engine is MpvEngine) {
             safetyGuard.markMpvVideoStarting()
+        }
+        val streamPreloaded = !useTranscode && (directPlayPreloader?.hasCachedHead(streamUrl) == true)
+        ttffTracker?.markEngineLoad(
+            itemId = detail.id,
+            engine = engine.kind,
+            strategy = currentStreamStrategy,
+            streamPreloaded = streamPreloaded
+        )
+        firstFrameMetricsJob = scope.launch(Dispatchers.Main.immediate) {
+            engine.state.first { it.firstFrameRendered }
+            if (_activeEngine.value === engine && _currentItem.value?.id == detail.id) {
+                ttffTracker?.markFirstFrameRendered(detail.id)
+            }
         }
         audioFocus.requestFocus()
         engine.load(
@@ -549,10 +624,14 @@ class VideoPlaybackController(
         }
     }
 
-    fun seekTo(positionSec: Double) {
+    fun setFastSeekMode(enabled: Boolean) {
+        _activeEngine.value?.setFastSeekMode(enabled)
+    }
+
+    fun seekTo(positionSec: Double, keyframeOnly: Boolean = false) {
         val engine = _activeEngine.value ?: return
         val safeSec = positionSec.coerceAtLeast(0.0)
-        engine.seekAbsolute(safeSec)
+        engine.seekAbsolute(safeSec, keyframeOnly = keyframeOnly)
         val ticks = (safeSec * TICKS_PER_SECOND).toLong()
         reporter.onProgress(ticks, isPaused = engine.state.value.paused)
     }
@@ -964,12 +1043,23 @@ class VideoPlaybackController(
         val itemDurTicks = current.runTimeTicks ?: 0L
         val finalTicks = maxOf(currentPosTicks, engineDurTicks, itemDurTicks).coerceAtLeast(0L)
         reporter.onStopped(finalTicks)
-        swrCache.clear()
+        SwrCacheKeys.invalidateForItemPlayback(
+            swrCache = swrCache,
+            itemId = current.id,
+            seriesId = current.seriesId
+        )
     }
 
     fun stop() {
         watchdogJob?.cancel()
         watchdogJob = null
+        firstFrameMetricsJob?.cancel()
+        firstFrameMetricsJob = null
+        frameRateSyncJob?.cancel()
+        frameRateSyncJob = null
+        ttffTracker?.cancel()
+        frameRateMatcher.reset(currentSurface)
+        currentSourceFrameRate = null
         subtitleController.stopSession(clearEngineCues = true)
         fallbackInProgress = false
         currentFallbackTier = 0
@@ -979,12 +1069,16 @@ class VideoPlaybackController(
         episodesJob?.cancel()
         episodesJob = null
         val engine = _activeEngine.value
-        val hadActiveItem = _currentItem.value != null
+        val activeItem = _currentItem.value
         val posTicks = ((engine?.state?.value?.positionSec ?: 0.0) * TICKS_PER_SECOND).toLong()
         reporter.onStopped(posTicks)
-        if (hadActiveItem) {
-            // 退出播放后失效首页与媒体库缓存，使「继续观看」「下一集」与已看角标立即刷新
-            swrCache.clear()
+        if (activeItem != null) {
+            // 退出播放后按 itemId/seriesId 精确失效详情并标脏首页/列表，避免全局 clear 误伤无关缓存
+            SwrCacheKeys.invalidateForItemPlayback(
+                swrCache = swrCache,
+                itemId = activeItem.id,
+                seriesId = activeItem.seriesId
+            )
         }
         engine?.stop()
         engine?.detachSurface()

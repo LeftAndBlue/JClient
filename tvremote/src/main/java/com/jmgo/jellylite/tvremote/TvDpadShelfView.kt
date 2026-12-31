@@ -38,7 +38,18 @@ class TvDpadShelfView @JvmOverloads constructor(
                 fraction = 0.0f
             )
         )
+        setItemPrefetchEnabled(true)
         setItemSpacing((14f * resources.displayMetrics.density).toInt())
+    }
+
+    fun attachSharedPool(
+        pool: RecycledViewPool,
+        initialPrefetchCount: Int = DEFAULT_INITIAL_PREFETCH_COUNT
+    ) {
+        setRecycledViewPool(pool)
+        setRecycleChildrenOnDetach(true)
+        setItemPrefetchEnabled(true)
+        setInitialPrefetchItemCount(initialPrefetchCount.coerceAtLeast(1))
     }
 
     fun setShelfSpacingDp(dp: Int) {
@@ -57,5 +68,9 @@ class TvDpadShelfView @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    companion object {
+        const val DEFAULT_INITIAL_PREFETCH_COUNT: Int = 6
     }
 }

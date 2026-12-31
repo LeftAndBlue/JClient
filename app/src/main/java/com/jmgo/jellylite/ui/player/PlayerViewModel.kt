@@ -6,6 +6,9 @@ import android.view.Surface
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.DetailPrefetcher
+import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.cache.SwrCacheKeys
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
 import com.jmgo.jellylite.core.network.dto.ChapterInfoDto
@@ -16,6 +19,7 @@ import com.jmgo.jellylite.core.settings.SubtitleBackgroundStyle
 import com.jmgo.jellylite.core.settings.SubtitleSizeOption
 import com.jmgo.jellylite.core.settings.SubtitleStyleConfig
 import com.jmgo.jellylite.core.settings.VideoBitrateOption
+import com.jmgo.jellylite.core.telemetry.PlaybackTtffTracker
 import com.jmgo.jellylite.player.engine.AspectRatioMode
 import com.jmgo.jellylite.player.engine.EngineEvent
 import com.jmgo.jellylite.player.engine.EngineState
@@ -26,6 +30,8 @@ import com.jmgo.jellylite.player.subtitle.SubtitleLoadState
 import com.jmgo.jellylite.player.trickplay.TrickplayFrame
 import com.jmgo.jellylite.player.trickplay.TrickplayFrameLocator
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import com.jmgo.jellylite.player.video.DirectPlayPreloader
+import com.jmgo.jellylite.player.video.PlaybackItemHandoff
 import com.jmgo.jellylite.player.video.PlaybackSafetyEvent
 import com.jmgo.jellylite.player.video.TranscodePlanResolver
 import com.jmgo.jellylite.player.video.VideoPlaybackController
@@ -70,7 +76,10 @@ class PlayerViewModel(
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
     private val trickplayRepository: TrickplayRepository,
-    private val playbackSettings: PlaybackSettings
+    private val playbackSettings: PlaybackSettings,
+    private val swrCache: SwrCache<String, Any>? = null,
+    private val directPlayPreloader: DirectPlayPreloader? = null,
+    private val ttffTracker: PlaybackTtffTracker? = null
 ) : ViewModel() {
 
     val activeEngine: StateFlow<PlaybackEngine?> = controller.activeEngine
@@ -165,6 +174,8 @@ class PlayerViewModel(
     private var playbackStarted = false
     private var currentServerUrl: String = ""
     private var previewJob: Job? = null
+    private var enrichJob: Job? = null
+    private var preloadedNextEpisodeId: String? = null
     private val chapterFrameCache = LruCache<String, Bitmap>(24)
 
     init {
@@ -175,6 +186,22 @@ class PlayerViewModel(
         viewModelScope.launch {
             playbackSettings.subtitleStyle.distinctUntilChanged().collect { stored ->
                 _subtitleStyle.value = stored
+            }
+        }
+        // 剧集进入片尾 Outro 段落或临近结尾 30 秒时，提前对下一集直放流执行投机预热（严禁对 HLS 转码预拉流）
+        viewModelScope.launch {
+            combine(engineState, activeSkipSegment, episodesFlow) { engine, seg, _ ->
+                val isOutro = seg?.type.equals("Outro", ignoreCase = true)
+                val remainingSec = if (engine.durationSec > 10.0) {
+                    engine.durationSec - engine.positionSec
+                } else {
+                    Double.MAX_VALUE
+                }
+                isOutro || remainingSec <= NEXT_EPISODE_PRELOAD_LEAD_SEC
+            }.distinctUntilChanged().collect { shouldPreload ->
+                if (shouldPreload) {
+                    nextEpisodeOrNull()?.let { preloadNextEpisode(it) }
+                }
             }
         }
         viewModelScope.launch {
@@ -294,18 +321,45 @@ class PlayerViewModel(
         }
     }
 
-    fun prepare(itemId: String, resumeTicks: Long?) {
+    fun prepare(itemId: String, resumeTicks: Long?, preloadedItem: BaseItemDto? = null) {
         if (pendingItem?.id == itemId) return
         pendingResumeTicks = resumeTicks
+        preloadedNextEpisodeId = null
         _isLoading.value = true
+        ttffTracker?.begin(itemId)
 
         viewModelScope.launch {
             try {
                 val session = authStore.currentSession() ?: authStore.load()
                     ?: throw IllegalStateException("会话已失效")
                 currentServerUrl = session.serverUrl
-                pendingItem = apiClient.getItemDetail(session.userId, itemId)
-                tryStartIfReady()
+
+                // 元数据零请求直传：优先消费详情页/首页直传 DTO，其次命中 SWR 预取缓存，彻底消除重复 getItemDetail 瀑布请求
+                val handoffCandidate = preloadedItem?.takeIf { it.id == itemId }
+                    ?: PlaybackItemHandoff.take(itemId)
+                val swrCandidate = swrCache?.get(SwrCacheKeys.itemDetail(session.userId, itemId))?.value as? BaseItemDto
+                val cachedPlayable = listOfNotNull(handoffCandidate, swrCandidate)
+                    .firstOrNull { !it.mediaSources.isNullOrEmpty() }
+
+                if (cachedPlayable != null) {
+                    pendingItem = cachedPlayable
+                    ttffTracker?.markMetadataReady(itemId, cacheHit = true)
+                    tryStartIfReady()
+                    // 若直传条目缺少章节或 Trickplay 信息，起播后在后台静默补全，不阻塞首帧 TTFF
+                    if (cachedPlayable.trickplay == null && cachedPlayable.chapters == null) {
+                        enrichItemInBackground(session.userId, itemId)
+                    }
+                } else {
+                    val fetched = apiClient.getItemDetail(session.userId, itemId)
+                    swrCache?.put(
+                        SwrCacheKeys.itemDetail(session.userId, itemId),
+                        fetched,
+                        DetailPrefetcher.DETAIL_ITEM_TTL_MS
+                    )
+                    pendingItem = fetched
+                    ttffTracker?.markMetadataReady(itemId, cacheHit = false)
+                    tryStartIfReady()
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -315,8 +369,37 @@ class PlayerViewModel(
         }
     }
 
+    private fun enrichItemInBackground(userId: String, itemId: String) {
+        enrichJob?.cancel()
+        enrichJob = viewModelScope.launch {
+            try {
+                val full = apiClient.getItemDetail(userId, itemId)
+                swrCache?.put(
+                    SwrCacheKeys.itemDetail(userId, itemId),
+                    full,
+                    DetailPrefetcher.DETAIL_ITEM_TTL_MS
+                )
+                if (pendingItem?.id == itemId) {
+                    pendingItem = full
+                }
+                controller.enrichCurrentItem(full)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // 静默补齐失败不影响播放
+            }
+        }
+    }
+
+    fun preloadNextEpisode(nextEpisode: BaseItemDto) {
+        if (nextEpisode.id == preloadedNextEpisodeId) return
+        preloadedNextEpisodeId = nextEpisode.id
+        directPlayPreloader?.preloadImmediate(nextEpisode)
+    }
+
     fun onSurfaceReady(surface: Surface, width: Int, height: Int) {
         surfaceReady = true
+        ttffTracker?.markSurfaceReady(pendingItem?.id)
         controller.attachSurface(surface, width, height)
         tryStartIfReady()
     }
@@ -387,9 +470,13 @@ class PlayerViewModel(
         }
     }
 
-    fun commitSeek(positionSec: Double) {
+    fun setFastSeekMode(enabled: Boolean) {
+        controller.setFastSeekMode(enabled)
+    }
+
+    fun commitSeek(positionSec: Double, keyframeOnly: Boolean = false) {
         clearPreview()
-        controller.seekTo(positionSec)
+        controller.seekTo(positionSec, keyframeOnly = keyframeOnly)
     }
 
     fun clearPreview() {
@@ -676,6 +763,10 @@ class PlayerViewModel(
 
     fun playEpisode(episode: BaseItemDto) {
         _isLoading.value = true
+        preloadedNextEpisodeId = null
+        ttffTracker?.begin(episode.id)
+        ttffTracker?.markMetadataReady(episode.id, cacheHit = !episode.mediaSources.isNullOrEmpty())
+        ttffTracker?.markSurfaceReady(episode.id)
         viewModelScope.launch {
             runCatching {
                 val choice = controller.play(episode, resumeTicks = 0L)
@@ -689,6 +780,10 @@ class PlayerViewModel(
 
     fun stopPlayback() {
         clearPreview()
+        enrichJob?.cancel()
+        enrichJob = null
+        preloadedNextEpisodeId = null
+        directPlayPreloader?.cancelPending()
         synchronized(chapterFrameCache) { chapterFrameCache.evictAll() }
         _segments.value = emptyList()
         playbackStarted = false
@@ -704,6 +799,7 @@ class PlayerViewModel(
     companion object {
         private const val TICKS_PER_SECOND = 10_000_000.0
         private const val OUTRO_NEXT_THRESHOLD_TICKS = 150_000_000L
+        private const val NEXT_EPISODE_PRELOAD_LEAD_SEC = 30.0
         private val SKIPPABLE_TYPES = setOf("intro", "outro", "recap", "preview", "commercial")
 
         fun hasPreviousEpisode(current: BaseItemDto?, episodes: List<BaseItemDto>): Boolean {

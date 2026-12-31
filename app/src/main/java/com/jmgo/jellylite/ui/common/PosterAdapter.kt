@@ -32,6 +32,7 @@ enum class PosterCardStyle {
 class PosterAdapter(
     private val cardStyle: PosterCardStyle = PosterCardStyle.LANDSCAPE_GRID,
     private val onLongClick: ((PosterItemUi) -> Unit)? = null,
+    private val onItemFocused: ((PosterItemUi) -> Unit)? = null,
     private val onClick: (PosterItemUi) -> Unit = {}
 ) : RecyclerView.Adapter<PosterAdapter.Holder>() {
 
@@ -80,7 +81,7 @@ class PosterAdapter(
         )
         val inDpadParent = parent is com.jmgo.jellylite.tvremote.TvDpadGridView ||
             parent is com.jmgo.jellylite.tvremote.TvDpadShelfView
-        return Holder(binding, cardStyle, inDpadParent, onLongClick, onClick)
+        return Holder(binding, cardStyle, inDpadParent, onLongClick, onItemFocused, onClick)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -102,10 +103,12 @@ class PosterAdapter(
         cardStyle: PosterCardStyle,
         inDpadParent: Boolean,
         private val onLongClick: ((PosterItemUi) -> Unit)?,
+        private val onItemFocused: ((PosterItemUi) -> Unit)?,
         private val onClick: (PosterItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var boundId: String? = null
+        private var boundItem: PosterItemUi? = null
 
         init {
             val res = binding.root.resources
@@ -141,10 +144,15 @@ class PosterAdapter(
             }
             binding.posterContainer.clipToOutline = true
             binding.root.setTag(R.id.tag_liquid_glass_delegate, binding.framePosterCard)
-            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f)
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f) { focused ->
+                if (focused) {
+                    boundItem?.let { onItemFocused?.invoke(it) }
+                }
+            }
         }
 
         fun bind(item: PosterItemUi) {
+            boundItem = item
             binding.tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.title)
 
             val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() }

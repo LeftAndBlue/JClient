@@ -21,6 +21,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -40,6 +41,7 @@ import com.jmgo.jellylite.player.engine.PlaybackEngine
 import com.jmgo.jellylite.player.engine.PlaybackRequest
 import com.jmgo.jellylite.player.subtitle.SubtitleCueNormalizer
 import com.jmgo.jellylite.player.subtitle.SubtitleRenderer
+import com.jmgo.jellylite.player.video.PreloadedStreamHead
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,7 +62,8 @@ import java.util.concurrent.TimeUnit
  */
 @OptIn(markerClass = [UnstableApi::class])
 class ExoEngine(
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val preloadedHeadProvider: (String) -> PreloadedStreamHead? = { null }
 ) : PlaybackEngine {
 
     private var player: ExoPlayer? = null
@@ -70,12 +73,17 @@ class ExoEngine(
     private var pendingFileLoaded: Boolean = false
     private var latestTrackGroups: List<Tracks.Group> = emptyList()
     private var externalSubtitleOverrideActive: Boolean = false
+    private var fastSeekMode: Boolean = false
 
     private val mediaOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
         .readTimeout(MEDIA_READ_TIMEOUT_SEC, TimeUnit.SECONDS)
         .build()
 
-    private val dataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(mediaOkHttpClient)
+    private val okHttpDataSourceFactory: OkHttpDataSource.Factory = OkHttpDataSource.Factory(mediaOkHttpClient)
+    private val dataSourceFactory = PreloadedHeadDataSource.Factory(
+        upstreamFactory = okHttpDataSourceFactory,
+        headProvider = preloadedHeadProvider
+    )
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override val kind: EngineKind = EngineKind.EXO
@@ -143,8 +151,18 @@ class ExoEngine(
             latestTrackGroups = tracks.groups
             val audios = mutableListOf<EngineTrack>()
             val subs = mutableListOf<EngineTrack>()
+            var detectedVideoFps = 0f
             tracks.groups.forEachIndexed { groupIdx, group ->
                 val trackType = group.type
+                if (trackType == C.TRACK_TYPE_VIDEO) {
+                    for (trackIdx in 0 until group.length) {
+                        if (group.isTrackSelected(trackIdx)) {
+                            val fps = group.getTrackFormat(trackIdx).frameRate
+                            if (fps > 0f) detectedVideoFps = fps
+                        }
+                    }
+                    return@forEachIndexed
+                }
                 if (trackType != C.TRACK_TYPE_AUDIO && trackType != C.TRACK_TYPE_TEXT) return@forEachIndexed
                 for (trackIdx in 0 until group.length) {
                     val format = group.getTrackFormat(trackIdx)
@@ -161,7 +179,14 @@ class ExoEngine(
                     if (trackType == C.TRACK_TYPE_AUDIO) audios += track else subs += track
                 }
             }
-            _state.update { it.copy(audioTracks = audios, subtitleTracks = subs) }
+            val liveFps = player?.videoFormat?.frameRate?.takeIf { it > 0f } ?: detectedVideoFps
+            _state.update {
+                it.copy(
+                    audioTracks = audios,
+                    subtitleTracks = subs,
+                    videoFrameRate = if (liveFps > 0f) liveFps else it.videoFrameRate
+                )
+            }
         }
 
         override fun onCues(cueGroup: CueGroup) {
@@ -175,7 +200,13 @@ class ExoEngine(
             } else {
                 0f
             }
-            _state.update { it.copy(videoAspectRatio = ratio) }
+            val liveFps = player?.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
+            _state.update {
+                it.copy(
+                    videoAspectRatio = ratio,
+                    videoFrameRate = if (liveFps > 0f) liveFps else it.videoFrameRate
+                )
+            }
         }
 
         override fun onRenderedFirstFrame() {
@@ -245,6 +276,8 @@ class ExoEngine(
             .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
+        exo.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        exo.setSeekParameters(if (fastSeekMode) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT)
         exo.addListener(playerListener)
         currentSurface?.let { exo.setVideoSurface(it) }
         player = exo
@@ -301,13 +334,15 @@ class ExoEngine(
 
     override fun load(request: PlaybackRequest) {
         val exo = player ?: return
-        dataSourceFactory.setDefaultRequestProperties(request.headers)
+        okHttpDataSourceFactory.setDefaultRequestProperties(request.headers)
 
         // 重置上一部影片残留状态；所有 HTTP 外挂/服务端提取字幕均交由独立 SubtitleSessionController 异步加载
         externalSubtitleOverrideActive = false
+        fastSeekMode = false
+        exo.setSeekParameters(SeekParameters.DEFAULT)
         subtitleRenderer.clear()
         exo.playbackParameters = PlaybackParameters.DEFAULT
-        _state.update { it.copy(speed = 1.0) }
+        _state.update { it.copy(speed = 1.0, videoFrameRate = 0f) }
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, request.initialSubtitleDisabled)
@@ -364,9 +399,22 @@ class ExoEngine(
     }
 
     override fun seekAbsolute(seconds: Double) {
+        seekAbsolute(seconds, keyframeOnly = fastSeekMode)
+    }
+
+    override fun seekAbsolute(seconds: Double, keyframeOnly: Boolean) {
         val exo = player ?: return
         val targetMs = (seconds * 1000.0).toLong().coerceAtLeast(0L)
+        val useClosestSync = keyframeOnly || fastSeekMode
+        exo.setSeekParameters(if (useClosestSync) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT)
         exo.seekTo(targetMs)
+    }
+
+    override fun setFastSeekMode(enabled: Boolean) {
+        fastSeekMode = enabled
+        player?.setSeekParameters(
+            if (enabled) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT
+        )
     }
 
     override fun setAudioTrack(trackId: Int) {
@@ -450,12 +498,13 @@ class ExoEngine(
         private const val POLL_INTERVAL_MS = 500L
         private const val TRACK_GROUP_STRIDE = 10_000
         private const val MEDIA_READ_TIMEOUT_SEC = 90L
-        private const val EXO_MIN_BUFFER_MS = 12_000
-        private const val EXO_MAX_BUFFER_MS = 40_000
-        private const val EXO_BUFFER_FOR_PLAYBACK_MS = 500
-        private const val EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
-        private const val EXO_BACK_BUFFER_MS = 8_000
-        private const val EXO_TARGET_BUFFER_BYTES = 64 * 1024 * 1024
+        internal const val EXO_MIN_BUFFER_MS = 12_000
+        internal const val EXO_MAX_BUFFER_MS = 40_000
+        // 双水位起播策略：局域网直放 250ms 低起播水位秒出首帧，重缓冲阶段 1500ms 高水位防二次卡顿
+        internal const val EXO_BUFFER_FOR_PLAYBACK_MS = 250
+        internal const val EXO_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
+        internal const val EXO_BACK_BUFFER_MS = 8_000
+        internal const val EXO_TARGET_BUFFER_BYTES = 64 * 1024 * 1024
 
         internal val NO_BACKGROUND_CAPTION_STYLE: CaptionStyleCompat =
             SubtitleRenderer.NO_BACKGROUND_CAPTION_STYLE

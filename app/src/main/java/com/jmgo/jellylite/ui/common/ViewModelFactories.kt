@@ -66,6 +66,7 @@ object ViewModelFactories {
                 apiClient = container.apiClient,
                 authStore = container.authStore,
                 swrCache = container.swrCache,
+                appScope = container.appScope,
                 playbackReporter = container.playbackReporter
             )
         }
@@ -87,7 +88,10 @@ object ViewModelFactories {
                 apiClient = container.apiClient,
                 authStore = container.authStore,
                 trickplayRepository = container.trickplayRepository,
-                playbackSettings = container.playbackSettings
+                playbackSettings = container.playbackSettings,
+                swrCache = container.swrCache,
+                directPlayPreloader = container.directPlayPreloader,
+                ttffTracker = container.ttffTracker
             )
         }
     }
@@ -104,7 +108,8 @@ object ViewModelFactories {
                 filterDictionaryCache = container.filterDictionaryCache,
                 trickplayRepository = container.trickplayRepository,
                 playbackCoordinator = container.playbackCoordinator,
-                safetyGuard = container.playbackSafetyGuard
+                safetyGuard = container.playbackSafetyGuard,
+                directPlayPreloader = container.directPlayPreloader
             )
         }
     }
@@ -156,7 +161,8 @@ object ViewModelFactories {
             PosterWallViewModel(
                 apiClient = container.apiClient,
                 authStore = container.authStore,
-                swrCache = container.swrCache
+                swrCache = container.swrCache,
+                appScope = container.appScope
             )
         }
     }

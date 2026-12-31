@@ -54,6 +54,9 @@ class MpvEngine : PlaybackEngine {
     @Volatile
     private var currentSubtitleStyle: SubtitleStyleConfig = SubtitleStyleConfig.DEFAULT
 
+    @Volatile
+    private var fastSeekMode: Boolean = false
+
     override val kind: EngineKind = EngineKind.MPV
 
     private val _state = MutableStateFlow(EngineState())
@@ -231,7 +234,16 @@ class MpvEngine : PlaybackEngine {
     }
 
     override fun seekAbsolute(seconds: Double) {
-        mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", seconds.coerceAtLeast(0.0)), "absolute"))
+        seekAbsolute(seconds, keyframeOnly = fastSeekMode)
+    }
+
+    override fun seekAbsolute(seconds: Double, keyframeOnly: Boolean) {
+        val mode = if (keyframeOnly || fastSeekMode) "absolute+keyframes" else "absolute"
+        mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", seconds.coerceAtLeast(0.0)), mode))
+    }
+
+    override fun setFastSeekMode(enabled: Boolean) {
+        fastSeekMode = enabled
     }
 
     override fun setAudioTrack(trackId: Int) {

@@ -43,6 +43,7 @@ import com.jmgo.jellylite.player.engine.EngineTrack
 import com.jmgo.jellylite.player.exo.ExoEngine
 import com.jmgo.jellylite.player.mpv.MpvEngine
 import com.jmgo.jellylite.player.subtitle.SubtitleLoadState
+import com.jmgo.jellylite.player.video.PlaybackItemHandoff
 import com.jmgo.jellylite.tvremote.PlayerRemoteKeyPolicy
 import com.jmgo.jellylite.tvremote.RemoteKeyHandler
 import com.jmgo.jellylite.tvremote.RemoteKeyMapper
@@ -203,7 +204,10 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
             },
             totalDurationMs = { effectiveDurationMs() },
             onSwipeSeekUpdate = { targetMs, deltaMs ->
-                isSeeking = true
+                if (!isSeeking) {
+                    isSeeking = true
+                    viewModel.setFastSeekMode(true)
+                }
                 pendingSeekMs = targetMs
                 val durMs = effectiveDurationMs()
                 val sign = if (deltaMs >= 0L) "+" else "-"
@@ -219,7 +223,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
             },
             onSwipeSeekCommit = { targetMs ->
                 isSeeking = false
-                viewModel.commitSeek(targetMs / 1000.0)
+                viewModel.commitSeek(targetMs / 1000.0, keyframeOnly = true)
+                viewModel.setFastSeekMode(false)
                 viewModel.clearPreview()
                 hideGesturePill()
                 if (!touchHudVisible) {
@@ -400,12 +405,14 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {
                 isSeeking = true
+                viewModel.setFastSeekMode(true)
                 seekHandler.removeCallbacks(hideTouchHudRunnable)
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 isSeeking = false
-                viewModel.commitSeek(pendingSeekMs / 1000.0)
+                viewModel.commitSeek(pendingSeekMs / 1000.0, keyframeOnly = true)
+                viewModel.setFastSeekMode(false)
                 viewModel.clearPreview()
                 scheduleHideTouchHud()
             }
@@ -762,6 +769,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
         if (view == null) return
         cancelNextEpisodeCountdown()
         pendingNextEpisode = nextEp
+        // 片尾倒计时阶段立即对下一集直放流启用投机预热（严禁对 HLS 转码预拉流）
+        viewModel.preloadNextEpisode(nextEp)
         val idx = viewModel.episodes().indexOfFirst { it.id == nextEp.id }.coerceAtLeast(0)
         val badge = PlayerViewModel.formatEpisodeIndexBadge(nextEp.indexNumber, idx)
         val cleanEp = MediaTitleFormatter.cleanEpisodeTitle(nextEp.name, nextEp.indexNumber)
@@ -1636,6 +1645,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
         val durationMs = effectiveDurationMs()
         if (!isSeeking) {
             isSeeking = true
+            viewModel.setFastSeekMode(true)
             pendingSeekMs = (state.positionSec * 1000.0).toLong().coerceAtLeast(0L)
         }
 
@@ -1673,7 +1683,8 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
         if (!isSeeking) return
         seekHandler.removeCallbacks(cancelKeySeekPreviewRunnable)
         isSeeking = false
-        viewModel.commitSeek(pendingSeekMs / 1000.0)
+        viewModel.commitSeek(pendingSeekMs / 1000.0, keyframeOnly = true)
+        viewModel.setFastSeekMode(false)
         viewModel.clearPreview()
         hideGesturePill()
         if (view != null && !touchHudVisible) {
@@ -1690,6 +1701,7 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
         if (!isSeeking) return
         seekHandler.removeCallbacks(cancelKeySeekPreviewRunnable)
         isSeeking = false
+        viewModel.setFastSeekMode(false)
         viewModel.clearPreview()
         hideGesturePill()
         if (view != null) {
@@ -1772,7 +1784,14 @@ class PlayerFragment : BaseBindingFragment<FragmentPlayerBinding>(), RemoteKeyHa
         private const val TOUCH_HUD_AUTO_HIDE_MS = 4500L
         private const val NEXT_EPISODE_COUNTDOWN_SEC = 5
 
-        fun newInstance(itemId: String, resumeTicks: Long? = null): PlayerFragment {
+        fun newInstance(
+            itemId: String,
+            resumeTicks: Long? = null,
+            preloadedItem: BaseItemDto? = null
+        ): PlayerFragment {
+            if (preloadedItem != null && preloadedItem.id == itemId) {
+                PlaybackItemHandoff.put(preloadedItem)
+            }
             return PlayerFragment().apply {
                 arguments = Bundle().apply {
                     putString(ARG_ITEM_ID, itemId)

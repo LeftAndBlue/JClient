@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.cache.SwrCacheKeys
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
 import com.jmgo.jellylite.core.network.dto.BaseItemDto
+import com.jmgo.jellylite.core.network.dto.BaseItemDtoQueryResult
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,12 +45,13 @@ data class PosterWallUiState(
 )
 
 /**
- * 全站资源海报墙状态管理：聚合全部电影、剧集与音乐专辑海报，支持轻量筛选与分页加载。
+ * 全站资源海报墙状态管理：聚合全部电影、剧集与音乐专辑海报，支持 SWR 缓存秒出图、轻量筛选与分页加载。
  */
 class PosterWallViewModel(
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
-    private val swrCache: SwrCache<String, Any>
+    private val swrCache: SwrCache<String, Any>,
+    private val appScope: CoroutineScope
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PosterWallUiState())
@@ -61,15 +65,35 @@ class PosterWallViewModel(
 
     fun loadInitial() {
         if (_uiState.value.items.isNotEmpty() || isFetching) return
-        _uiState.value = _uiState.value.copy(loading = true, error = null)
+        val session = authStore.currentSession()
+        val cacheKey = session?.let { SwrCacheKeys.posterWall(it.userId, _uiState.value.filter.name) }
+        val hasCached = cacheKey != null && swrCache.get(cacheKey) != null
+        if (!hasCached) {
+            _uiState.value = _uiState.value.copy(loading = true, error = null)
+        }
         loadPage(startIndex = 0)
+    }
+
+    /**
+     * 视图保活从详情/播放页返回海报墙时调用：若当前筛选的首页缓存已标脏，保持列表不闪烁并后台 SWR 静默刷新。
+     */
+    fun refreshIfStale() {
+        if (isFetching || _uiState.value.items.isEmpty()) return
+        val session = authStore.currentSession() ?: return
+        val cacheKey = SwrCacheKeys.posterWall(session.userId, _uiState.value.filter.name)
+        if (swrCache.isStaleOrMissing(cacheKey)) {
+            loadPage(startIndex = 0)
+        }
     }
 
     fun selectFilter(filter: PosterWallFilter) {
         if (_uiState.value.filter == filter && _uiState.value.items.isNotEmpty()) return
         fetchJob?.cancel()
         isFetching = false
-        _uiState.value = PosterWallUiState(loading = true, filter = filter)
+        val session = authStore.currentSession()
+        val cacheKey = session?.let { SwrCacheKeys.posterWall(it.userId, filter.name) }
+        val hasCached = cacheKey != null && swrCache.get(cacheKey) != null
+        _uiState.value = PosterWallUiState(loading = !hasCached, filter = filter)
         loadPage(startIndex = 0)
     }
 
@@ -97,26 +121,26 @@ class PosterWallViewModel(
                     startIndex = startIndex,
                     limit = PAGE_SIZE
                 )
-                val result = apiClient.getItems(session.userId, query)
+                val result = if (startIndex == 0) {
+                    swrCache.getOrFetch(
+                        key = SwrCacheKeys.posterWall(session.userId, targetFilter.name),
+                        ttlMs = POSTER_WALL_TTL_MS,
+                        scope = appScope,
+                        fetch = { apiClient.getItems(session.userId, query) },
+                        onRefreshed = { fresh ->
+                            if (_uiState.value.filter == targetFilter) {
+                                (fresh as? BaseItemDtoQueryResult)?.let {
+                                    applySwrPageZeroRefresh(session.serverUrl, targetFilter, it)
+                                }
+                            }
+                        }
+                    ) as BaseItemDtoQueryResult
+                } else {
+                    apiClient.getItems(session.userId, query)
+                }
                 if (_uiState.value.filter != targetFilter) return@launch
 
-                val mapped = result.items.orEmpty().map { dto ->
-                    PosterWallItemUi(
-                        poster = dto.toPosterUi(session.serverUrl),
-                        itemType = dto.type
-                    )
-                }
-                val merged = if (startIndex == 0) mapped else (_uiState.value.items + mapped)
-                val total = result.totalRecordCount ?: merged.size
-                val hasMore = mapped.isNotEmpty() && merged.size < total
-                _uiState.value = PosterWallUiState(
-                    loading = false,
-                    filter = targetFilter,
-                    items = merged,
-                    totalCount = total,
-                    hasMore = hasMore,
-                    error = null
-                )
+                applyPageResult(session.serverUrl, targetFilter, startIndex, result)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -129,6 +153,54 @@ class PosterWallViewModel(
         }
     }
 
+    private fun applySwrPageZeroRefresh(
+        serverUrl: String,
+        targetFilter: PosterWallFilter,
+        result: BaseItemDtoQueryResult
+    ) {
+        val curItems = _uiState.value.items
+        if (curItems.size <= PAGE_SIZE) {
+            applyPageResult(serverUrl, targetFilter, startIndex = 0, result = result)
+        } else {
+            val freshById = result.items.orEmpty().associate { dto ->
+                dto.id to PosterWallItemUi(
+                    poster = dto.toPosterUi(serverUrl),
+                    itemType = dto.type
+                )
+            }
+            if (freshById.isNotEmpty()) {
+                _uiState.value = _uiState.value.copy(
+                    items = curItems.map { freshById[it.poster.id] ?: it }
+                )
+            }
+        }
+    }
+
+    private fun applyPageResult(
+        serverUrl: String,
+        targetFilter: PosterWallFilter,
+        startIndex: Int,
+        result: BaseItemDtoQueryResult
+    ) {
+        val mapped = result.items.orEmpty().map { dto ->
+            PosterWallItemUi(
+                poster = dto.toPosterUi(serverUrl),
+                itemType = dto.type
+            )
+        }
+        val merged = if (startIndex == 0) mapped else (_uiState.value.items + mapped)
+        val total = result.totalRecordCount ?: merged.size
+        val hasMore = mapped.isNotEmpty() && merged.size < total
+        _uiState.value = PosterWallUiState(
+            loading = false,
+            filter = targetFilter,
+            items = merged,
+            totalCount = total,
+            hasMore = hasMore,
+            error = null
+        )
+    }
+
     fun toggleFavorite(itemId: String) {
         val target = _uiState.value.items.firstOrNull { it.poster.id == itemId }?.poster ?: return
         val nextFav = !target.isFavorite
@@ -137,7 +209,7 @@ class PosterWallViewModel(
         viewModelScope.launch {
             try {
                 val updated = if (nextFav) apiClient.markFavorite(itemId) else apiClient.unmarkFavorite(itemId)
-                swrCache.clear()
+                SwrCacheKeys.invalidateForItemMutation(swrCache, itemId = itemId)
                 val confirmedFav = updated.isFavorite ?: nextFav
                 updatePoster(itemId) { it.copy(isFavorite = confirmedFav) }
                 _toastEvents.tryEmit(if (confirmedFav) "已加入收藏" else "已取消收藏")
@@ -163,7 +235,7 @@ class PosterWallViewModel(
         viewModelScope.launch {
             try {
                 val updated = if (nextPlayed) apiClient.markPlayed(itemId) else apiClient.unmarkPlayed(itemId)
-                swrCache.clear()
+                SwrCacheKeys.invalidateForItemMutation(swrCache, itemId = itemId)
                 val confirmedPlayed = updated.played ?: nextPlayed
                 updatePoster(itemId) {
                     it.copy(
@@ -208,6 +280,7 @@ class PosterWallViewModel(
 
     companion object {
         private const val PAGE_SIZE = 48
+        private const val POSTER_WALL_TTL_MS = 3 * 60 * 1000L
 
         fun calculateWallSpan(screenWidthDp: Int): Int =
             ((screenWidthDp - 24) / 260).coerceIn(2, 5)

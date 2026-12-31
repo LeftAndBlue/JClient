@@ -13,7 +13,7 @@ object JellyfinUrls {
     private const val DETAIL_FIELDS =
         "Overview,Genres,People,Studios,Taglines,Trickplay,MediaSources,MediaStreams,ChildCount,Chapters"
     private const val EPISODE_FIELDS = "Overview,MediaSources,PrimaryImageAspectRatio"
-    private const val RESUME_NEXTUP_FIELDS = "PrimaryImageAspectRatio,MediaStreams"
+    private const val RESUME_NEXTUP_FIELDS = "PrimaryImageAspectRatio,MediaSources,MediaStreams"
 
     fun normalizeServerUrl(raw: String): String {
         val trimmed = raw.trim().replace('：', ':').trimEnd('/')

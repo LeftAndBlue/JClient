@@ -29,10 +29,16 @@ enum class HomeCardStyle {
  */
 class HomeMediaCardAdapter(
     private val style: HomeCardStyle,
+    private val onItemFocused: ((PosterItemUi) -> Unit)? = null,
     private val onClick: (PosterItemUi) -> Unit
 ) : RecyclerView.Adapter<HomeMediaCardAdapter.Holder>() {
 
     private var items: List<PosterItemUi> = emptyList()
+
+    override fun getItemViewType(position: Int): Int = when (style) {
+        HomeCardStyle.LANDSCAPE -> VIEW_TYPE_LANDSCAPE
+        HomeCardStyle.POSTER -> VIEW_TYPE_POSTER
+    }
 
     fun submitList(newItems: List<PosterItemUi>) {
         if (items === newItems) return
@@ -68,21 +74,8 @@ class HomeMediaCardAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val inflater = LayoutInflater.from(parent.context)
-        return when (style) {
-            HomeCardStyle.LANDSCAPE -> {
-                val b = ItemHomeLandscapeBinding.inflate(inflater, parent, false)
-                Holder(
-                    root = b.root,
-                    posterContainer = b.posterContainer,
-                    ivPoster = b.ivPoster,
-                    layoutProgress = b.layoutProgress,
-                    viewProgressFill = b.viewProgressFill,
-                    tvTitle = b.tvTitle,
-                    tvSubtitle = b.tvSubtitle,
-                    onClick = onClick
-                )
-            }
-            HomeCardStyle.POSTER -> {
+        return when (viewType) {
+            VIEW_TYPE_POSTER -> {
                 val b = ItemHomePosterBinding.inflate(inflater, parent, false)
                 Holder(
                     root = b.root,
@@ -92,6 +85,21 @@ class HomeMediaCardAdapter(
                     viewProgressFill = b.viewProgressFill,
                     tvTitle = b.tvTitle,
                     tvSubtitle = b.tvSubtitle,
+                    onItemFocused = onItemFocused,
+                    onClick = onClick
+                )
+            }
+            else -> {
+                val b = ItemHomeLandscapeBinding.inflate(inflater, parent, false)
+                Holder(
+                    root = b.root,
+                    posterContainer = b.posterContainer,
+                    ivPoster = b.ivPoster,
+                    layoutProgress = b.layoutProgress,
+                    viewProgressFill = b.viewProgressFill,
+                    tvTitle = b.tvTitle,
+                    tvSubtitle = b.tvSubtitle,
+                    onItemFocused = onItemFocused,
                     onClick = onClick
                 )
             }
@@ -120,8 +128,11 @@ class HomeMediaCardAdapter(
         private val viewProgressFill: View,
         private val tvTitle: TextView,
         private val tvSubtitle: TextView,
+        private val onItemFocused: ((PosterItemUi) -> Unit)?,
         private val onClick: (PosterItemUi) -> Unit
     ) : RecyclerView.ViewHolder(root) {
+
+        private var boundItem: PosterItemUi? = null
 
         init {
             val radiusPx = root.resources.getDimension(R.dimen.card_corner_radius)
@@ -131,10 +142,15 @@ class HomeMediaCardAdapter(
                 }
             }
             posterContainer.clipToOutline = true
-            UiAnimations.attachFocusScale(root, focusedScale = 1.04f)
+            UiAnimations.attachFocusScale(root, focusedScale = 1.04f) { focused ->
+                if (focused) {
+                    boundItem?.let { onItemFocused?.invoke(it) }
+                }
+            }
         }
 
         fun bind(item: PosterItemUi) {
+            boundItem = item
             tvTitle.text = MediaTitleFormatter.cleanDisplayTitle(item.title)
 
             val subtitleText = item.subtitleOverride?.takeIf { it.isNotBlank() }
@@ -158,6 +174,7 @@ class HomeMediaCardAdapter(
         }
 
         fun bindStatusAndActions(item: PosterItemUi) {
+            boundItem = item
             val pct = item.progressPercent
             if (pct != null && pct > 0.5 && !item.played) {
                 layoutProgress.visibility = View.VISIBLE
@@ -173,6 +190,8 @@ class HomeMediaCardAdapter(
     }
 
     companion object {
+        const val VIEW_TYPE_LANDSCAPE = 1
+        const val VIEW_TYPE_POSTER = 2
         private const val PAYLOAD_STATUS_ONLY = "status_only"
     }
 }

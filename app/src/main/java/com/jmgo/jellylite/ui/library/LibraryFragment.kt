@@ -68,9 +68,11 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), RemoteKey
             binding.tvTitle.text = title
         }
 
+        val detailPrefetcher = appContainer().detailPrefetcher
         adapter = PosterAdapter(
             cardStyle = PosterCardStyle.LANDSCAPE_GRID,
             onLongClick = { poster -> showPosterContextDialog(poster) },
+            onItemFocused = { poster -> detailPrefetcher.schedulePrefetch(poster.id) },
             onClick = { poster ->
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
             }
@@ -89,6 +91,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), RemoteKey
         recentAdapter = PosterAdapter(
             cardStyle = PosterCardStyle.LANDSCAPE_SHELF,
             onLongClick = { poster -> showPosterContextDialog(poster) },
+            onItemFocused = { poster -> detailPrefetcher.schedulePrefetch(poster.id) },
             onClick = { poster ->
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
             }
@@ -96,6 +99,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), RemoteKey
         topRatedAdapter = PosterAdapter(
             cardStyle = PosterCardStyle.LANDSCAPE_SHELF,
             onLongClick = { poster -> showPosterContextDialog(poster) },
+            onItemFocused = { poster -> detailPrefetcher.schedulePrefetch(poster.id) },
             onClick = { poster ->
                 Navigator.push(parentFragmentManager, DetailFragment.newInstance(poster.id))
             }
@@ -345,6 +349,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), RemoteKey
     }
 
     override fun onPause() {
+        appContainer().detailPrefetcher.cancelPending()
         val focused = view?.findFocus()
         if (focused != null) {
             val holder = binding.rvPosters.findContainingViewHolder(focused)
@@ -363,6 +368,7 @@ class LibraryFragment : BaseBindingFragment<FragmentLibraryBinding>(), RemoteKey
 
     override fun onResume() {
         super.onResume()
+        viewModel.refreshIfStale()
         if (!DeviceFormFactor.isTv(requireContext())) return
         val pos = viewModel.focusMemory.restore(SCOPE_GRID) ?: 0
         if (adapter.itemCount <= 0) {

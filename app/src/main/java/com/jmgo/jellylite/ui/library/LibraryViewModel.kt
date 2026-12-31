@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.FilterDictionaryCache
 import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.cache.SwrCacheKeys
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
@@ -73,10 +74,10 @@ class LibraryViewModel(
 
     fun initAndLoad(libraryId: String, collectionType: String?) {
         val types = resolveItemTypes(collectionType)
-        val cacheKey = "lib:$libraryId:${types.joinToString(",")}"
+        val cacheKey = SwrCacheKeys.library(libraryId, types)
         if (currentLibraryId == libraryId && _uiState.value.items.isNotEmpty()) {
-            // 若在详情页或播放页变更了收藏/已看/进度导致 SWR 缓存被清空，返回时静默刷新首屏与推荐栏
-            if (swrCache.get(cacheKey) == null) {
+            // 若在详情页或播放页变更了收藏/已看/进度导致 SWR 缓存被标脏或失效，返回时静默刷新首屏与推荐栏
+            if (swrCache.isStaleOrMissing(cacheKey)) {
                 loadRecommendedShelves(libraryId, collectionType)
                 if (_uiState.value.items.size <= PAGE_SIZE) {
                     fetchJob?.cancel()
@@ -88,10 +89,16 @@ class LibraryViewModel(
         }
         currentLibraryId = libraryId
         currentCollectionType = collectionType
-        _uiState.value = LibraryUiState(loading = true)
+        val hasCached = swrCache.get(cacheKey) != null
+        _uiState.value = LibraryUiState(loading = !hasCached)
         loadFilterDictionary(libraryId)
         loadRecommendedShelves(libraryId, collectionType)
         loadPage(libraryId, startIndex = 0)
+    }
+
+    fun refreshIfStale() {
+        if (currentLibraryId.isBlank() || _uiState.value.items.isEmpty()) return
+        initAndLoad(currentLibraryId, currentCollectionType)
     }
 
     private fun resolveItemTypes(collectionType: String?): List<String> =
@@ -193,7 +200,7 @@ class LibraryViewModel(
 
                 val result = if (startIndex == 0 && activeFilter.isDefault()) {
                     swrCache.getOrFetch(
-                        key = "lib:$libraryId:${types.joinToString(",")}",
+                        key = SwrCacheKeys.library(libraryId, types),
                         ttlMs = LIBRARY_TTL_MS,
                         scope = appScope,
                         fetch = { apiClient.getItems(session.userId, query) },
@@ -254,7 +261,7 @@ class LibraryViewModel(
         viewModelScope.launch {
             try {
                 val updated = if (nextFav) apiClient.markFavorite(itemId) else apiClient.unmarkFavorite(itemId)
-                swrCache.clear()
+                SwrCacheKeys.invalidateForItemMutation(swrCache, itemId = itemId)
                 val confirmedFav = updated.isFavorite ?: nextFav
                 updatePosterStatusEverywhere(itemId) { it.copy(isFavorite = confirmedFav) }
                 _toastEvents.tryEmit(if (confirmedFav) "已加入收藏" else "已取消收藏")
@@ -276,7 +283,7 @@ class LibraryViewModel(
         viewModelScope.launch {
             try {
                 val updated = if (nextPlayed) apiClient.markPlayed(itemId) else apiClient.unmarkPlayed(itemId)
-                swrCache.clear()
+                SwrCacheKeys.invalidateForItemMutation(swrCache, itemId = itemId)
                 val confirmedPlayed = updated.played ?: nextPlayed
                 updatePosterStatusEverywhere(itemId) { it.copy(played = confirmedPlayed) }
                 _toastEvents.tryEmit(if (confirmedPlayed) "已标记为已看" else "已标记为未看")

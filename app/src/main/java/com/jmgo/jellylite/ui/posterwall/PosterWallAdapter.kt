@@ -21,6 +21,7 @@ import com.jmgo.jellylite.ui.common.highlightRatingSpan
  */
 class PosterWallAdapter(
     private val onLongClick: (PosterWallItemUi) -> Unit,
+    private val onItemFocused: ((PosterWallItemUi) -> Unit)? = null,
     private val onClick: (PosterWallItemUi) -> Unit
 ) : ListAdapter<PosterWallItemUi, PosterWallAdapter.Holder>(DIFF_CALLBACK) {
 
@@ -30,7 +31,7 @@ class PosterWallAdapter(
             parent,
             false
         )
-        return Holder(binding, onLongClick, onClick)
+        return Holder(binding, onLongClick, onItemFocused, onClick)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -40,10 +41,12 @@ class PosterWallAdapter(
     class Holder(
         private val binding: ItemPosterWallBinding,
         private val onLongClick: (PosterWallItemUi) -> Unit,
+        private val onItemFocused: ((PosterWallItemUi) -> Unit)?,
         private val onClick: (PosterWallItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var boundId: String? = null
+        private var boundEntry: PosterWallItemUi? = null
 
         init {
             val radiusPx = binding.root.resources.getDimension(com.jmgo.jellylite.R.dimen.card_corner_radius)
@@ -54,12 +57,17 @@ class PosterWallAdapter(
             }
             binding.posterContainer.clipToOutline = true
             binding.root.setTag(com.jmgo.jellylite.R.id.tag_liquid_glass_delegate, binding.framePosterCard)
-            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f)
+            UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f) { focused ->
+                if (focused) {
+                    boundEntry?.let { onItemFocused?.invoke(it) }
+                }
+            }
         }
 
         fun bind(entry: PosterWallItemUi) {
             val item = entry.poster
             boundId = item.id
+            boundEntry = entry
             binding.posterContainer.heightRatio =
                 if (entry.itemType.equals("MusicAlbum", ignoreCase = true)) {
                     PosterAspectFrameLayout.RATIO_SQUARE

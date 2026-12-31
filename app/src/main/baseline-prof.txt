@@ -1,0 +1,78 @@
+# JellyLite TV Curated ART Baseline Profile Rules
+# 预编译冷启动、首页货架滑动、液态玻璃聚焦、SWR 缓存与 ExoPlayer 零拷贝首帧热点路径
+
+# 1. Cold start, DI & Single-Activity Navigation Keep-Alive
+HSPLcom/jmgo/jellylite/JellyLiteApp;->**(**)**
+HSPLcom/jmgo/jellylite/AppContainer;->**(**)**
+HSPLcom/jmgo/jellylite/ui/MainActivity;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/Navigator;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/BaseBindingFragment;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/ViewModelFactories;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/DeviceFormFactor;->**(**)**
+
+# 2. Home / PosterWall / Library / Detail UI & Shared Pool
+HSPLcom/jmgo/jellylite/ui/home/HomeFragment;->**(**)**
+HSPLcom/jmgo/jellylite/ui/home/HomeViewModel;->**(**)**
+HSPLcom/jmgo/jellylite/ui/home/HomeMediaCardAdapter;->**(**)**
+HSPLcom/jmgo/jellylite/ui/home/HomeMediaCardAdapter$Holder;->**(**)**
+HSPLcom/jmgo/jellylite/ui/home/HomeImageResolver;->**(**)**
+HSPLcom/jmgo/jellylite/ui/posterwall/PosterWallFragment;->**(**)**
+HSPLcom/jmgo/jellylite/ui/posterwall/PosterWallViewModel;->**(**)**
+HSPLcom/jmgo/jellylite/ui/posterwall/PosterWallAdapter;->**(**)**
+HSPLcom/jmgo/jellylite/ui/posterwall/PosterWallAdapter$Holder;->**(**)**
+HSPLcom/jmgo/jellylite/ui/detail/DetailFragment;->**(**)**
+HSPLcom/jmgo/jellylite/ui/detail/DetailViewModel;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/PosterAdapter;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/PosterAdapter$Holder;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/UiAnimations;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/GlassFocusGlideView;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/LiquidGlassShaderEffect;->**(**)**
+HSPLcom/jmgo/jellylite/ui/common/LiquidGlassShaderMath;->**(**)**
+
+# 3. TV Remote & DpadRecyclerView Hot Paths
+HSPLcom/jmgo/jellylite/tvremote/TvDpadShelfView;->**(**)**
+HSPLcom/jmgo/jellylite/tvremote/TvDpadGridView;->**(**)**
+HSPLcom/jmgo/jellylite/tvremote/RemoteKeyDispatcher;->**(**)**
+HSPLcom/jmgo/jellylite/tvremote/RemoteKeyThrottle;->**(**)**
+HSPLcom/jmgo/jellylite/tvremote/RemoteBackCoordinator;->**(**)**
+HSPLcom/rubensousa/dpadrecyclerview/DpadRecyclerView;->**(**)**
+HSPLcom/rubensousa/dpadrecyclerview/layoutmanager/PivotLayoutManager;->**(**)**
+
+# 4. Fine-Grained SWR Cache, Image Loader & Network Serialization
+HSPLcom/jmgo/jellylite/core/cache/SwrCache;->**(**)**
+HSPLcom/jmgo/jellylite/core/cache/SwrCacheKeys;->**(**)**
+HSPLcom/jmgo/jellylite/core/cache/DetailPrefetcher;->**(**)**
+HSPLcom/jmgo/jellylite/core/image/JellyImageLoader;->**(**)**
+HSPLcom/jmgo/jellylite/core/image/ImageUrlBuilder;->**(**)**
+HSPLcom/jmgo/jellylite/core/network/JellyfinApiClient;->**(**)**
+HSPLcom/jmgo/jellylite/core/network/JellyfinUrls;->**(**)**
+HSPLcom/jmgo/jellylite/core/network/dto/BaseItemDto;->**(**)**
+HSPLcom/jmgo/jellylite/core/network/dto/MediaSourceInfo;->**(**)**
+HSPLcom/jmgo/jellylite/core/network/dto/MediaStream;->**(**)**
+
+# 5. Player TTFF, Direct Play Speculative Preloading, Zero-Copy ExoPlayer & Telemetry
+HSPLcom/jmgo/jellylite/ui/player/PlayerFragment;->**(**)**
+HSPLcom/jmgo/jellylite/ui/player/PlayerViewModel;->**(**)**
+HSPLcom/jmgo/jellylite/player/video/VideoPlaybackController;->**(**)**
+HSPLcom/jmgo/jellylite/player/video/PlaybackItemHandoff;->**(**)**
+HSPLcom/jmgo/jellylite/player/video/DirectPlayPreloader;->**(**)**
+HSPLcom/jmgo/jellylite/player/video/SurfaceFrameRateMatcher;->**(**)**
+HSPLcom/jmgo/jellylite/player/video/PlaybackSafetyGuard;->**(**)**
+HSPLcom/jmgo/jellylite/player/video/TranscodePlanResolver;->**(**)**
+HSPLcom/jmgo/jellylite/player/engine/EngineSelector;->**(**)**
+HSPLcom/jmgo/jellylite/player/capability/DeviceMediaCapabilities;->**(**)**
+HSPLcom/jmgo/jellylite/player/exo/ExoEngine;->**(**)**
+HSPLcom/jmgo/jellylite/player/exo/PreloadedHeadDataSource;->**(**)**
+HSPLcom/jmgo/jellylite/player/subtitle/SubtitleSessionController;->**(**)**
+HSPLcom/jmgo/jellylite/core/telemetry/PlaybackTtffTracker;->**(**)**
+HSPLcom/jmgo/jellylite/core/telemetry/UiJankTelemetry;->**(**)**
+HSPLcom/jmgo/jellylite/core/telemetry/JankStatsAggregator;->**(**)**
+
+# 6. Hot Media3 / Coil / OkHttp Paths
+HSPLandroidx/media3/exoplayer/ExoPlayerImpl;->**(**)**
+HSPLandroidx/media3/exoplayer/ExoPlayerImplInternal;->**(**)**
+HSPLandroidx/media3/exoplayer/DefaultLoadControl;->**(**)**
+HSPLandroidx/media3/exoplayer/video/MediaCodecVideoRenderer;->**(**)**
+HSPLandroidx/media3/exoplayer/mediacodec/MediaCodecRenderer;->**(**)**
+HSPLcoil3/RealImageLoader;->**(**)**
+HSPLokhttp3/internal/connection/RealCall;->**(**)**

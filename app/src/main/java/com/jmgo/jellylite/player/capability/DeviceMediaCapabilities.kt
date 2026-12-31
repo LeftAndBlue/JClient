@@ -23,7 +23,9 @@ data class DeviceHardwareProfile(
     val hwHevc10Bit: Boolean,
     val hwVp9MaxWidth: Int,
     val hwAv1MaxWidth: Int,
-    val maxRecommendedTranscodeBitrateBps: Int
+    val maxRecommendedTranscodeBitrateBps: Int,
+    val hwVp8MaxWidth: Int = 0,
+    val hwMpeg2MaxWidth: Int = 0
 ) {
     fun supportsHardwareVideo(
         codec: String?,
@@ -42,6 +44,8 @@ data class DeviceHardwareProfile(
             }
             "vp9" -> hwVp9MaxWidth >= reqWidth
             "av1", "av01" -> hwAv1MaxWidth >= reqWidth
+            "vp8" -> hwVp8MaxWidth >= reqWidth
+            "mpeg2video", "mpeg2" -> hwMpeg2MaxWidth >= reqWidth
             else -> false
         }
     }
@@ -107,6 +111,8 @@ class DeviceMediaCapabilities(private val context: Context) {
         val hevc10 = supportsHevcMain10()
         val vp9Max = maxHardwareWidth(MIME_VP9)
         val av1Max = maxHardwareWidth(MIME_AV1)
+        val vp8Max = maxHardwareWidth(MIME_VP8)
+        val mpeg2Max = maxHardwareWidth(MIME_MPEG2)
 
         // 投影仪/电视端（尤其是 MediaTek / Amlogic / Rockchip 等芯片）原生 SurfaceView + HWComposer（ExoPlayer）
         // 零 OpenGL ES 着色器负载，可彻底规避 Mali GPU / OES 纹理卡死与黑屏
@@ -123,7 +129,9 @@ class DeviceMediaCapabilities(private val context: Context) {
             hwHevc10Bit = hevc10,
             hwVp9MaxWidth = vp9Max,
             hwAv1MaxWidth = av1Max,
-            maxRecommendedTranscodeBitrateBps = maxTranscodeBitrate
+            maxRecommendedTranscodeBitrateBps = maxTranscodeBitrate,
+            hwVp8MaxWidth = vp8Max,
+            hwMpeg2MaxWidth = mpeg2Max
         )
     }
 
@@ -345,6 +353,8 @@ class DeviceMediaCapabilities(private val context: Context) {
         private const val MIME_AVC = "video/avc"
         private const val MIME_HEVC = "video/hevc"
         private const val MIME_VP9 = "video/x-vnd.on2.vp9"
+        private const val MIME_VP8 = "video/x-vnd.on2.vp8"
+        private const val MIME_MPEG2 = "video/mpeg2"
         private const val MIME_AV1 = "video/av01"
     }
 }

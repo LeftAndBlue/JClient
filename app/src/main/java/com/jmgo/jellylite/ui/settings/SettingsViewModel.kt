@@ -21,6 +21,8 @@ import com.jmgo.jellylite.core.settings.SubtitleTextColor
 import com.jmgo.jellylite.player.PlaybackCoordinator
 import com.jmgo.jellylite.player.capability.DeviceMediaCapabilities
 import com.jmgo.jellylite.player.trickplay.TrickplayRepository
+import com.jmgo.jellylite.player.video.DirectPlayPreloader
+import com.jmgo.jellylite.player.video.PlaybackItemHandoff
 import com.jmgo.jellylite.player.video.PlaybackSafetyGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +57,8 @@ class SettingsViewModel(
     private val filterDictionaryCache: FilterDictionaryCache,
     private val trickplayRepository: TrickplayRepository,
     private val playbackCoordinator: PlaybackCoordinator,
-    private val safetyGuard: PlaybackSafetyGuard? = null
+    private val safetyGuard: PlaybackSafetyGuard? = null,
+    private val directPlayPreloader: DirectPlayPreloader? = null
 ) : ViewModel() {
 
     val audioMode: StateFlow<AudioPassthroughMode> = playbackSettings.audioPassthroughMode
@@ -144,6 +147,8 @@ class SettingsViewModel(
             swrCache.clear()
             filterDictionaryCache.clear()
             trickplayRepository.clear()
+            directPlayPreloader?.clear()
+            PlaybackItemHandoff.clear()
             _account.value = SettingsAccountUi(loggedIn = false)
             onDone()
         }

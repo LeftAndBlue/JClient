@@ -3,7 +3,9 @@ package com.jmgo.jellylite.ui.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
+import com.jmgo.jellylite.core.cache.DetailPrefetcher
 import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.cache.SwrCacheKeys
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
@@ -13,6 +15,7 @@ import com.jmgo.jellylite.player.video.PlaybackReporter
 import com.jmgo.jellylite.ui.common.PosterItemUi
 import com.jmgo.jellylite.ui.home.HomeImageResolver
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -23,6 +26,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+data class DetailPlayTarget(
+    val itemId: String,
+    val resumeTicks: Long?,
+    val item: BaseItemDto
+)
+
+data class DetailDataBundle(
+    val item: BaseItemDto,
+    val posterUrl: String?,
+    val backdropUrl: String?,
+    val logoUrl: String?,
+    val badges: List<MediaBadge>,
+    val seasons: List<SeasonUi>,
+    val selectedSeasonIndex: Int,
+    val episodes: List<EpisodeUi>,
+    val rawEpisodes: List<BaseItemDto>,
+    val anchorEpisode: BaseItemDto?,
+    val targetEpisodeId: String?,
+    val targetEpisodeIndex: Int,
+    val people: List<PersonUi>,
+    val similarItems: List<PosterItemUi>
+)
 
 data class DetailUiState(
     val loading: Boolean = false,
@@ -44,12 +70,15 @@ data class DetailUiState(
 )
 
 /**
- * 电影/剧集详情状态管理（DESIGN §1.2, §2, §3.2-B/C）。
+ * 电影/剧集详情状态管理（DESIGN §1.2, §2, §3.2-B/C）：
+ * - 接入 SWR 双层缓存（详情单条 JSON 预取缓存 + 完整详情聚合缓存），焦点停留 250ms 预取命中后秒出详情头部；
+ * - 收藏/已看操作按 itemId/seriesId 细粒度局部失效，不误伤无关缓存。
  */
 class DetailViewModel(
     private val apiClient: JellyfinApiClient,
     private val authStore: AuthStore,
     private val swrCache: SwrCache<String, Any>,
+    private val appScope: CoroutineScope,
     private val playbackReporter: PlaybackReporter? = null
 ) : ViewModel() {
 
@@ -62,13 +91,14 @@ class DetailViewModel(
     private var serverUrl: String = ""
     private var userId: String = ""
     private var seriesId: String = ""
+    private var currentItemId: String = ""
     private var anchorEpisode: BaseItemDto? = null
     private var episodeListRevision: Int = 0
     private var selectSeasonJob: Job? = null
 
     fun loadDetail(itemId: String) {
+        currentItemId = itemId
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
                 val session = authStore.currentSession() ?: authStore.load()
                     ?: throw IllegalStateException("会话已失效")
@@ -76,175 +106,46 @@ class DetailViewModel(
                 userId = session.userId
 
                 playbackReporter?.awaitPendingStop()
-                val detail = apiClient.getItemDetail(session.userId, itemId)
-                val posterUrl = detail.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }?.let { tag ->
-                    ImageUrlBuilder.primary(session.serverUrl, detail.id, tag, fillWidth = 480, quality = 85)
-                }
-                val backdropUrl = detail.backdropImageTags?.firstOrNull()?.let { tag ->
-                    ImageUrlBuilder.backdrop(session.serverUrl, detail.id, tag, fillWidth = 1440, quality = 75)
-                } ?: detail.parentBackdropImageTags?.firstOrNull()?.let { tag ->
-                    val parentId = detail.parentBackdropItemId ?: detail.seriesId
-                    parentId?.let {
-                        ImageUrlBuilder.backdrop(session.serverUrl, it, tag, fillWidth = 1440, quality = 75)
-                    }
-                }
-                val logoUrl = detail.imageTags?.get("Logo")?.takeIf { it.isNotBlank() }?.let { tag ->
-                    ImageUrlBuilder.logo(session.serverUrl, detail.id, tag)
-                } ?: detail.parentLogoImageTag?.takeIf { it.isNotBlank() }?.let { tag ->
-                    val parentId = detail.parentLogoItemId?.takeIf { it.isNotBlank() } ?: detail.seriesId
-                    parentId?.let { ImageUrlBuilder.logo(session.serverUrl, it, tag) }
-                }
 
-                val people = mapPeople(detail, session.serverUrl)
-
-                var seasonsUi = emptyList<SeasonUi>()
-                var selectedSeasonIndex = -1
-                var rawEps = emptyList<BaseItemDto>()
-                var episodesUi = emptyList<EpisodeUi>()
-                var targetEpisodeId: String? = null
-                var targetEpisodeIndex = -1
-                var nextRevision = episodeListRevision
-
-                if (detail.type.equals("Series", ignoreCase = true)) {
-                    seriesId = detail.id
-                    val (seasonDtos, resumeEp, nextUpEp, latestPlayedEp) = coroutineScope {
-                        val seasonsDeferred = async {
-                            apiClient.getSeasons(detail.id, session.userId).items.orEmpty()
-                        }
-                        val resumeDeferred = async {
-                            try {
-                                apiClient.getResumeItems(session.userId, limit = 1, parentId = detail.id)
-                                    .items?.firstOrNull()
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Throwable) {
-                                null
+                val bundleKey = SwrCacheKeys.detailBundle(session.userId, itemId)
+                val cachedBundle = swrCache.get(bundleKey)?.value as? DetailDataBundle
+                if (cachedBundle != null) {
+                    applyBundle(cachedBundle)
+                    // 若聚合缓存已过期，后台静默 SWR 刷新
+                    if (swrCache.isStaleOrMissing(bundleKey)) {
+                        swrCache.getOrFetch(
+                            key = bundleKey,
+                            ttlMs = DETAIL_BUNDLE_TTL_MS,
+                            scope = appScope,
+                            fetch = { fetchFullDetailBundle(session.serverUrl, session.userId, itemId, forceFreshItem = true) },
+                            onRefreshed = { fresh ->
+                                if (currentItemId == itemId) {
+                                    (fresh as? DetailDataBundle)?.let { applyBundle(it) }
+                                }
                             }
-                        }
-                        val nextUpDeferred = async {
-                            try {
-                                apiClient.getNextUp(
-                                    session.userId,
-                                    limit = 1,
-                                    seriesId = detail.id,
-                                    enableResumable = false
-                                ).items?.firstOrNull()
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Throwable) {
-                                null
-                            }
-                        }
-                        val latestPlayedDeferred = async {
-                            try {
-                                apiClient.getItems(
-                                    userId = session.userId,
-                                    query = ItemQuery(
-                                        parentId = detail.id,
-                                        includeItemTypes = listOf("Episode"),
-                                        filters = listOf("IsPlayed"),
-                                        sortBy = "DatePlayed",
-                                        sortOrder = "Descending",
-                                        limit = 1,
-                                        fields = listOf("BasicSyncInfo")
-                                    )
-                                ).items?.firstOrNull()
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Throwable) {
-                                null
-                            }
-                        }
-                        SeriesAnchorInputs(
-                            seasons = seasonsDeferred.await(),
-                            resumeEp = resumeDeferred.await(),
-                            nextUpEp = nextUpDeferred.await(),
-                            latestPlayedEp = latestPlayedDeferred.await()
                         )
                     }
-                    val anchor = DetailEpisodeLocator.selectSeriesAnchor(
-                        resumeEpisode = resumeEp,
-                        nextUpEpisode = nextUpEp,
-                        latestPlayedEpisode = latestPlayedEp
-                    )
-                    anchorEpisode = anchor
-                    val selectedSeason = DetailEpisodeLocator.selectInitialSeason(seasonDtos, anchor)
-                    if (selectedSeason != null) {
-                        selectedSeasonIndex = seasonDtos.indexOfFirst { it.id == selectedSeason.id }
-                        seasonsUi = seasonDtos.map { s ->
-                            SeasonUi(
-                                id = s.id,
-                                title = s.name ?: "第${s.indexNumber ?: 1}季",
-                                selected = s.id == selectedSeason.id
-                            )
-                        }
-                        rawEps = apiClient.getEpisodes(detail.id, session.userId, selectedSeason.id).items.orEmpty()
-                        val targetEp = DetailEpisodeLocator.selectTargetEpisode(rawEps, anchor?.id)
-                        targetEpisodeId = targetEp?.id
-                        targetEpisodeIndex = if (targetEp != null) {
-                            rawEps.indexOfFirst { it.id == targetEp.id }
-                        } else {
-                            -1
-                        }
-                        episodesUi = rawEps.map { ep ->
-                            ep.toEpisodeUi(
-                                server = session.serverUrl,
-                                isCurrentTarget = ep.id == targetEpisodeId
-                            )
-                        }
-                        episodeListRevision += 1
-                        nextRevision = episodeListRevision
-                    }
+                    return@launch
+                }
+
+                // 若焦点停留 250ms 投机预取已命中详情 JSON，立即先渲染头部元信息与角标，消除白屏等待
+                val prefetchedItem = swrCache.get(SwrCacheKeys.itemDetail(session.userId, itemId))?.value as? BaseItemDto
+                if (prefetchedItem != null) {
+                    applyPreliminaryItem(prefetchedItem, session.serverUrl)
                 } else {
-                    seriesId = ""
-                    anchorEpisode = null
+                    _uiState.value = _uiState.value.copy(loading = true, error = null)
                 }
 
-                // Series 容器自身通常无 MediaSources，回退取当前季首集 MediaSource 解析 4K/DV/Atmos 角标
-                val primarySource = detail.mediaSources?.firstOrNull()
-                    ?: rawEps.firstOrNull()?.mediaSources?.firstOrNull()
-                val badges = primarySource?.let { MediaBadgeResolver.resolve(it) } ?: emptyList()
-
-                val similarItems = try {
-                    apiClient.getSimilarItems(itemId, session.userId, limit = 12)
-                        .items.orEmpty()
-                        .map { sim ->
-                            PosterItemUi(
-                                id = sim.id,
-                                title = sim.name.orEmpty(),
-                                year = sim.productionYear,
-                                rating = sim.communityRating,
-                                imageUrl = HomeImageResolver.resolveLandscapeImageUrl(session.serverUrl, sim),
-                                isFavorite = sim.userData?.isFavorite == true,
-                                played = sim.userData?.played == true,
-                                progressPercent = sim.userData?.playedPercentage,
-                                resolutionBadge = PosterItemUi.resolveResolutionBadge(sim)
-                            )
-                        }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (_: Throwable) {
-                    emptyList()
-                }
-
-                _uiState.value = DetailUiState(
-                    loading = false,
-                    item = detail,
-                    posterUrl = posterUrl,
-                    backdropUrl = backdropUrl,
-                    logoUrl = logoUrl,
-                    badges = badges,
-                    seasons = seasonsUi,
-                    selectedSeasonIndex = selectedSeasonIndex,
-                    episodes = episodesUi,
-                    rawEpisodes = rawEps,
-                    targetEpisodeId = targetEpisodeId,
-                    targetEpisodeIndex = targetEpisodeIndex,
-                    episodeListRevision = nextRevision,
-                    people = people,
-                    similarItems = similarItems,
-                    error = null
+                val bundle = fetchFullDetailBundle(
+                    serverUrl = session.serverUrl,
+                    userId = session.userId,
+                    itemId = itemId,
+                    forceFreshItem = false
                 )
+                swrCache.put(bundleKey, bundle, DETAIL_BUNDLE_TTL_MS)
+                if (currentItemId == itemId) {
+                    applyBundle(bundle)
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -256,6 +157,243 @@ class DetailViewModel(
                 _toastEvents.tryEmit(msg)
             }
         }
+    }
+
+    private fun applyPreliminaryItem(detail: BaseItemDto, server: String) {
+        val urls = resolveArtworkUrls(detail, server)
+        val badges = detail.mediaSources?.firstOrNull()?.let { MediaBadgeResolver.resolve(it) } ?: emptyList()
+        _uiState.value = _uiState.value.copy(
+            loading = false,
+            item = detail,
+            posterUrl = urls.posterUrl,
+            backdropUrl = urls.backdropUrl,
+            logoUrl = urls.logoUrl,
+            badges = badges,
+            people = mapPeople(detail, server),
+            error = null
+        )
+    }
+
+    private fun applyBundle(bundle: DetailDataBundle) {
+        if (bundle.item.type.equals("Series", ignoreCase = true)) {
+            seriesId = bundle.item.id
+            anchorEpisode = bundle.anchorEpisode
+        } else {
+            seriesId = ""
+            anchorEpisode = null
+        }
+        val nextRev = if (bundle.episodes.isNotEmpty()) {
+            episodeListRevision += 1
+            episodeListRevision
+        } else {
+            episodeListRevision
+        }
+        _uiState.value = DetailUiState(
+            loading = false,
+            item = bundle.item,
+            posterUrl = bundle.posterUrl,
+            backdropUrl = bundle.backdropUrl,
+            logoUrl = bundle.logoUrl,
+            badges = bundle.badges,
+            seasons = bundle.seasons,
+            selectedSeasonIndex = bundle.selectedSeasonIndex,
+            episodes = bundle.episodes,
+            rawEpisodes = bundle.rawEpisodes,
+            targetEpisodeId = bundle.targetEpisodeId,
+            targetEpisodeIndex = bundle.targetEpisodeIndex,
+            episodeListRevision = nextRev,
+            people = bundle.people,
+            similarItems = bundle.similarItems,
+            error = null
+        )
+    }
+
+    private suspend fun fetchFullDetailBundle(
+        serverUrl: String,
+        userId: String,
+        itemId: String,
+        forceFreshItem: Boolean
+    ): DetailDataBundle = coroutineScope {
+        val itemKey = SwrCacheKeys.itemDetail(userId, itemId)
+        val detail = if (forceFreshItem) {
+            apiClient.getItemDetail(userId, itemId).also {
+                swrCache.put(itemKey, it, DetailPrefetcher.DETAIL_ITEM_TTL_MS)
+            }
+        } else {
+            swrCache.getOrFetch(
+                key = itemKey,
+                ttlMs = DetailPrefetcher.DETAIL_ITEM_TTL_MS,
+                scope = appScope,
+                fetch = { apiClient.getItemDetail(userId, itemId) }
+            ) as BaseItemDto
+        }
+
+        val urls = resolveArtworkUrls(detail, serverUrl)
+        val people = mapPeople(detail, serverUrl)
+
+        // 并行拉取类似推荐与剧集分季信息，压缩串行瀑布等待
+        val similarDeferred = async {
+            try {
+                apiClient.getSimilarItems(itemId, userId, limit = 12)
+                    .items.orEmpty()
+                    .map { sim ->
+                        PosterItemUi(
+                            id = sim.id,
+                            title = sim.name.orEmpty(),
+                            year = sim.productionYear,
+                            rating = sim.communityRating,
+                            imageUrl = HomeImageResolver.resolveLandscapeImageUrl(serverUrl, sim),
+                            isFavorite = sim.userData?.isFavorite == true,
+                            played = sim.userData?.played == true,
+                            progressPercent = sim.userData?.playedPercentage,
+                            resolutionBadge = PosterItemUi.resolveResolutionBadge(sim)
+                        )
+                    }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+        var seasonsUi = emptyList<SeasonUi>()
+        var selectedSeasonIndex = -1
+        var rawEps = emptyList<BaseItemDto>()
+        var episodesUi = emptyList<EpisodeUi>()
+        var anchor: BaseItemDto? = null
+        var targetEpisodeId: String? = null
+        var targetEpisodeIndex = -1
+
+        if (detail.type.equals("Series", ignoreCase = true)) {
+            val (seasonDtos, resumeEp, nextUpEp, latestPlayedEp) = coroutineScope {
+                val seasonsDeferred = async {
+                    apiClient.getSeasons(detail.id, userId).items.orEmpty()
+                }
+                val resumeDeferred = async {
+                    try {
+                        apiClient.getResumeItems(userId, limit = 1, parentId = detail.id)
+                            .items?.firstOrNull()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+                val nextUpDeferred = async {
+                    try {
+                        apiClient.getNextUp(
+                            userId,
+                            limit = 1,
+                            seriesId = detail.id,
+                            enableResumable = false
+                        ).items?.firstOrNull()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+                val latestPlayedDeferred = async {
+                    try {
+                        apiClient.getItems(
+                            userId = userId,
+                            query = ItemQuery(
+                                parentId = detail.id,
+                                includeItemTypes = listOf("Episode"),
+                                filters = listOf("IsPlayed"),
+                                sortBy = "DatePlayed",
+                                sortOrder = "Descending",
+                                limit = 1,
+                                fields = listOf("BasicSyncInfo")
+                            )
+                        ).items?.firstOrNull()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+                SeriesAnchorInputs(
+                    seasons = seasonsDeferred.await(),
+                    resumeEp = resumeDeferred.await(),
+                    nextUpEp = nextUpDeferred.await(),
+                    latestPlayedEp = latestPlayedDeferred.await()
+                )
+            }
+            anchor = DetailEpisodeLocator.selectSeriesAnchor(
+                resumeEpisode = resumeEp,
+                nextUpEpisode = nextUpEp,
+                latestPlayedEpisode = latestPlayedEp
+            )
+            val selectedSeason = DetailEpisodeLocator.selectInitialSeason(seasonDtos, anchor)
+            if (selectedSeason != null) {
+                selectedSeasonIndex = seasonDtos.indexOfFirst { it.id == selectedSeason.id }
+                seasonsUi = seasonDtos.map { s ->
+                    SeasonUi(
+                        id = s.id,
+                        title = s.name ?: "第${s.indexNumber ?: 1}季",
+                        selected = s.id == selectedSeason.id
+                    )
+                }
+                rawEps = apiClient.getEpisodes(detail.id, userId, selectedSeason.id).items.orEmpty()
+                val targetEp = DetailEpisodeLocator.selectTargetEpisode(rawEps, anchor?.id)
+                targetEpisodeId = targetEp?.id
+                targetEpisodeIndex = if (targetEp != null) {
+                    rawEps.indexOfFirst { it.id == targetEp.id }
+                } else {
+                    -1
+                }
+                episodesUi = rawEps.map { ep ->
+                    ep.toEpisodeUi(
+                        server = serverUrl,
+                        isCurrentTarget = ep.id == targetEpisodeId
+                    )
+                }
+            }
+        }
+
+        // Series 容器自身通常无 MediaSources，回退取当前季首集 MediaSource 解析 4K/DV/Atmos 角标
+        val primarySource = detail.mediaSources?.firstOrNull()
+            ?: rawEps.firstOrNull()?.mediaSources?.firstOrNull()
+        val badges = primarySource?.let { MediaBadgeResolver.resolve(it) } ?: emptyList()
+
+        DetailDataBundle(
+            item = detail,
+            posterUrl = urls.posterUrl,
+            backdropUrl = urls.backdropUrl,
+            logoUrl = urls.logoUrl,
+            badges = badges,
+            seasons = seasonsUi,
+            selectedSeasonIndex = selectedSeasonIndex,
+            episodes = episodesUi,
+            rawEpisodes = rawEps,
+            anchorEpisode = anchor,
+            targetEpisodeId = targetEpisodeId,
+            targetEpisodeIndex = targetEpisodeIndex,
+            people = people,
+            similarItems = similarDeferred.await()
+        )
+    }
+
+    private fun resolveArtworkUrls(detail: BaseItemDto, server: String): ArtworkUrls {
+        val posterUrl = detail.imageTags?.get("Primary")?.takeIf { it.isNotBlank() }?.let { tag ->
+            ImageUrlBuilder.primary(server, detail.id, tag, fillWidth = 480, quality = 85)
+        }
+        val backdropUrl = detail.backdropImageTags?.firstOrNull()?.let { tag ->
+            ImageUrlBuilder.backdrop(server, detail.id, tag, fillWidth = 1440, quality = 75)
+        } ?: detail.parentBackdropImageTags?.firstOrNull()?.let { tag ->
+            val parentId = detail.parentBackdropItemId ?: detail.seriesId
+            parentId?.let {
+                ImageUrlBuilder.backdrop(server, it, tag, fillWidth = 1440, quality = 75)
+            }
+        }
+        val logoUrl = detail.imageTags?.get("Logo")?.takeIf { it.isNotBlank() }?.let { tag ->
+            ImageUrlBuilder.logo(server, detail.id, tag)
+        } ?: detail.parentLogoImageTag?.takeIf { it.isNotBlank() }?.let { tag ->
+            val parentId = detail.parentLogoItemId?.takeIf { it.isNotBlank() } ?: detail.seriesId
+            parentId?.let { ImageUrlBuilder.logo(server, it, tag) }
+        }
+        return ArtworkUrls(posterUrl = posterUrl, backdropUrl = backdropUrl, logoUrl = logoUrl)
     }
 
     fun selectSeason(seasonId: String) {
@@ -317,7 +455,10 @@ class DetailViewModel(
             }
     }
 
-    fun resolvePlayTarget(restart: Boolean): Pair<String, Long?>? {
+    fun findEpisodeById(episodeId: String): BaseItemDto? =
+        _uiState.value.rawEpisodes.firstOrNull { it.id == episodeId }
+
+    fun resolvePlayTargetItem(restart: Boolean): DetailPlayTarget? {
         val state = _uiState.value
         val item = state.item ?: return null
         if (item.type.equals("Series", ignoreCase = true)) {
@@ -326,10 +467,15 @@ class DetailViewModel(
             } ?: DetailEpisodeLocator.selectTargetEpisode(state.rawEpisodes)
                 ?: return null
             val ticks = if (restart) 0L else null
-            return ep.id to ticks
+            return DetailPlayTarget(itemId = ep.id, resumeTicks = ticks, item = ep)
         }
         val ticks = if (restart) 0L else null
-        return item.id to ticks
+        return DetailPlayTarget(itemId = item.id, resumeTicks = ticks, item = item)
+    }
+
+    fun resolvePlayTarget(restart: Boolean): Pair<String, Long?>? {
+        val target = resolvePlayTargetItem(restart) ?: return null
+        return target.itemId to target.resumeTicks
     }
 
     fun toggleFavorite(itemId: String) {
@@ -345,7 +491,11 @@ class DetailViewModel(
         viewModelScope.launch {
             try {
                 val updated = if (nextFav) apiClient.markFavorite(itemId) else apiClient.unmarkFavorite(itemId)
-                swrCache.clear()
+                SwrCacheKeys.invalidateForItemMutation(
+                    swrCache = swrCache,
+                    itemId = itemId,
+                    seriesId = currentItem.seriesId
+                )
                 _uiState.value = _uiState.value.copy(
                     item = _uiState.value.item?.copy(userData = updated)
                 )
@@ -374,7 +524,11 @@ class DetailViewModel(
         viewModelScope.launch {
             try {
                 val updated = if (nextPlayed) apiClient.markPlayed(itemId) else apiClient.unmarkPlayed(itemId)
-                swrCache.clear()
+                SwrCacheKeys.invalidateForItemMutation(
+                    swrCache = swrCache,
+                    itemId = itemId,
+                    seriesId = currentItem.seriesId
+                )
                 _uiState.value = _uiState.value.copy(
                     item = _uiState.value.item?.copy(userData = updated)
                 )
@@ -405,6 +559,12 @@ class DetailViewModel(
         )
     }
 
+    private data class ArtworkUrls(
+        val posterUrl: String?,
+        val backdropUrl: String?,
+        val logoUrl: String?
+    )
+
     private data class SeriesAnchorInputs(
         val seasons: List<BaseItemDto>,
         val resumeEp: BaseItemDto?,
@@ -414,5 +574,6 @@ class DetailViewModel(
 
     companion object {
         private const val MAX_ACTORS = 20
+        private const val DETAIL_BUNDLE_TTL_MS = 3 * 60 * 1000L
     }
 }

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "JellyLiteTV"
-include(":app", ":tvremote")
+include(":app", ":tvremote", ":baselineprofile")

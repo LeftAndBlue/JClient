@@ -140,7 +140,8 @@ class SearchFragment : BaseBindingFragment<FragmentSearchBinding>() {
                     parentFragmentManager,
                     PlayerFragment.newInstance(
                         itemId = result.item.id,
-                        resumeTicks = null
+                        resumeTicks = null,
+                        preloadedItem = result.item
                     )
                 )
             }

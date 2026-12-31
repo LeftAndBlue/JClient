@@ -13,6 +13,7 @@ import com.jmgo.jellylite.core.update.UpdateChecker
 import com.jmgo.jellylite.core.update.UpdatePreferences
 import com.jmgo.jellylite.databinding.DialogUpdateProgressBinding
 import com.jmgo.jellylite.ui.common.GlassDialogs
+import com.jmgo.jellylite.ui.common.Navigator
 import com.jmgo.jellylite.ui.livetv.LiveTvFragment
 import com.jmgo.jellylite.ui.player.PlayerFragment
 import kotlinx.coroutines.CancellationException
@@ -47,7 +48,7 @@ class UpdateUiController(
             isChecking = true
             try {
                 val result = checker.check(manual = false)
-                val current = activity.supportFragmentManager.findFragmentById(R.id.nav_host)
+                val current = Navigator.currentFragment(activity.supportFragmentManager)
                 val inFullscreenPlayback = current is PlayerFragment || current is LiveTvFragment
                 val isResumed = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 if (result is UpdateCheckResult.Available &&

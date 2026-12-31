@@ -59,6 +59,7 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
     private var pendingSectionScrollRunnable: Runnable? = null
     private val focusRect = Rect()
     private val globalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
+        if (!isResumed || isHidden) return@OnGlobalFocusChangeListener
         if (newFocus != null) {
             ensureFocusedSectionVisible(newFocus)
         }
@@ -78,11 +79,13 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             viewModel.selectSeason(season.id)
         }
         episodeAdapter = EpisodeAdapter { ep ->
+            val cachedEp = viewModel.findEpisodeById(ep.id)
             Navigator.push(
                 parentFragmentManager,
                 PlayerFragment.newInstance(
                     itemId = ep.id,
-                    resumeTicks = null
+                    resumeTicks = null,
+                    preloadedItem = cachedEp
                 )
             )
         }
@@ -147,9 +150,19 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
             binding.btnFavorite,
             binding.btnPlayed
         ).forEach { btn ->
+            val isPlayAction = btn === binding.btnPlay || btn === binding.btnPlayRestart
             com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
                 btn,
-                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.BUTTON
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.BUTTON,
+                onFocusChanged = if (isPlayAction) {
+                    { hasFocus ->
+                        if (hasFocus) {
+                            scheduleSpeculativePlayPreload()
+                        }
+                    }
+                } else {
+                    null
+                }
             )
         }
 
@@ -285,15 +298,26 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         binding.tvOverview.maxWidth = if (compact) Int.MAX_VALUE else (620 * density).toInt()
     }
 
+    private fun scheduleSpeculativePlayPreload() {
+        val target = viewModel.resolvePlayTargetItem(restart = false) ?: return
+        val container = appContainer()
+        container.directPlayPreloader.schedulePreload(target.item)
+        container.videoPlaybackController.prewarmExoEngineIfIdle()
+    }
+
     private fun launchPlay(restart: Boolean) {
-        val target = viewModel.resolvePlayTarget(restart)
+        val target = viewModel.resolvePlayTargetItem(restart)
         if (target == null) {
             Toast.makeText(requireContext(), R.string.detail_no_playable, Toast.LENGTH_SHORT).show()
             return
         }
         Navigator.push(
             parentFragmentManager,
-            PlayerFragment.newInstance(itemId = target.first, resumeTicks = target.second)
+            PlayerFragment.newInstance(
+                itemId = target.itemId,
+                resumeTicks = target.resumeTicks,
+                preloadedItem = target.item
+            )
         )
     }
 
@@ -437,6 +461,11 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         val hasSimilar = state.similarItems.isNotEmpty()
         binding.tvSimilarTitle.visibility = if (hasSimilar) View.VISIBLE else View.GONE
         binding.rvSimilar.visibility = if (hasSimilar) View.VISIBLE else View.GONE
+
+        // 详情元数据与分集就绪时若播放按钮正处于焦点（TV 端默认首焦），立即触发直放流投机预热
+        if (binding.btnPlay.hasFocus() || binding.btnPlayRestart.hasFocus()) {
+            scheduleSpeculativePlayPreload()
+        }
     }
 
     private fun renderBadges(badges: List<MediaBadge>) {
@@ -497,7 +526,13 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         return parts.joinToString(" · ")
     }
 
+    override fun onPause() {
+        appContainer().directPlayPreloader.cancelPending()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        appContainer().directPlayPreloader.cancelPending()
         pendingSectionScrollRunnable?.let { bindingOrNull?.scrollDetail?.removeCallbacks(it) }
         pendingSectionScrollRunnable = null
         bindingOrNull?.scrollDetail?.viewTreeObserver?.let { observer ->

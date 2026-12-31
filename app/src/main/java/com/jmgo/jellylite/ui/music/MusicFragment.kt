@@ -264,6 +264,16 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), RemoteKeyHand
         return target.requestFocus() || target.requestFocusFromTouch()
     }
 
+    override fun onPause() {
+        backCoordinator.setActive(false)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backCoordinator.setActive(true)
+    }
+
     override fun onDestroyView() {
         backCoordinator.reset()
         super.onDestroyView()

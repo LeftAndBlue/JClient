@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jmgo.jellylite.core.auth.AuthStore
 import com.jmgo.jellylite.core.cache.SwrCache
+import com.jmgo.jellylite.core.cache.SwrCacheKeys
 import com.jmgo.jellylite.core.image.ImageUrlBuilder
 import com.jmgo.jellylite.core.network.ItemQuery
 import com.jmgo.jellylite.core.network.JellyfinApiClient
@@ -105,7 +106,7 @@ class HomeViewModel(
                 ?.takeIf { it.isNotBlank() }
                 ?: "Jellyfin"
 
-            val cacheKey = "home_v3:${session.userId}"
+            val cacheKey = SwrCacheKeys.home(session.userId)
             playbackReporter?.awaitPendingStop()
             val hasCached = swrCache.get(cacheKey) != null
             if (!hasCached) {
@@ -143,6 +144,18 @@ class HomeViewModel(
                     error = t.message ?: "加载首页失败"
                 )
             }
+        }
+    }
+
+    /**
+     * 视图保活从详情/播放页返回首页时调用：若首页缓存被局部标脏或失效，
+     * 立即保持现有界面不闪烁并在后台静默 SWR 刷新「继续观看 / 下一集」。
+     */
+    fun refreshIfStale() {
+        val session = authStore.currentSession() ?: return
+        val cacheKey = SwrCacheKeys.home(session.userId)
+        if (swrCache.isStaleOrMissing(cacheKey)) {
+            loadHome()
         }
     }
 

@@ -90,8 +90,14 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Rem
             )
         }
 
+        val detailPrefetcher = appContainer().detailPrefetcher
         adapter = PosterWallAdapter(
             onLongClick = { entry -> showContextDialog(entry) },
+            onItemFocused = { entry ->
+                if (!entry.itemType.equals("MusicAlbum", ignoreCase = true)) {
+                    detailPrefetcher.schedulePrefetch(entry.poster.id)
+                }
+            },
             onClick = { entry -> openItem(entry) }
         )
         binding.rvPosterWall.configureGrid(
@@ -163,7 +169,20 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Rem
         return target.requestFocus() || target.requestFocusFromTouch()
     }
 
+    override fun onPause() {
+        backCoordinator.setActive(false)
+        appContainer().detailPrefetcher.cancelPending()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backCoordinator.setActive(true)
+        viewModel.refreshIfStale()
+    }
+
     override fun onDestroyView() {
+        appContainer().detailPrefetcher.cancelPending()
         backCoordinator.reset()
         super.onDestroyView()
     }

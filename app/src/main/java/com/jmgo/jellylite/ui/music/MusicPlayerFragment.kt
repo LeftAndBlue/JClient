@@ -24,6 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import coil3.BitmapImage
 import coil3.load
+import coil3.request.allowHardware
 import coil3.request.allowRgb565
 import com.jmgo.jellylite.R
 import com.jmgo.jellylite.core.network.dto.LyricLine
@@ -282,6 +283,8 @@ class MusicPlayerFragment : BaseBindingFragment<FragmentMusicPlayerBinding>() {
                     applyAmbientBackground(null)
                 } else {
                     binding.ivCover.load(state.coverUrl) {
+                        // 音乐播放页需对封面位图执行 CPU 像素采样取色，仅此处局部关闭硬件位图
+                        allowHardware(false)
                         allowRgb565(false)
                         listener(
                             onSuccess = { _, result ->

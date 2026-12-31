@@ -133,6 +133,33 @@ class GlassFocusGlideView @JvmOverloads constructor(
     private var fadeOutAnimator: ValueAnimator? = null
     private var lastFocusChangeMs: Long = 0L
     private var rapidSwitchStreak: Int = 0
+    private var uniformsFrozen: Boolean = false
+    private var targetGeometryDirty: Boolean = true
+    private var frozenScrollX: Int = 0
+    private var frozenScrollY: Int = 0
+    private var frozenTargetLeft: Int = 0
+    private var frozenTargetTop: Int = 0
+    private var frozenTargetWidth: Int = 0
+    private var frozenTargetHeight: Int = 0
+    private var frozenTargetScaleX: Float = 1f
+    private var frozenTargetScaleY: Float = 1f
+    private var frozenTargetTx: Float = 0f
+    private var frozenTargetTy: Float = 0f
+    private var observedScrollRv: RecyclerView? = null
+    private val rvScrollDirtyListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (dx != 0 || dy != 0) {
+                targetGeometryDirty = true
+                uniformsFrozen = false
+            }
+        }
+    }
+    private val cachedFillRect = RectF()
+    private var cachedFillAlpha: Float = -1f
+    private var cachedFillShader: LinearGradient? = null
+    private val cachedRimRect = RectF()
+    private var cachedRimAlpha: Float = -1f
+    private var cachedRimShader: LinearGradient? = null
 
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { oldFocus, newFocus ->
         onGlobalFocusChanged(oldFocus, newFocus)
@@ -164,6 +191,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
     }
 
     fun detach() {
+        detachObservedScrollListener()
         trackedHost?.let { host ->
             if (host.viewTreeObserver.isAlive) {
                 host.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
@@ -292,8 +320,10 @@ class GlassFocusGlideView @JvmOverloads constructor(
         targetRadius = estimateCornerRadius(toView, targetRect)
         activeStartView = if (!useLiveStart) fromView else null
         activeTargetView = toView
-        activeClipContainer = findScrollableAncestor(toView)
+        updateActiveClipContainer(findScrollableAncestor(toView))
         persistCurrentLens = persist
+        uniformsFrozen = false
+        targetGeometryDirty = true
         updateClipRect()
 
         // RecyclerView 快速连按或卡片越出裁剪区时临时隐去，避免浮层框错位飘出列表
@@ -327,6 +357,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
             morphState.motionIntensity = 0f
             overlayAlpha = 1f
             refreshVisualOutput()
+            freezeUniformsIfSettled()
             return
         }
 
@@ -384,6 +415,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
                             syncCurrentRectToActiveTarget()
                             overlayAlpha = 1f
                             refreshVisualOutput()
+                            freezeUniformsIfSettled()
                         } else {
                             fadeOutQuickly()
                         }
@@ -405,13 +437,73 @@ class GlassFocusGlideView @JvmOverloads constructor(
         morphState.sheenProgress = 0.5f
         activeStartView = null
         activeTargetView = target
-        activeClipContainer = findScrollableAncestor(target)
+        updateActiveClipContainer(findScrollableAncestor(target))
         persistCurrentLens = persist
+        uniformsFrozen = false
+        targetGeometryDirty = true
         updateClipRect()
         glideAnimator?.cancel()
         fadeOutAnimator?.cancel()
         overlayAlpha = 1f
         refreshVisualOutput()
+        freezeUniformsIfSettled()
+    }
+
+    private fun updateActiveClipContainer(container: View?) {
+        if (activeClipContainer === container) return
+        detachObservedScrollListener()
+        activeClipContainer = container
+        if (container is RecyclerView) {
+            observedScrollRv = container
+            container.addOnScrollListener(rvScrollDirtyListener)
+        }
+    }
+
+    private fun detachObservedScrollListener() {
+        observedScrollRv?.removeOnScrollListener(rvScrollDirtyListener)
+        observedScrollRv = null
+    }
+
+    private fun freezeUniformsIfSettled() {
+        val target = activeTargetView ?: return
+        val rv = activeClipContainer as? RecyclerView
+        if (rv != null && rv.scrollState != RecyclerView.SCROLL_STATE_IDLE) {
+            uniformsFrozen = false
+            return
+        }
+        val scroller = activeClipContainer
+        frozenScrollX = scroller?.scrollX ?: 0
+        frozenScrollY = scroller?.scrollY ?: 0
+        frozenTargetLeft = target.left
+        frozenTargetTop = target.top
+        frozenTargetWidth = target.width
+        frozenTargetHeight = target.height
+        frozenTargetScaleX = target.scaleX
+        frozenTargetScaleY = target.scaleY
+        frozenTargetTx = target.translationX
+        frozenTargetTy = target.translationY
+        targetGeometryDirty = false
+        uniformsFrozen = true
+    }
+
+    private fun hasTargetOrScrollDisplaced(target: View): Boolean {
+        val scroller = activeClipContainer
+        if (scroller != null) {
+            if (scroller.scrollX != frozenScrollX || scroller.scrollY != frozenScrollY) {
+                return true
+            }
+            if (scroller is RecyclerView && scroller.scrollState != RecyclerView.SCROLL_STATE_IDLE) {
+                return true
+            }
+        }
+        return target.left != frozenTargetLeft ||
+            target.top != frozenTargetTop ||
+            target.width != frozenTargetWidth ||
+            target.height != frozenTargetHeight ||
+            abs(target.scaleX - frozenTargetScaleX) > 0.001f ||
+            abs(target.scaleY - frozenTargetScaleY) > 0.001f ||
+            abs(target.translationX - frozenTargetTx) > 0.25f ||
+            abs(target.translationY - frozenTargetTy) > 0.25f
     }
 
     private fun syncPersistentLensInPreDraw() {
@@ -420,6 +512,10 @@ class GlassFocusGlideView @JvmOverloads constructor(
         val target = activeTargetView ?: return
         if (!target.isAttachedToWindow || !target.isShown) {
             clearPersistentLens()
+            return
+        }
+        // 静止冻结短路：动画结束且未发生滚动/布局/缩放位移时，跳过窗口坐标计算与 Uniform 刷新
+        if (uniformsFrozen && !targetGeometryDirty && !hasTargetOrScrollDisplaced(target)) {
             return
         }
         val prevL = lastRenderedLens.left
@@ -438,6 +534,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
         ) {
             refreshVisualOutput()
         }
+        freezeUniformsIfSettled()
     }
 
     private fun fadeOutQuickly() {
@@ -481,11 +578,14 @@ class GlassFocusGlideView @JvmOverloads constructor(
         glideAnimator = null
         fadeOutAnimator?.cancel()
         fadeOutAnimator = null
+        detachObservedScrollListener()
         activeStartView = null
         activeTargetView = null
         activeClipContainer = null
         hasClipRect = false
         persistCurrentLens = false
+        uniformsFrozen = false
+        targetGeometryDirty = true
         overlayAlpha = 0f
         morphState.bridgeAlpha = 0f
         morphState.smoothK = 0f
@@ -676,19 +776,30 @@ class GlassFocusGlideView @JvmOverloads constructor(
         )
         canvas.drawRoundRect(insetRect, lensR + 1.4f * density, lensR + 1.4f * density, glowRimPaint)
 
-        fillPaint.shader = LinearGradient(
-            drawLensRect.left,
-            drawLensRect.top,
-            drawLensRect.right,
-            drawLensRect.bottom,
-            intArrayOf(
-                scaleAlpha(0x34FFFFFF, overlayAlpha),
-                scaleAlpha(0x16D6E6FF, overlayAlpha),
-                scaleAlpha(0x0A9AB4DC, overlayAlpha)
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        if (cachedFillShader == null ||
+            abs(cachedFillAlpha - overlayAlpha) > 0.005f ||
+            abs(cachedFillRect.left - drawLensRect.left) > 0.25f ||
+            abs(cachedFillRect.top - drawLensRect.top) > 0.25f ||
+            abs(cachedFillRect.right - drawLensRect.right) > 0.25f ||
+            abs(cachedFillRect.bottom - drawLensRect.bottom) > 0.25f
+        ) {
+            cachedFillRect.set(drawLensRect)
+            cachedFillAlpha = overlayAlpha
+            cachedFillShader = LinearGradient(
+                drawLensRect.left,
+                drawLensRect.top,
+                drawLensRect.right,
+                drawLensRect.bottom,
+                intArrayOf(
+                    scaleAlpha(0x34FFFFFF, overlayAlpha),
+                    scaleAlpha(0x16D6E6FF, overlayAlpha),
+                    scaleAlpha(0x0A9AB4DC, overlayAlpha)
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        fillPaint.shader = cachedFillShader
         canvas.drawRoundRect(drawLensRect, lensR, lensR, fillPaint)
 
         val waveStrength = sin((morphState.sheenProgress.coerceIn(0f, 1f)) * PI).toFloat() *
@@ -720,20 +831,31 @@ class GlassFocusGlideView @JvmOverloads constructor(
             drawLensRect.right - 0.8f * density,
             drawLensRect.bottom - 0.8f * density
         )
-        meniscusRimPaint.shader = LinearGradient(
-            insetRect.left,
-            insetRect.top,
-            insetRect.right,
-            insetRect.bottom,
-            intArrayOf(
-                scaleAlpha(0xF5FFFFFF.toInt(), overlayAlpha),
-                scaleAlpha(0x4AD8E8FF, overlayAlpha),
-                scaleAlpha(0x18FFFFFF, overlayAlpha),
-                scaleAlpha(0x88E0ECFF.toInt(), overlayAlpha)
-            ),
-            floatArrayOf(0f, 0.34f, 0.68f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        if (cachedRimShader == null ||
+            abs(cachedRimAlpha - overlayAlpha) > 0.005f ||
+            abs(cachedRimRect.left - insetRect.left) > 0.25f ||
+            abs(cachedRimRect.top - insetRect.top) > 0.25f ||
+            abs(cachedRimRect.right - insetRect.right) > 0.25f ||
+            abs(cachedRimRect.bottom - insetRect.bottom) > 0.25f
+        ) {
+            cachedRimRect.set(insetRect)
+            cachedRimAlpha = overlayAlpha
+            cachedRimShader = LinearGradient(
+                insetRect.left,
+                insetRect.top,
+                insetRect.right,
+                insetRect.bottom,
+                intArrayOf(
+                    scaleAlpha(0xF5FFFFFF.toInt(), overlayAlpha),
+                    scaleAlpha(0x4AD8E8FF, overlayAlpha),
+                    scaleAlpha(0x18FFFFFF, overlayAlpha),
+                    scaleAlpha(0x88E0ECFF.toInt(), overlayAlpha)
+                ),
+                floatArrayOf(0f, 0.34f, 0.68f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        meniscusRimPaint.shader = cachedRimShader
         canvas.drawRoundRect(insetRect, lensR, lensR, meniscusRimPaint)
 
         if (saveCount >= 0) {

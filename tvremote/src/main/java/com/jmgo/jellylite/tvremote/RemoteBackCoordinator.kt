@@ -17,14 +17,23 @@ class RemoteBackCoordinator(
 
     private var consumedBackDown: Boolean = false
     private var backCallback: OnBackPressedCallback? = null
+    private var active: Boolean = true
+
+    fun setActive(isActive: Boolean) {
+        active = isActive
+        if (!isActive) {
+            consumedBackDown = false
+        }
+        backCallback?.isEnabled = isActive
+    }
 
     fun attach(dispatcher: OnBackPressedDispatcher, owner: LifecycleOwner) {
-        val cb = object : OnBackPressedCallback(true) {
+        val cb = object : OnBackPressedCallback(active) {
             override fun handleOnBackPressed() {
-                if (!onInterceptBack()) {
+                if (!active || !onInterceptBack()) {
                     isEnabled = false
                     dispatcher.onBackPressed()
-                    if (reenableAfterPassthrough) {
+                    if (reenableAfterPassthrough && active) {
                         isEnabled = true
                     }
                 }
@@ -37,6 +46,7 @@ class RemoteBackCoordinator(
     fun onKeyEvent(event: KeyEvent): Boolean = onRemoteKey(RemoteKeyMapper.fromKeyEvent(event))
 
     fun onRemoteKey(event: RemoteKeyEvent): Boolean {
+        if (!active) return false
         if (event.key != RemoteKey.BACK) return false
         if (event.isActionUp) {
             if (consumedBackDown) {

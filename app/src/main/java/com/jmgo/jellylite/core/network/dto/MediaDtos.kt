@@ -135,6 +135,8 @@ data class MediaStream(
     @SerialName("Width") val width: Int? = null,
     @SerialName("Height") val height: Int? = null,
     @SerialName("BitDepth") val bitDepth: Int? = null,
+    @SerialName("RealFrameRate") val realFrameRate: Float? = null,
+    @SerialName("AverageFrameRate") val averageFrameRate: Float? = null,
     @SerialName("VideoRange") val videoRange: String? = null,
     // 例如 SDR / HDR10 / HDR10Plus / HLG / DOVI / DOVIWithHDR10 / DOVIWithHLG / DOVIWithSDR
     @SerialName("VideoRangeType") val videoRangeType: String? = null,

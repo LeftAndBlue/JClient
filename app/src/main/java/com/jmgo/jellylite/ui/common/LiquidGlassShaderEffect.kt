@@ -6,25 +6,159 @@ import android.os.Build
 import android.util.Log
 import android.view.View
 import androidx.annotation.RequiresApi
+import java.lang.ref.WeakReference
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * 纯 JVM 可测的液态玻璃脏区包围盒（Damage Bounding Box）与静止 Uniform 冻结判定数学模块。
+ */
+internal object LiquidGlassShaderMath {
+
+    private const val HALO_RADIUS_DP = 14f
+    private const val COORD_EPSILON_PX = 0.25f
+    private const val SCALAR_EPSILON = 0.002f
+
+    data class DamageBox(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float
+    ) {
+        val isEmpty: Boolean get() = right <= left || bottom <= top
+
+        fun contains(x: Float, y: Float): Boolean =
+            x >= left && x <= right && y >= top && y <= bottom
+    }
+
+    data class UniformSnapshot(
+        val width: Int,
+        val height: Int,
+        val density: Float,
+        val lensLeft: Float,
+        val lensTop: Float,
+        val lensRight: Float,
+        val lensBottom: Float,
+        val lensRadius: Float,
+        val trailLeft: Float,
+        val trailTop: Float,
+        val trailRight: Float,
+        val trailBottom: Float,
+        val trailRadius: Float,
+        val smoothK: Float,
+        val alpha: Float,
+        val motion: Float,
+        val sheenProgress: Float,
+        val hasClip: Boolean,
+        val clipLeft: Float,
+        val clipTop: Float,
+        val clipRight: Float,
+        val clipBottom: Float
+    ) {
+        val isSettled: Boolean
+            get() = motion <= 0.001f && smoothK <= 0.001f
+
+        /**
+         * 当滑移动画已结束（motion/smoothK 为 0）且目标与裁剪区均无位移时返回 true，
+         * 冻结 Uniform 上传与 RenderEffect 重建。
+         */
+        fun isStaticEquivalentTo(other: UniformSnapshot): Boolean {
+            if (!isSettled || !other.isSettled) return false
+            if (width != other.width || height != other.height || hasClip != other.hasClip) return false
+            if (abs(density - other.density) > SCALAR_EPSILON) return false
+            if (abs(alpha - other.alpha) > SCALAR_EPSILON) return false
+            if (abs(lensLeft - other.lensLeft) > COORD_EPSILON_PX ||
+                abs(lensTop - other.lensTop) > COORD_EPSILON_PX ||
+                abs(lensRight - other.lensRight) > COORD_EPSILON_PX ||
+                abs(lensBottom - other.lensBottom) > COORD_EPSILON_PX ||
+                abs(lensRadius - other.lensRadius) > COORD_EPSILON_PX
+            ) {
+                return false
+            }
+            if (hasClip && (
+                abs(clipLeft - other.clipLeft) > COORD_EPSILON_PX ||
+                    abs(clipTop - other.clipTop) > COORD_EPSILON_PX ||
+                    abs(clipRight - other.clipRight) > COORD_EPSILON_PX ||
+                    abs(clipBottom - other.clipBottom) > COORD_EPSILON_PX
+                )
+            ) {
+                return false
+            }
+            return true
+        }
+    }
+
+    /**
+     * 计算主透镜（及运动期间尾滴/元球液桥）在屏幕坐标系下的脏区包围盒，
+     * 着色器入口对包围盒外 95%+ 背景像素零 SDF 计算直接短路透传。
+     */
+    fun computeDamageBoundingBox(
+        viewWidth: Float,
+        viewHeight: Float,
+        density: Float,
+        lensLeft: Float,
+        lensTop: Float,
+        lensRight: Float,
+        lensBottom: Float,
+        trailLeft: Float,
+        trailTop: Float,
+        trailRight: Float,
+        trailBottom: Float,
+        smoothK: Float,
+        hasClip: Boolean,
+        clipLeft: Float,
+        clipTop: Float,
+        clipRight: Float,
+        clipBottom: Float
+    ): DamageBox {
+        if (viewWidth <= 0f || viewHeight <= 0f) {
+            return DamageBox(0f, 0f, 0f, 0f)
+        }
+        val includeTrail = smoothK > 0.5f
+        val unionL = if (includeTrail) min(lensLeft, trailLeft) else lensLeft
+        val unionT = if (includeTrail) min(lensTop, trailTop) else lensTop
+        val unionR = if (includeTrail) max(lensRight, trailRight) else lensRight
+        val unionB = if (includeTrail) max(lensBottom, trailBottom) else lensBottom
+
+        val pad = HALO_RADIUS_DP * max(density, 0.5f) + smoothK.coerceAtLeast(0f)
+        var left = (unionL - pad).coerceIn(0f, viewWidth)
+        var top = (unionT - pad).coerceIn(0f, viewHeight)
+        var right = (unionR + pad).coerceIn(0f, viewWidth)
+        var bottom = (unionB + pad).coerceIn(0f, viewHeight)
+
+        if (hasClip) {
+            left = max(left, clipLeft.coerceIn(0f, viewWidth))
+            top = max(top, clipTop.coerceIn(0f, viewHeight))
+            right = min(right, clipRight.coerceIn(0f, viewWidth))
+            bottom = min(bottom, clipBottom.coerceIn(0f, viewHeight))
+        }
+        return if (right <= left || bottom <= top) {
+            DamageBox(0f, 0f, 0f, 0f)
+        } else {
+            DamageBox(left, top, right, bottom)
+        }
+    }
+}
 
 /**
  * Android 13+（API 33+）原生 GPU 液态玻璃折射着色器（移植自 dashersw/liquid-glass-js 多层 SDF 折射）。
  *
- * 特性：
- * - 多项式平滑并集 smin(dLens, dTrail, k)：移动时主透镜与尾滴自动融合成拉丝水滴液桥；
- * - 仅在曲面弯月面倒角带（约 0..14dp）按法线折射底层真实像素并叠加边缘 RGB 色散；
- * - 左上银白强高光 + 右下柔和冰蓝二次反光 + 流动镜面光波，彻底消除扁平实白线框感；
- * - 中心内容区域保持零模糊与零遮挡，确保文字/图标/海报 100% 锐利可读。
+ * 性能优化特性：
+ * - 入口脏区包围盒（Damage Bounding Box）短路：95%+ 透镜外背景像素零 SDF 计算直接返回；
+ * - 静止 Uniform 冻结：滑移动画结束且目标未发生滚动位移时跳过 Uniform 上传与 RenderEffect 重建；
+ * - Android 8–12（含 MT9669 Android 11）完全不进入此类，保持零实时模糊 Canvas 透镜护栏。
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal object LiquidGlassShaderEffect {
 
     private const val TAG = "LiquidGlassShader"
 
-    private const val SHADER_SRC = """
+    internal const val SHADER_SRC = """
         uniform shader content;
         uniform float2 u_resolution;
         uniform float u_density;
+        uniform float4 u_damageBox;
         uniform float4 u_lens;
         uniform float4 u_trail;
         uniform float u_lensRadius;
@@ -66,8 +200,14 @@ internal object LiquidGlassShaderEffect {
         }
 
         half4 main(float2 coord) {
+            // 入口脏区包围盒（Damage Bounding Box）短路：透镜外像素直接透传，零 SDF/法线/色散开销
+            if (u_alpha <= 0.005 ||
+                coord.x < u_damageBox.x || coord.x > u_damageBox.z ||
+                coord.y < u_damageBox.y || coord.y > u_damageBox.w) {
+                return content.eval(coord);
+            }
+
             half4 baseColor = content.eval(coord);
-            if (u_alpha <= 0.005) return baseColor;
 
             if (u_hasClip > 0.5) {
                 if (coord.x < u_clip.x || coord.x > u_clip.z || coord.y < u_clip.y || coord.y > u_clip.w) {
@@ -149,6 +289,8 @@ internal object LiquidGlassShaderEffect {
 
     private var cachedShader: RuntimeShader? = null
     private var compileFailed: Boolean = false
+    private var lastAppliedTarget: WeakReference<View>? = null
+    private var lastAppliedSnapshot: LiquidGlassShaderMath.UniformSnapshot? = null
 
     val isAvailable: Boolean
         get() = !compileFailed && ensureShader() != null
@@ -188,13 +330,73 @@ internal object LiquidGlassShaderEffect {
         clipBottom: Float
     ): Boolean {
         val shader = ensureShader() ?: return false
-        if (alpha <= 0.005f || targetView.width <= 0 || targetView.height <= 0) {
+        val w = targetView.width
+        val h = targetView.height
+        if (alpha <= 0.005f || w <= 0 || h <= 0) {
             clear(targetView)
             return true
         }
+        val damageBox = LiquidGlassShaderMath.computeDamageBoundingBox(
+            viewWidth = w.toFloat(),
+            viewHeight = h.toFloat(),
+            density = density,
+            lensLeft = lensLeft,
+            lensTop = lensTop,
+            lensRight = lensRight,
+            lensBottom = lensBottom,
+            trailLeft = trailLeft,
+            trailTop = trailTop,
+            trailRight = trailRight,
+            trailBottom = trailBottom,
+            smoothK = smoothK,
+            hasClip = hasClip,
+            clipLeft = clipLeft,
+            clipTop = clipTop,
+            clipRight = clipRight,
+            clipBottom = clipBottom
+        )
+        if (damageBox.isEmpty) {
+            clear(targetView)
+            return true
+        }
+
+        val snapshot = LiquidGlassShaderMath.UniformSnapshot(
+            width = w,
+            height = h,
+            density = density,
+            lensLeft = lensLeft,
+            lensTop = lensTop,
+            lensRight = lensRight,
+            lensBottom = lensBottom,
+            lensRadius = lensRadius,
+            trailLeft = trailLeft,
+            trailTop = trailTop,
+            trailRight = trailRight,
+            trailBottom = trailBottom,
+            trailRadius = trailRadius,
+            smoothK = smoothK,
+            alpha = alpha,
+            motion = motion,
+            sheenProgress = sheenProgress,
+            hasClip = hasClip,
+            clipLeft = clipLeft,
+            clipTop = clipTop,
+            clipRight = clipRight,
+            clipBottom = clipBottom
+        )
+        val prevSnapshot = lastAppliedSnapshot
+        if (lastAppliedTarget?.get() === targetView &&
+            prevSnapshot != null &&
+            snapshot.isStaticEquivalentTo(prevSnapshot)
+        ) {
+            // 动画已静止且透镜/裁剪区无位移：冻结 Uniform 刷新与 RenderEffect 分配
+            return true
+        }
+
         return runCatching {
-            shader.setFloatUniform("u_resolution", targetView.width.toFloat(), targetView.height.toFloat())
+            shader.setFloatUniform("u_resolution", w.toFloat(), h.toFloat())
             shader.setFloatUniform("u_density", density)
+            shader.setFloatUniform("u_damageBox", damageBox.left, damageBox.top, damageBox.right, damageBox.bottom)
             shader.setFloatUniform("u_lens", lensLeft, lensTop, lensRight, lensBottom)
             shader.setFloatUniform("u_trail", trailLeft, trailTop, trailRight, trailBottom)
             shader.setFloatUniform("u_lensRadius", lensRadius)
@@ -206,6 +408,8 @@ internal object LiquidGlassShaderEffect {
             shader.setFloatUniform("u_hasClip", if (hasClip) 1f else 0f)
             shader.setFloatUniform("u_clip", clipLeft, clipTop, clipRight, clipBottom)
             targetView.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+            lastAppliedTarget = WeakReference(targetView)
+            lastAppliedSnapshot = snapshot
             true
         }.getOrElse { e ->
             compileFailed = true
@@ -216,6 +420,8 @@ internal object LiquidGlassShaderEffect {
     }
 
     fun clear(targetView: View) {
+        lastAppliedTarget = null
+        lastAppliedSnapshot = null
         targetView.setRenderEffect(null)
     }
 }

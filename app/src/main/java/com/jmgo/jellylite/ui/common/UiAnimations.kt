@@ -90,6 +90,7 @@ object UiAnimations {
         val style: MotionStyle,
         val customFocusedScale: Float?,
         val durationMs: Long,
+        var onFocusChanged: ((Boolean) -> Unit)? = null,
         var isFocused: Boolean = false,
         var isHovered: Boolean = false,
         var isPressed: Boolean = false
@@ -107,13 +108,15 @@ object UiAnimations {
     fun attachFocusScale(
         view: View,
         focusedScale: Float = 1.04f,
-        durationMs: Long = 150L
+        durationMs: Long = 150L,
+        onFocusChanged: ((Boolean) -> Unit)? = null
     ) {
         attachInteractiveMotion(
             view = view,
             style = MotionStyle.CARD,
             focusedScaleOverride = focusedScale,
-            durationMs = durationMs
+            durationMs = durationMs,
+            onFocusChanged = onFocusChanged
         )
     }
 
@@ -124,12 +127,14 @@ object UiAnimations {
         view: View,
         style: MotionStyle = MotionStyle.BUTTON,
         focusedScaleOverride: Float? = null,
-        durationMs: Long = 150L
+        durationMs: Long = 150L,
+        onFocusChanged: ((Boolean) -> Unit)? = null
     ) {
         val state = InteractiveState(
             style = style,
             customFocusedScale = focusedScaleOverride,
             durationMs = durationMs,
+            onFocusChanged = onFocusChanged,
             isFocused = view.isFocused,
             isHovered = view.isHovered
         )
@@ -152,6 +157,7 @@ object UiAnimations {
                 st.isPressed = false
             }
             applyInteractiveTransform(v, st, animate = true, fromPressRelease = false)
+            st.onFocusChanged?.invoke(hasFocus)
         }
 
         view.setOnHoverListener { v, event ->
