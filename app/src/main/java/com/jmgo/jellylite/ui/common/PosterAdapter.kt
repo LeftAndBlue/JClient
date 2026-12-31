@@ -78,7 +78,9 @@ class PosterAdapter(
             parent,
             false
         )
-        return Holder(binding, cardStyle, onLongClick, onClick)
+        val inDpadParent = parent is com.jmgo.jellylite.tvremote.TvDpadGridView ||
+            parent is com.jmgo.jellylite.tvremote.TvDpadShelfView
+        return Holder(binding, cardStyle, inDpadParent, onLongClick, onClick)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -98,6 +100,7 @@ class PosterAdapter(
     class Holder(
         private val binding: ItemPosterBinding,
         cardStyle: PosterCardStyle,
+        inDpadParent: Boolean,
         private val onLongClick: ((PosterItemUi) -> Unit)?,
         private val onClick: (PosterItemUi) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -110,20 +113,20 @@ class PosterAdapter(
             when (cardStyle) {
                 PosterCardStyle.LANDSCAPE_GRID -> {
                     lp?.width = ViewGroup.LayoutParams.MATCH_PARENT
-                    val m = res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
+                    val m = if (inDpadParent) 0 else res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
                     lp?.setMargins(m, m, m, m)
                     binding.posterContainer.heightRatio = PosterAspectFrameLayout.RATIO_LANDSCAPE_16_9
                 }
                 PosterCardStyle.LANDSCAPE_SHELF -> {
                     lp?.width = res.getDimensionPixelSize(R.dimen.home_landscape_card_width)
-                    val endGap = res.getDimensionPixelSize(R.dimen.home_card_spacing)
-                    val vGap = res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
+                    val endGap = if (inDpadParent) 0 else res.getDimensionPixelSize(R.dimen.home_card_spacing)
+                    val vGap = if (inDpadParent) 0 else res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
                     lp?.setMargins(0, vGap, endGap, vGap)
                     binding.posterContainer.heightRatio = PosterAspectFrameLayout.RATIO_LANDSCAPE_16_9
                 }
                 PosterCardStyle.SQUARE_GRID -> {
                     lp?.width = ViewGroup.LayoutParams.MATCH_PARENT
-                    val m = res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
+                    val m = if (inDpadParent) 0 else res.getDimensionPixelSize(R.dimen.poster_wall_item_margin)
                     lp?.setMargins(m, m, m, m)
                     binding.posterContainer.heightRatio = PosterAspectFrameLayout.RATIO_SQUARE
                 }
@@ -137,6 +140,7 @@ class PosterAdapter(
                 }
             }
             binding.posterContainer.clipToOutline = true
+            binding.root.setTag(R.id.tag_liquid_glass_delegate, binding.framePosterCard)
             UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f)
         }
 

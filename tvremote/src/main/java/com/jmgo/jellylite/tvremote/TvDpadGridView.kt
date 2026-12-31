@@ -7,6 +7,7 @@ import com.rubensousa.dpadrecyclerview.DpadRecyclerView
 import com.rubensousa.dpadrecyclerview.FocusableDirection
 import com.rubensousa.dpadrecyclerview.OnViewHolderSelectedListener
 import com.rubensousa.dpadrecyclerview.ParentAlignment
+import com.rubensousa.dpadrecyclerview.spacing.DpadGridSpacingDecoration
 
 /**
  * 基于开源行业标准 `DpadRecyclerView`（rubensousa/DpadRecyclerView）封装的 TV 垂直海报网格视图：
@@ -44,6 +45,17 @@ class TvDpadGridView @JvmOverloads constructor(
         setChildAlignment(
             ChildAlignment(
                 fraction = 0.5f
+            )
+        )
+        val density = resources.displayMetrics.density
+        val gapPx = (10f * density).toInt()
+        val edgePx = (4f * density).toInt()
+        addItemDecoration(
+            DpadGridSpacingDecoration.create(
+                itemSpacing = gapPx,
+                minEdgeSpacing = edgePx,
+                maxEdgeSpacing = edgePx,
+                perpendicularItemSpacing = gapPx
             )
         )
     }

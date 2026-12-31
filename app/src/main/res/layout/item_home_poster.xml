@@ -2,7 +2,6 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/home_poster_card_width"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="@dimen/home_card_spacing"
     android:background="@drawable/bg_poster_frame"
     android:clickable="true"
     android:focusable="true"

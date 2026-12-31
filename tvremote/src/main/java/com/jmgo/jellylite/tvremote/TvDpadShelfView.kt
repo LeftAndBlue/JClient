@@ -38,6 +38,11 @@ class TvDpadShelfView @JvmOverloads constructor(
                 fraction = 0.0f
             )
         )
+        setItemSpacing((14f * resources.displayMetrics.density).toInt())
+    }
+
+    fun setShelfSpacingDp(dp: Int) {
+        setItemSpacing((dp * resources.displayMetrics.density).toInt())
     }
 
     fun scrollToAndFocus(position: Int, requestFocus: Boolean = true) {

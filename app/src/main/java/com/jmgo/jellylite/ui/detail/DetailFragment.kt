@@ -102,9 +102,13 @@ class DetailFragment : BaseBindingFragment<FragmentDetailBinding>() {
         }
 
         binding.rvSeasons.adapter = seasonAdapter
+        binding.rvSeasons.setShelfSpacingDp(10)
         binding.rvEpisodes.adapter = episodeAdapter
+        binding.rvEpisodes.setShelfSpacingDp(16)
         binding.rvPeople.adapter = peopleAdapter
+        binding.rvPeople.setShelfSpacingDp(10)
         binding.rvSimilar.adapter = similarAdapter
+        binding.rvSimilar.setShelfSpacingDp(14)
 
         val isTv = DeviceFormFactor.isTv(requireContext())
         binding.btnBack.visibility = if (isTv) View.GONE else View.VISIBLE

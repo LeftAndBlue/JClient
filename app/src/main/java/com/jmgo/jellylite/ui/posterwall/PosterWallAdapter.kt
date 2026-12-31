@@ -53,6 +53,7 @@ class PosterWallAdapter(
                 }
             }
             binding.posterContainer.clipToOutline = true
+            binding.root.setTag(com.jmgo.jellylite.R.id.tag_liquid_glass_delegate, binding.framePosterCard)
             UiAnimations.attachFocusScale(binding.root, focusedScale = 1.035f)
         }
 

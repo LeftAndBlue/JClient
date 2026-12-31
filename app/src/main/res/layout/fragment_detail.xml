@@ -155,17 +155,22 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="14.5sp" />
 
-                    <HorizontalScrollView
+                    <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="20dp"
-                        android:clipChildren="false"
-                        android:clipToPadding="false"
-                        android:fadingEdgeLength="14dp"
-                        android:focusable="false"
-                        android:focusableInTouchMode="false"
-                        android:requiresFadingEdge="horizontal"
-                        android:scrollbars="none">
+                        android:clipChildren="true">
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipChildren="false"
+                            android:clipToPadding="false"
+                            android:fadingEdgeLength="16dp"
+                            android:focusable="false"
+                            android:focusableInTouchMode="false"
+                            android:requiresFadingEdge="horizontal"
+                            android:scrollbars="none">
 
                         <LinearLayout
                             android:layout_width="wrap_content"
@@ -253,8 +258,9 @@
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp" />
 
-                        </LinearLayout>
-                    </HorizontalScrollView>
+                            </LinearLayout>
+                        </HorizontalScrollView>
+                    </FrameLayout>
 
                 </LinearLayout>
 
