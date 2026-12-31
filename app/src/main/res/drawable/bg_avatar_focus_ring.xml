@@ -1,30 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 首页头像扁平圆形交互环 -->
+<!-- 首页头像圆形液态玻璃交互环 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="oval">
-            <solid android:color="#2E000000" />
+            <gradient
+                android:angle="270"
+                android:endColor="#12FFFFFF"
+                android:startColor="#48FFFFFF"
+                android:type="linear" />
             <stroke
-                android:width="2dp"
-                android:color="@color/accent_primary" />
+                android:width="1.8dp"
+                android:color="@color/liquid_glass_rim_bright" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="oval">
-            <solid android:color="#1AFFFFFF" />
+            <gradient
+                android:angle="315"
+                android:endColor="#10CFE2FF"
+                android:startColor="#3AFFFFFF"
+                android:type="linear" />
             <stroke
-                android:width="2dp"
-                android:color="@color/focus_ring_white" />
+                android:width="1.8dp"
+                android:color="@color/liquid_glass_rim_bright" />
         </shape>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="oval">
             <solid android:color="#14FFFFFF" />
             <stroke
-                android:width="1.5dp"
-                android:color="@color/glass_rim_hover" />
+                android:width="1.2dp"
+                android:color="@color/liquid_glass_rim_mid" />
         </shape>
     </item>
     <item>

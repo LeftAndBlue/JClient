@@ -1,16 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 播放器左侧扁平圆形锁屏按钮 -->
+<!-- 播放器左侧圆形锁屏按钮（统一 macOS 液态玻璃聚焦态） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="oval">
-            <solid android:color="@color/glass_amber_pressed" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/liquid_glass_pressed_bottom"
+                android:startColor="@color/liquid_glass_pressed_top"
+                android:type="linear" />
+            <stroke
+                android:width="1.3dp"
+                android:color="@color/liquid_glass_rim_bright" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="oval">
-            <solid android:color="@color/accent_primary" />
+            <gradient
+                android:angle="315"
+                android:centerColor="@color/liquid_glass_focus_mid"
+                android:endColor="@color/liquid_glass_focus_bottom"
+                android:startColor="@color/liquid_glass_focus_top"
+                android:type="linear" />
+            <stroke
+                android:width="1.4dp"
+                android:color="@color/liquid_glass_rim_bright" />
         </shape>
     </item>
     <item android:state_hovered="true">
@@ -24,6 +39,9 @@
     <item>
         <shape android:shape="oval">
             <solid android:color="#66121620" />
+            <stroke
+                android:width="0.9dp"
+                android:color="#30FFFFFF" />
         </shape>
     </item>
 </selector>

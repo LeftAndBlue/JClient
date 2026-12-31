@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 高透琉璃流光卡片外框（方案 B）：斜向半透折光底 + 顶部微光 + 聚焦香槟暖金双层光边 -->
+<!-- 16:9 横版海报卡片外框（统一 macOS 液态玻璃双层弯月面折光聚焦态） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="140"
     android:exitFadeDuration="140">
@@ -8,13 +8,13 @@
             <item>
                 <shape android:shape="rectangle">
                     <gradient
-                        android:angle="315"
-                        android:endColor="#24161D2C"
-                        android:startColor="#3DD8B878"
+                        android:angle="270"
+                        android:endColor="@color/liquid_glass_pressed_bottom"
+                        android:startColor="@color/liquid_glass_pressed_top"
                         android:type="linear" />
                     <stroke
-                        android:width="1.8dp"
-                        android:color="@color/accent_primary" />
+                        android:width="1.5dp"
+                        android:color="@color/liquid_glass_rim_bright" />
                     <corners android:radius="@dimen/poster_frame_corner_radius" />
                 </shape>
             </item>
@@ -26,12 +26,13 @@
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="315"
-                        android:endColor="@color/glass_luminous_focus_end"
-                        android:startColor="@color/glass_luminous_focus_start"
+                        android:centerColor="@color/liquid_glass_focus_mid"
+                        android:endColor="@color/liquid_glass_focus_bottom"
+                        android:startColor="@color/liquid_glass_focus_top"
                         android:type="linear" />
                     <stroke
-                        android:width="@dimen/focus_stroke_width"
-                        android:color="@color/accent_primary" />
+                        android:width="1.6dp"
+                        android:color="@color/liquid_glass_rim_bright" />
                     <corners android:radius="@dimen/poster_frame_corner_radius" />
                 </shape>
             </item>
@@ -44,11 +45,11 @@
                     <gradient
                         android:angle="270"
                         android:endColor="@color/glass_sheen_fade"
-                        android:startColor="#29FFFFFF"
+                        android:startColor="#30FFFFFF"
                         android:type="linear" />
                     <stroke
                         android:width="0.8dp"
-                        android:color="#52FFFFFF" />
+                        android:color="@color/liquid_glass_rim_mid" />
                     <corners android:radius="@dimen/poster_frame_corner_radius" />
                 </shape>
             </item>

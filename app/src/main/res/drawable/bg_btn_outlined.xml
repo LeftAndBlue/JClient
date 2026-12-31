@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 高透琉璃次级按钮 / 设置行按钮（方案 B）：斜向折光玻璃底 + 1dp 高光细边 + 聚焦香槟暖金流光框 -->
+<!-- 次级按钮 / 设置行按钮（统一 macOS 液态玻璃聚焦态） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <gradient
-                android:angle="315"
-                android:endColor="#291E2536"
-                android:startColor="#45D8B878"
+                android:angle="270"
+                android:endColor="@color/liquid_glass_pressed_bottom"
+                android:startColor="@color/liquid_glass_pressed_top"
                 android:type="linear" />
             <stroke
-                android:width="1.4dp"
-                android:color="@color/accent_primary" />
+                android:width="1.3dp"
+                android:color="@color/liquid_glass_rim_bright" />
             <corners android:radius="16dp" />
         </shape>
     </item>
@@ -22,12 +22,13 @@
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="315"
-                        android:endColor="@color/glass_luminous_focus_end"
-                        android:startColor="@color/glass_luminous_focus_start"
+                        android:centerColor="@color/liquid_glass_focus_mid"
+                        android:endColor="@color/liquid_glass_focus_bottom"
+                        android:startColor="@color/liquid_glass_focus_top"
                         android:type="linear" />
                     <stroke
-                        android:width="1.8dp"
-                        android:color="@color/accent_primary" />
+                        android:width="1.4dp"
+                        android:color="@color/liquid_glass_rim_bright" />
                     <corners android:radius="16dp" />
                 </shape>
             </item>
@@ -40,7 +41,7 @@
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="0"
-                        android:centerColor="#78FFFFFF"
+                        android:centerColor="#B8FFFFFF"
                         android:endColor="#00FFFFFF"
                         android:startColor="#00FFFFFF"
                         android:type="linear" />
@@ -56,7 +57,7 @@
                 android:startColor="#3B364666"
                 android:type="linear" />
             <stroke
-                android:width="1.2dp"
+                android:width="1.1dp"
                 android:color="@color/glass_rim_hover" />
             <corners android:radius="16dp" />
         </shape>

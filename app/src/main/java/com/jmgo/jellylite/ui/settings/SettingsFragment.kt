@@ -9,7 +9,9 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.text.TextUtils
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -261,20 +263,31 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         val scrollLp = binding.scrollSettingsContent.layoutParams as LinearLayout.LayoutParams
         val innerLp = binding.layoutSettingsContentInner.layoutParams
 
+        val navIcons = listOf(R.drawable.ic_hdr, R.drawable.ic_subtitle, R.drawable.ic_settings)
         if (compact) {
             binding.layoutSettingsNav.orientation = LinearLayout.HORIZONTAL
             navLp.width = ViewGroup.LayoutParams.MATCH_PARENT
             navLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
             navLp.marginEnd = 0
-            navLp.bottomMargin = (20 * density).toInt()
+            navLp.bottomMargin = (18 * density).toInt()
 
+            val padH = (6 * density).toInt()
+            val padV = (10 * density).toInt()
+            val iconPad = (6 * density).toInt()
             navItems.forEachIndexed { idx, tv ->
                 val itemLp = tv.layoutParams as LinearLayout.LayoutParams
                 itemLp.width = 0
                 itemLp.weight = 1f
                 itemLp.topMargin = 0
-                itemLp.marginStart = if (idx == 0) 0 else (10 * density).toInt()
+                itemLp.marginStart = if (idx == 0) 0 else (8 * density).toInt()
                 tv.layoutParams = itemLp
+                tv.setCompoundDrawablesRelativeWithIntrinsicBounds(0, navIcons[idx], 0, 0)
+                tv.compoundDrawablePadding = iconPad
+                tv.setPadding(padH, padV, padH, padV)
+                tv.gravity = Gravity.CENTER
+                tv.maxLines = 1
+                tv.ellipsize = TextUtils.TruncateAt.END
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             }
 
             scrollLp.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -289,6 +302,9 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
             navLp.marginEnd = (44 * density).toInt()
             navLp.bottomMargin = 0
 
+            val padH = (18 * density).toInt()
+            val padV = (15 * density).toInt()
+            val iconPad = (14 * density).toInt()
             navItems.forEachIndexed { idx, tv ->
                 val itemLp = tv.layoutParams as LinearLayout.LayoutParams
                 itemLp.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -296,6 +312,13 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
                 itemLp.marginStart = 0
                 itemLp.topMargin = if (idx == 0) 0 else navGapPx
                 tv.layoutParams = itemLp
+                tv.setCompoundDrawablesRelativeWithIntrinsicBounds(navIcons[idx], 0, 0, 0)
+                tv.compoundDrawablePadding = iconPad
+                tv.setPadding(padH, padV, padH, padV)
+                tv.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                tv.maxLines = 2
+                tv.ellipsize = null
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             }
 
             scrollLp.width = 0

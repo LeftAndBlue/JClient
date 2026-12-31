@@ -1,26 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 高透琉璃圆形图标按钮（方案 B） -->
+<!-- 圆形图标按钮（统一 macOS 液态玻璃聚焦态） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="oval">
-            <solid android:color="@color/glass_flat_pressed" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/liquid_glass_pressed_bottom"
+                android:startColor="@color/liquid_glass_pressed_top"
+                android:type="linear" />
             <stroke
                 android:width="1.3dp"
-                android:color="@color/accent_primary" />
+                android:color="@color/liquid_glass_rim_bright" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="oval">
             <gradient
                 android:angle="315"
-                android:endColor="@color/glass_luminous_focus_end"
-                android:startColor="@color/glass_luminous_focus_start"
+                android:centerColor="@color/liquid_glass_focus_mid"
+                android:endColor="@color/liquid_glass_focus_bottom"
+                android:startColor="@color/liquid_glass_focus_top"
                 android:type="linear" />
             <stroke
-                android:width="1.7dp"
-                android:color="@color/accent_primary" />
+                android:width="1.4dp"
+                android:color="@color/liquid_glass_rim_bright" />
         </shape>
     </item>
     <item android:state_hovered="true">

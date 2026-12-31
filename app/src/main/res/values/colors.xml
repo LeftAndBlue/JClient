@@ -21,12 +21,23 @@
     <color name="glass_luminous_start">#28303E59</color>
     <color name="glass_luminous_mid">#1820283B</color>
     <color name="glass_luminous_end">#14121826</color>
-    <color name="glass_luminous_focus_start">#453D4D6E</color>
-    <color name="glass_luminous_focus_end">#2B1E2840</color>
+    <color name="glass_luminous_focus_start">#3DFFFFFF</color>
+    <color name="glass_luminous_focus_end">#1C9AB4DC</color>
     <color name="glass_sheen_top">#38FFFFFF</color>
     <color name="glass_sheen_fade">#00FFFFFF</color>
     <color name="glass_rim_luminous">#38FFFFFF</color>
     <color name="glass_rim_luminous_strong">#5CFFFFFF</color>
+
+    <!-- 统一 macOS 通知栏液态玻璃聚焦层（零实时模糊：清透弧面弯月面折光 + 冷白镜面高光） -->
+    <color name="liquid_glass_focus_top">#42FFFFFF</color>
+    <color name="liquid_glass_focus_mid">#22D8E6FF</color>
+    <color name="liquid_glass_focus_bottom">#1494AED8</color>
+    <color name="liquid_glass_pressed_top">#54FFFFFF</color>
+    <color name="liquid_glass_pressed_bottom">#24B4CAE8</color>
+    <color name="liquid_glass_rim_bright">#EBFFFFFF</color>
+    <color name="liquid_glass_rim_mid">#80D6E6FF</color>
+    <color name="liquid_glass_rim_soft">#3BFFFFFF</color>
+    <color name="liquid_glass_rim_halo">#2ECFE2FF</color>
 
     <color name="glass_flat_normal">#1E242E42</color>
     <color name="glass_flat_hover">#2E33425E</color>
@@ -35,8 +46,8 @@
     <color name="glass_flat_selected">#2ED8B878</color>
     <color name="glass_rim_subtle">#30FFFFFF</color>
     <color name="glass_rim_hover">#59FFFFFF</color>
-    <color name="glass_rim_focus">#FFF5D491</color>
-    <color name="glass_rim_pressed">#CCF5D491</color>
+    <color name="glass_rim_focus">#D8FFFFFF</color>
+    <color name="glass_rim_pressed">#EBFFFFFF</color>
     <color name="glass_sheet_flat">#CC121726</color>
     <color name="glass_amber_hover">#FFF8DFAA</color>
     <color name="glass_amber_pressed">#FFC8A35B</color>
@@ -52,7 +63,7 @@
     <color name="accent_soft">#2ED8B878</color>
     <color name="accent_stroke">#8CF5D491</color>
     <color name="on_accent">#FF1E1605</color>
-    <color name="focus_stroke">#FFF5D491</color>
+    <color name="focus_stroke">#E0FFFFFF</color>
     <color name="avatar_bg">#FFD8B878</color>
 
     <!-- 歌词面板高透琉璃流光渐变层次 -->

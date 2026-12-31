@@ -51,86 +51,103 @@
             android:textColor="@color/text_secondary"
             android:textSize="12.5sp" />
 
-        <HorizontalScrollView
+        <FrameLayout
+            android:id="@+id/layout_filter_viewport"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:fillViewport="true"
-            android:focusable="false"
-            android:focusableInTouchMode="false"
-            android:scrollbars="none">
+            android:clipChildren="true"
+            android:clipToPadding="true">
 
-            <LinearLayout
-                android:layout_width="wrap_content"
+            <HorizontalScrollView
+                android:id="@+id/scroll_poster_filters"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:gravity="end|center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="4dp">
+                android:clipChildren="true"
+                android:clipToPadding="true"
+                android:fadingEdgeLength="12dp"
+                android:fillViewport="false"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
 
-                <TextView
-                    android:id="@+id/btn_filter_all"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_filter_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="7dp"
-                    android:text="@string/poster_wall_filter_all"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    android:layout_gravity="start|center_vertical"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="6dp">
 
-                <TextView
-                    android:id="@+id/btn_filter_movies"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/bg_filter_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="7dp"
-                    android:text="@string/poster_wall_filter_movies"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:id="@+id/btn_filter_all"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_filter_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:maxLines="1"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/poster_wall_filter_all"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
 
-                <TextView
-                    android:id="@+id/btn_filter_series"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/bg_filter_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="7dp"
-                    android:text="@string/poster_wall_filter_series"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:id="@+id/btn_filter_movies"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_filter_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:maxLines="1"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/poster_wall_filter_movies"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
 
-                <TextView
-                    android:id="@+id/btn_filter_music"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/bg_filter_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="7dp"
-                    android:text="@string/poster_wall_filter_music"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:id="@+id/btn_filter_series"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_filter_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:maxLines="1"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/poster_wall_filter_series"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
 
-            </LinearLayout>
+                    <TextView
+                        android:id="@+id/btn_filter_music"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_filter_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:maxLines="1"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/poster_wall_filter_music"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
 
-        </HorizontalScrollView>
+                </LinearLayout>
+
+            </HorizontalScrollView>
+
+        </FrameLayout>
 
         <ImageView
             android:id="@+id/btn_search"

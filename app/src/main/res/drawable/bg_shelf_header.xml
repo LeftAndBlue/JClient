@@ -1,20 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 扁平货架标题入口 -->
+<!-- 货架标题入口（统一 macOS 液态玻璃聚焦态） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="120"
     android:exitFadeDuration="120">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_pressed" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/liquid_glass_pressed_bottom"
+                android:startColor="@color/liquid_glass_pressed_top"
+                android:type="linear" />
             <corners android:radius="8dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_focus" />
+            <gradient
+                android:angle="315"
+                android:centerColor="@color/liquid_glass_focus_mid"
+                android:endColor="@color/liquid_glass_focus_bottom"
+                android:startColor="@color/liquid_glass_focus_top"
+                android:type="linear" />
             <stroke
                 android:width="1.2dp"
-                android:color="@color/glass_rim_focus" />
+                android:color="@color/liquid_glass_rim_bright" />
             <corners android:radius="8dp" />
         </shape>
     </item>

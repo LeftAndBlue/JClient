@@ -1,29 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 高透琉璃筛选胶囊（方案 B） -->
+<!-- 筛选胶囊（统一 macOS 液态玻璃聚焦态） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_flat_pressed" />
+            <gradient
+                android:angle="270"
+                android:endColor="@color/liquid_glass_pressed_bottom"
+                android:startColor="@color/liquid_glass_pressed_top"
+                android:type="linear" />
             <stroke
-                android:width="1.3dp"
-                android:color="@color/accent_primary" />
+                android:width="1.2dp"
+                android:color="@color/liquid_glass_rim_bright" />
             <corners android:radius="@dimen/control_corner_radius" />
         </shape>
     </item>
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="315"
-                android:endColor="@color/glass_luminous_focus_end"
-                android:startColor="@color/glass_luminous_focus_start"
-                android:type="linear" />
-            <stroke
-                android:width="1.7dp"
-                android:color="@color/accent_primary" />
-            <corners android:radius="@dimen/control_corner_radius" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:centerColor="@color/liquid_glass_focus_mid"
+                        android:endColor="@color/liquid_glass_focus_bottom"
+                        android:startColor="@color/liquid_glass_focus_top"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1.3dp"
+                        android:color="@color/liquid_glass_rim_bright" />
+                    <corners android:radius="@dimen/control_corner_radius" />
+                </shape>
+            </item>
+            <item
+                android:height="1dp"
+                android:gravity="top"
+                android:left="10dp"
+                android:right="10dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#B8FFFFFF"
+                        android:endColor="#00FFFFFF"
+                        android:startColor="#00FFFFFF"
+                        android:type="linear" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">

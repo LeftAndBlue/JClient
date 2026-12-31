@@ -1,51 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 香槟暖金流光主行动胶囊按钮（方案 B） -->
+<!-- 主行动胶囊按钮（保留香槟金底，聚焦态叠加液态玻璃银白弯月面折光） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android"
     android:enterFadeDuration="130"
     android:exitFadeDuration="130">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_amber_pressed" />
+            <stroke
+                android:width="1.2dp"
+                android:color="@color/liquid_glass_rim_bright" />
             <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:endColor="#FFF5D491"
-                android:startColor="#FFFFFBF0"
-                android:type="linear" />
-            <stroke
-                android:width="2dp"
-                android:color="#FFFFFFFF" />
-            <corners android:radius="999dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:endColor="#FFEBC67A"
+                        android:startColor="#FFFFFBF0"
+                        android:type="linear" />
+                    <stroke
+                        android:width="1.8dp"
+                        android:color="@color/liquid_glass_rim_bright" />
+                    <corners android:radius="999dp" />
+                </shape>
+            </item>
+            <item
+                android:height="1dp"
+                android:gravity="top"
+                android:left="14dp"
+                android:right="14dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#E6FFFFFF"
+                        android:endColor="#00FFFFFF"
+                        android:startColor="#00FFFFFF"
+                        android:type="linear" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item android:state_hovered="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/glass_amber_hover" />
             <stroke
                 android:width="1dp"
-                android:color="#99FFFFFF" />
+                android:color="#B3FFFFFF" />
             <corners android:radius="999dp" />
         </shape>
     </item>
     <item>
-        <layer-list>
-            <item>
-                <shape android:shape="rectangle">
-                    <gradient
-                        android:angle="315"
-                        android:endColor="#FFD8B878"
-                        android:startColor="#FFF8E0A8"
-                        android:type="linear" />
-                    <stroke
-                        android:width="1dp"
-                        android:color="#66FFFFFF" />
-                    <corners android:radius="999dp" />
-                </shape>
-            </item>
-        </layer-list>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:endColor="#FFD8B878"
+                android:startColor="#FFF8E0A8"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#66FFFFFF" />
+            <corners android:radius="999dp" />
+        </shape>
     </item>
 </selector>
