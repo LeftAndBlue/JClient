@@ -181,6 +181,7 @@ object UiAnimations {
                         st.isPressed = true
                         applyInteractiveTransform(v, st, animate = true, fromPressRelease = false)
                     }
+                    glideNearestLiquidGlass(v)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (st.isPressed) {
@@ -191,6 +192,12 @@ object UiAnimations {
             }
             false
         }
+    }
+
+    /** 触控点击任意交互控件时，联动当前窗口的液态玻璃透镜平滑流向目标。 */
+    fun glideNearestLiquidGlass(view: View, persist: Boolean = true, animate: Boolean = true) {
+        val glideView = view.rootView?.findViewById<GlassFocusGlideView>(R.id.glass_focus_glide) ?: return
+        glideView.glideTo(view, persist = persist, animate = animate)
     }
 
     /** 遥控器确认键（OK / ENTER）按下时触发物理压感反馈。 */

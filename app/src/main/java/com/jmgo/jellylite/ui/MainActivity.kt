@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private val fragmentLifecycleCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
             if (f.id == R.id.nav_host) {
+                binding.glassFocusGlide.clearPersistentLens()
                 updateMiniPlayerBar()
                 updateScreenMode()
             }
@@ -64,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val backStackListener = FragmentManager.OnBackStackChangedListener {
+        binding.glassFocusGlide.clearPersistentLens()
         updateMiniPlayerBar()
         updateScreenMode()
     }
@@ -124,7 +126,7 @@ class MainActivity : AppCompatActivity() {
                 style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
             )
         }
-        binding.glassFocusGlide.attachTo(binding.root)
+        binding.glassFocusGlide.attachTo(binding.root, binding.mainContent)
 
         remoteKeyDispatcher = RemoteKeyDispatcher(
             onConfirmKeyDown = { focused ->
@@ -232,9 +234,14 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    fun glideLiquidGlassTo(target: View, persist: Boolean = true, animate: Boolean = true) {
+        binding.glassFocusGlide.glideTo(target, persist = persist, animate = animate)
+    }
+
     private fun updateScreenMode() {
         val current = supportFragmentManager.findFragmentById(R.id.nav_host)
         val isFullscreenVideo = current is PlayerFragment || current is LiveTvFragment
+        binding.glassFocusGlide.setBackdropRefractionEnabled(!isFullscreenVideo)
         val controller = WindowInsetsControllerCompat(window, binding.root)
 
         if (isFullscreenVideo) {

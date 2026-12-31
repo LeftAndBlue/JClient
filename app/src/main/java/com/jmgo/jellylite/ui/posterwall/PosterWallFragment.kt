@@ -207,6 +207,8 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Rem
         }
     }
 
+    private var hasRenderedFilterOnce = false
+
     private fun renderFilterPills(active: PosterWallFilter) {
         val accent = ContextCompat.getColor(requireContext(), R.color.accent_primary)
         val primary = ContextCompat.getColor(requireContext(), R.color.text_primary)
@@ -216,10 +218,20 @@ class PosterWallFragment : BaseBindingFragment<FragmentPosterWallBinding>(), Rem
             binding.btnFilterSeries to PosterWallFilter.SERIES,
             binding.btnFilterMusic to PosterWallFilter.MUSIC
         )
+        var activeView: View? = null
         for ((view, filter) in mapping) {
             val selected = filter == active
             view.isSelected = selected
             view.setTextColor(if (selected) accent else primary)
+            if (selected) activeView = view
+        }
+        val target = activeView ?: return
+        val shouldAnimate = hasRenderedFilterOnce
+        hasRenderedFilterOnce = true
+        target.post {
+            if (!isAdded || bindingOrNull == null) return@post
+            (activity as? com.jmgo.jellylite.ui.MainActivity)
+                ?.glideLiquidGlassTo(target, persist = true, animate = shouldAnimate)
         }
     }
 

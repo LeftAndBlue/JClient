@@ -28,16 +28,16 @@
     <color name="glass_rim_luminous">#38FFFFFF</color>
     <color name="glass_rim_luminous_strong">#5CFFFFFF</color>
 
-    <!-- 统一 macOS 通知栏液态玻璃聚焦层（零实时模糊：清透弧面弯月面折光 + 冷白镜面高光） -->
-    <color name="liquid_glass_focus_top">#42FFFFFF</color>
-    <color name="liquid_glass_focus_mid">#22D8E6FF</color>
-    <color name="liquid_glass_focus_bottom">#1494AED8</color>
-    <color name="liquid_glass_pressed_top">#54FFFFFF</color>
-    <color name="liquid_glass_pressed_bottom">#24B4CAE8</color>
-    <color name="liquid_glass_rim_bright">#EBFFFFFF</color>
-    <color name="liquid_glass_rim_mid">#80D6E6FF</color>
-    <color name="liquid_glass_rim_soft">#3BFFFFFF</color>
-    <color name="liquid_glass_rim_halo">#2ECFE2FF</color>
+    <!-- 统一 macOS 通知栏液态玻璃兜底层次（主效果由 AGSL RuntimeShader / 定向弯月面 Canvas 透镜统一呈现） -->
+    <color name="liquid_glass_focus_top">#26FFFFFF</color>
+    <color name="liquid_glass_focus_mid">#14D8E6FF</color>
+    <color name="liquid_glass_focus_bottom">#0C94AED8</color>
+    <color name="liquid_glass_pressed_top">#38FFFFFF</color>
+    <color name="liquid_glass_pressed_bottom">#16B4CAE8</color>
+    <color name="liquid_glass_rim_bright">#4DFFFFFF</color>
+    <color name="liquid_glass_rim_mid">#38D6E6FF</color>
+    <color name="liquid_glass_rim_soft">#28FFFFFF</color>
+    <color name="liquid_glass_rim_halo">#24CFE2FF</color>
 
     <color name="glass_flat_normal">#1E242E42</color>
     <color name="glass_flat_hover">#2E33425E</color>

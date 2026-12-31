@@ -50,8 +50,10 @@ class GlassFocusGlideMathTest {
         )
         // 前沿主透镜中心应明显领先于后沿尾滴中心
         assertTrue(mid.lensRect.centerX > mid.trailRect.centerX + 20f)
-        // 明显位移中段应存在液桥透明度
+        // 明显位移中段应存在液桥透明度与元球平滑并集半径 smoothK
         assertTrue(mid.bridgeAlpha > 0.3f)
+        assertTrue(mid.smoothK > 5f)
+        assertTrue(mid.motionIntensity > 0.5f)
         // 圆角处于起终点之间平滑过渡
         assertTrue(mid.lensRadius in 16f..22f)
     }

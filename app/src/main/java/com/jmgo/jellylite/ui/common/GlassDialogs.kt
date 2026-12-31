@@ -109,7 +109,12 @@ object GlassDialogs {
         limitBodyHeight(context, binding)
         dialog.show()
         applyWindowWidth(context, dialog)
-        focusTarget?.requestFocus()
+        focusTarget?.let { target ->
+            target.requestFocus()
+            binding.glassFocusGlide.post {
+                binding.glassFocusGlide.glideTo(target, animate = false)
+            }
+        }
         return dialog
     }
 
@@ -165,10 +170,10 @@ object GlassDialogs {
         limitBodyHeight(context, binding)
         dialog.show()
         applyWindowWidth(context, dialog)
-        if (focusNegativeByDefault && negativeBtn != null) {
-            negativeBtn.requestFocus()
-        } else {
-            primaryBtn.requestFocus()
+        val defaultBtn = if (focusNegativeByDefault && negativeBtn != null) negativeBtn else primaryBtn
+        defaultBtn.requestFocus()
+        binding.glassFocusGlide.post {
+            binding.glassFocusGlide.glideTo(defaultBtn, animate = false)
         }
         return dialog
     }
@@ -198,6 +203,9 @@ object GlassDialogs {
         dialog.show()
         applyWindowWidth(context, dialog)
         cancelBtn.requestFocus()
+        binding.glassFocusGlide.post {
+            binding.glassFocusGlide.glideTo(cancelBtn, animate = false)
+        }
         return dialog
     }
 
@@ -223,6 +231,7 @@ object GlassDialogs {
             style = UiAnimations.MotionStyle.ICON_BUTTON
         )
         binding.btnDialogClose.setOnClickListener { dialog.dismiss() }
+        binding.glassFocusGlide.attachTo(binding.root, binding.cardDialogSheet)
         return dialog
     }
 

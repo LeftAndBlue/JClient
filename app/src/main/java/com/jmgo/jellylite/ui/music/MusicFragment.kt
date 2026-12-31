@@ -113,6 +113,21 @@ class MusicFragment : BaseBindingFragment<FragmentMusicBinding>(), RemoteKeyHand
         binding.btnNowPlaying.setOnClickListener {
             Navigator.push(parentFragmentManager, MusicPlayerFragment())
         }
+        com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+            binding.btnBack,
+            style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.ICON_BUTTON
+        )
+        listOf(
+            binding.btnModeAlbums,
+            binding.btnModeTracks,
+            binding.btnBackAlbums,
+            binding.btnNowPlaying
+        ).forEach { pill ->
+            com.jmgo.jellylite.ui.common.UiAnimations.attachInteractiveMotion(
+                pill,
+                style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
+            )
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

@@ -206,10 +206,12 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
         binding.btnHomeMusicAlbums.setOnClickListener {
             com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             selectMusicSubTab(showAllTracks = false)
+            (activity as? com.jmgo.jellylite.ui.MainActivity)?.glideLiquidGlassTo(it, persist = true, animate = true)
         }
         binding.btnHomeMusicTracks.setOnClickListener {
             com.jmgo.jellylite.ui.common.UiAnimations.playPillBounce(it)
             selectMusicSubTab(showAllTracks = true)
+            (activity as? com.jmgo.jellylite.ui.MainActivity)?.glideLiquidGlassTo(it, persist = true, animate = true)
         }
 
         listOf(
@@ -442,7 +444,17 @@ class HomeFragment : BaseBindingFragment<FragmentHomeBinding>(), RemoteKeyHandle
         viewModel.selectedTab = safeIndex
         applyTabTextAppearance(safeIndex)
         if (!initial) {
-            tabViews.getOrNull(safeIndex)?.let(::scrollTabIntoView)
+            tabViews.getOrNull(safeIndex)?.let { tab ->
+                scrollTabIntoView(tab)
+                (activity as? com.jmgo.jellylite.ui.MainActivity)?.glideLiquidGlassTo(tab, persist = true, animate = true)
+            }
+        } else {
+            tabViews.getOrNull(safeIndex)?.let { tab ->
+                tab.post {
+                    if (!isAdded || bindingOrNull == null) return@post
+                    (activity as? com.jmgo.jellylite.ui.MainActivity)?.glideLiquidGlassTo(tab, persist = true, animate = false)
+                }
+            }
         }
 
         val isRecommended = safeIndex == 0

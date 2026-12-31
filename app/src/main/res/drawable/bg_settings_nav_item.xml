@@ -55,12 +55,9 @@
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="315"
-                        android:endColor="#24D8B878"
-                        android:startColor="#42F5D491"
+                        android:endColor="#12D8B878"
+                        android:startColor="#22FFFFFF"
                         android:type="linear" />
-                    <stroke
-                        android:width="1.2dp"
-                        android:color="@color/accent_stroke" />
                     <corners android:radius="16dp" />
                 </shape>
             </item>

@@ -136,8 +136,15 @@ class GlobalSearchDialogFragment : DialogFragment() {
             binding.etSearch.setText("")
             binding.etSearch.requestFocus()
         }
+        binding.etSearch.setTag(R.id.tag_liquid_glass_delegate, binding.layoutSearchInput)
+        binding.layoutSearchInput.setOnClickListener {
+            binding.etSearch.requestFocus()
+        }
         binding.etSearch.setOnFocusChangeListener { _, hasFocus ->
             binding.layoutSearchInput.isSelected = hasFocus
+            if (hasFocus) {
+                binding.glassFocusGlide.glideTo(binding.layoutSearchInput)
+            }
             val scale = if (hasFocus) 1.012f else 1.0f
             binding.layoutSearchInput.animate().cancel()
             binding.layoutSearchInput.animate()
@@ -158,7 +165,7 @@ class GlobalSearchDialogFragment : DialogFragment() {
             binding.btnEsc,
             style = com.jmgo.jellylite.ui.common.UiAnimations.MotionStyle.PILL
         )
-        binding.glassFocusGlide.attachTo(binding.rootScrim)
+        binding.glassFocusGlide.attachTo(binding.rootScrim, binding.cardGlobalSearch)
         com.jmgo.jellylite.ui.common.UiAnimations.slideFadeIn(
             binding.cardGlobalSearch,
             fromTranslationYDp = -12f,

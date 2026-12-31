@@ -333,6 +333,8 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         binding.layoutSettingsContentInner.layoutParams = innerLp
     }
 
+    private var hasSelectedSectionOnce = false
+
     private fun selectSection(index: Int) {
         selectedSection = index.coerceIn(SECTION_PLAYBACK, SECTION_SYSTEM)
         val activeColor = ContextCompat.getColor(requireContext(), R.color.accent_primary)
@@ -347,6 +349,13 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
         binding.panelSubtitle.visibility = if (selectedSection == SECTION_SUBTITLE) View.VISIBLE else View.GONE
         binding.panelSystem.visibility = if (selectedSection == SECTION_SYSTEM) View.VISIBLE else View.GONE
         binding.scrollSettingsContent.scrollTo(0, 0)
+        val targetNav = navItems.getOrNull(selectedSection) ?: return
+        val shouldAnimate = hasSelectedSectionOnce
+        hasSelectedSectionOnce = true
+        targetNav.post {
+            if (!isAdded || bindingOrNull == null) return@post
+            (activity as? MainActivity)?.glideLiquidGlassTo(targetNav, persist = true, animate = shouldAnimate)
+        }
     }
 
     private fun formatSettingText(fullText: String): CharSequence {
@@ -362,7 +371,10 @@ class SettingsFragment : BaseBindingFragment<FragmentSettingsBinding>() {
     }
 
     private fun bindCycleSetting(view: View, onCycle: (Int) -> Unit) {
-        view.setOnClickListener { onCycle(1) }
+        view.setOnClickListener {
+            onCycle(1)
+            (activity as? MainActivity)?.glideLiquidGlassTo(view, persist = true, animate = true)
+        }
         view.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (keyCode) {

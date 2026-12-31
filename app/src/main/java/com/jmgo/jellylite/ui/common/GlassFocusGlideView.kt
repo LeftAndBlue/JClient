@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import android.util.AttributeSet
 import android.view.SurfaceView
 import android.view.View
@@ -27,13 +28,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * 遥控器焦点平滑滑移的 macOS 通知栏液态玻璃水流透镜（零实时高斯模糊，纯 GPU 友好 2D Canvas）。
- *
- * 切换焦点时模拟水滴表面张力与液态折射光学：
- * - 非对称前沿涌进 / 后沿粘连，拉出顺滑的三次贝塞尔液桥与尾滴；
- * - 体积守恒的轻微拉伸与落点阻尼回弹，告别僵硬矩形平移；
- * - 定向弯月面折光边（左上清透银白 → 右下柔和冰蓝二次反射）与掠过镜面的流动高光波；
- * - 中心近乎全透，落位后无缝淡出交由目标控件自身液态玻璃聚焦态接管，绝不遮挡文字与海报。
+ * 全局统一液态玻璃焦点透镜（支持遥控器方向键聚焦 + 手机触屏点击水流切换）：
+ * - Android 13+（API 33+）：驱动原生 AGSL RuntimeShader + RenderEffect，实时折射底层像素、
+ *   边缘 RGB 色散与 smin 元球液桥融合；
+ * - Android 8–12（API 26–32）：无缝降级为零实时模糊的定向弯月面 Canvas 液态透镜，保证 MT9669 流畅帧率；
+ * - 透镜落位后常驻包裹当前焦点/激活控件（不遮挡中心文字与海报），切页/播放视频时自动清除释放 GPU。
  */
 class GlassFocusGlideView @JvmOverloads constructor(
     context: Context,
@@ -73,37 +72,39 @@ class GlassFocusGlideView @JvmOverloads constructor(
         val trailRect: FloatRect = FloatRect(),
         var lensRadius: Float = 0f,
         var trailRadius: Float = 0f,
+        var smoothK: Float = 0f,
         var bridgeAlpha: Float = 0f,
+        var motionIntensity: Float = 0f,
         var sheenProgress: Float = 0f
     )
 
     private val density = resources.displayMetrics.density
     private val fadeInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
+    // Canvas 降级画笔（API < 33 或未绑定 backdropTarget 时使用）
     private val bridgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x26E2EEFF
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x1EFFFFFF
     }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
     private val glowRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3.2f * density
-        color = 0x34CFE2FF
+        strokeWidth = 3.5f * density
+        color = 0x38CFE2FF
     }
     private val meniscusRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
+        strokeWidth = 1.6f * density
     }
 
     private val startRect = FloatRect()
     private val targetRect = FloatRect()
     private val morphState = FluidMorphState()
+    private val lastRenderedLens = FloatRect()
 
     private val drawLensRect = RectF()
     private val drawTrailRect = RectF()
@@ -112,15 +113,19 @@ class GlassFocusGlideView @JvmOverloads constructor(
     private val bridgePath = Path()
     private val clipPath = Path()
     private var hasClipRect: Boolean = false
+    private val locBackdrop = IntArray(2)
     private val locOverlay = IntArray(2)
     private val locView = IntArray(2)
 
     private var startRadius = 12f * density
     private var targetRadius = 12f * density
-    private var currentProgress = 1f
     private var overlayAlpha = 0f
+    private var persistCurrentLens = false
+    private var backdropRefractionEnabled = true
+    private var shaderActive = false
 
     private var trackedHost: View? = null
+    private var backdropTarget: View? = null
     private var activeStartView: View? = null
     private var activeTargetView: View? = null
     private var activeClipContainer: View? = null
@@ -133,6 +138,11 @@ class GlassFocusGlideView @JvmOverloads constructor(
         onGlobalFocusChanged(oldFocus, newFocus)
     }
 
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        syncPersistentLensInPreDraw()
+        true
+    }
+
     init {
         isClickable = false
         isFocusable = false
@@ -141,26 +151,100 @@ class GlassFocusGlideView @JvmOverloads constructor(
     }
 
     fun attachTo(hostRoot: View) {
-        if (trackedHost === hostRoot) return
+        attachTo(hostRoot, null)
+    }
+
+    fun attachTo(hostRoot: View, backdropTarget: View?) {
+        if (trackedHost === hostRoot && this.backdropTarget === backdropTarget) return
         detach()
         trackedHost = hostRoot
+        this.backdropTarget = backdropTarget
         hostRoot.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+        hostRoot.viewTreeObserver.addOnPreDrawListener(preDrawListener)
     }
 
     fun detach() {
         trackedHost?.let { host ->
             if (host.viewTreeObserver.isAlive) {
                 host.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+                host.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
             }
         }
+        clearShaderEffect()
         trackedHost = null
+        backdropTarget = null
         cancelAnimations()
     }
 
+    fun setBackdropRefractionEnabled(enabled: Boolean) {
+        if (backdropRefractionEnabled == enabled) return
+        backdropRefractionEnabled = enabled
+        if (!enabled) {
+            clearShaderEffect()
+            cancelAnimations()
+        } else {
+            refreshVisualOutput()
+        }
+    }
+
+    /**
+     * 主动驱动液态玻璃水流透镜滑移至指定目标（触屏点击 Tab / 筛选胶囊 / 设置分组 / 任意交互按钮等场景）。
+     */
+    fun glideTo(target: View, persist: Boolean = true, animate: Boolean = true) {
+        val resolved = resolveLensTarget(target) ?: return
+        if (!isAttachedToWindow || !resolved.isAttachedToWindow || !resolved.isShown) return
+        if (!isEligibleTarget(resolved)) return
+        if (activeTargetView === resolved &&
+            (glideAnimator?.isRunning == true || (overlayAlpha > 0.9f && !morphState.lensRect.isEmpty))
+        ) {
+            persistCurrentLens = persist
+            if (glideAnimator?.isRunning != true) {
+                syncCurrentRectToActiveTarget()
+                refreshVisualOutput()
+            }
+            return
+        }
+        val prevView = activeTargetView
+        val hasLive = overlayAlpha > 0.08f && !morphState.lensRect.isEmpty
+        if (animate && hasLive) {
+            startTransition(
+                fromView = prevView?.takeIf { it !== resolved && it.isAttachedToWindow && it.isShown },
+                toView = resolved,
+                useLiveStart = glideAnimator?.isRunning == true || prevView != null,
+                persist = persist
+            )
+        } else {
+            snapToTarget(resolved, persist = persist)
+        }
+    }
+
+    private fun resolveLensTarget(view: View?): View? {
+        val delegate = view?.getTag(com.jmgo.jellylite.R.id.tag_liquid_glass_delegate) as? View
+        return delegate ?: view
+    }
+
+    fun clearPersistentLens() {
+        persistCurrentLens = false
+        fadeOutQuickly()
+    }
+
     private fun onGlobalFocusChanged(oldFocus: View?, newFocus: View?) {
-        if (!isAttachedToWindow || width <= 0 || height <= 0) return
-        if (newFocus == null || !isEligibleTarget(newFocus)) {
-            fadeOutQuickly()
+        val resolvedNew = resolveLensTarget(newFocus)
+        if (!isAttachedToWindow || width <= 0 || height <= 0) {
+            if (resolvedNew != null) {
+                post {
+                    if (isAttachedToWindow && width > 0 && height > 0 && activeTargetView == null && resolvedNew.isShown) {
+                        glideTo(resolvedNew, persist = true, animate = false)
+                    }
+                }
+            }
+            return
+        }
+        val resolvedOld = resolveLensTarget(oldFocus)
+        if (resolvedNew == null || !isEligibleTarget(resolvedNew)) {
+            if (!persistCurrentLens) {
+                fadeOutQuickly()
+            }
             return
         }
 
@@ -172,53 +256,59 @@ class GlassFocusGlideView @JvmOverloads constructor(
         }
         lastFocusChangeMs = now
 
-        val hasLiveStart = glideAnimator?.isRunning == true && !morphState.lensRect.isEmpty
-        val hasOldRect = if (hasLiveStart) {
+        val useLive = glideAnimator?.isRunning == true && !morphState.lensRect.isEmpty
+        val validOld = resolvedOld?.takeIf { it !== resolvedNew && isEligibleTarget(it) }
+            ?: activeTargetView?.takeIf { it !== resolvedNew && isEligibleTarget(it) }
+
+        startTransition(
+            fromView = if (useLive) null else validOld,
+            toView = resolvedNew,
+            useLiveStart = useLive,
+            persist = true
+        )
+    }
+
+    private fun startTransition(
+        fromView: View?,
+        toView: View,
+        useLiveStart: Boolean,
+        persist: Boolean
+    ) {
+        val hasOldRect = if (useLiveStart && !morphState.lensRect.isEmpty) {
             startRect.set(morphState.lensRect)
             startRadius = morphState.lensRadius
             true
-        } else if (oldFocus != null && oldFocus !== newFocus && isEligibleTarget(oldFocus)) {
-            computeViewRect(oldFocus, startRect).also { ok ->
-                if (ok) startRadius = estimateCornerRadius(oldFocus, startRect)
-            }
+        } else if (fromView != null && computeViewRect(fromView, startRect)) {
+            startRadius = estimateCornerRadius(fromView, startRect)
+            true
         } else {
             false
         }
 
-        if (!computeViewRect(newFocus, targetRect)) {
-            fadeOutQuickly()
+        if (!computeViewRect(toView, targetRect)) {
+            if (!persist) fadeOutQuickly()
             return
         }
-        targetRadius = estimateCornerRadius(newFocus, targetRect)
-        activeStartView = if (!hasLiveStart && oldFocus != null && oldFocus !== newFocus && isEligibleTarget(oldFocus)) {
-            oldFocus
-        } else {
-            null
-        }
-        activeTargetView = newFocus
-        activeClipContainer = findScrollableAncestor(newFocus)
+        targetRadius = estimateCornerRadius(toView, targetRect)
+        activeStartView = if (!useLiveStart) fromView else null
+        activeTargetView = toView
+        activeClipContainer = findScrollableAncestor(toView)
+        persistCurrentLens = persist
         updateClipRect()
 
-        // 在 RecyclerView 快速连续滚动或目标卡片尚未完全滚入视口时隐藏浮层，
-        // 交由目标卡片自身液态玻璃聚焦态呈现，避免浮层框超前漂移。
+        // RecyclerView 快速连按或卡片越出裁剪区时临时隐去，避免浮层框错位飘出列表
         val targetRv = activeClipContainer as? RecyclerView
         if (targetRv != null) {
             val rvScrolling = targetRv.scrollState != RecyclerView.SCROLL_STATE_IDLE
             val outsideClip = hasClipRect && isPartiallyOutsideClip(targetRect, clipRect)
-            if (rvScrolling || outsideClip || rapidSwitchStreak >= 2) {
+            if (rvScrolling || outsideClip || rapidSwitchStreak >= 3) {
                 cancelAnimations()
                 return
             }
         }
 
         if (!hasOldRect) {
-            morphState.lensRect.set(targetRect)
-            morphState.trailRect.set(targetRect)
-            morphState.lensRadius = targetRadius
-            morphState.trailRadius = targetRadius
-            morphState.bridgeAlpha = 0f
-            morphState.sheenProgress = 0.5f
-            playArrivalPulse()
+            snapToTarget(toView, persist = persist)
             return
         }
 
@@ -228,18 +318,26 @@ class GlassFocusGlideView @JvmOverloads constructor(
             abs(targetRect.width - startRect.width) < 2f &&
             abs(targetRect.height - startRect.height) < 2f
         ) {
+            morphState.lensRect.set(targetRect)
+            morphState.trailRect.set(targetRect)
+            morphState.lensRadius = targetRadius
+            morphState.trailRadius = targetRadius
+            morphState.smoothK = 0f
+            morphState.bridgeAlpha = 0f
+            morphState.motionIntensity = 0f
+            overlayAlpha = 1f
+            refreshVisualOutput()
             return
         }
 
         fadeOutAnimator?.cancel()
         glideAnimator?.cancel()
         overlayAlpha = 1f
-        currentProgress = 0f
 
         val durationMs = com.jmgo.jellylite.tvremote.RemoteRepeatEasing.computeFocusTransitionDurationMs(
             repeatCount = rapidSwitchStreak,
-            baseDurationMs = 240L,
-            minDurationMs = 95L,
+            baseDurationMs = 280L,
+            minDurationMs = 110L,
             rampSteps = 7
         )
 
@@ -247,7 +345,6 @@ class GlassFocusGlideView @JvmOverloads constructor(
             duration = durationMs
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
-                currentProgress = t
                 val startView = activeStartView
                 if (startView != null && startView.isAttachedToWindow && startView.isShown) {
                     computeViewRect(startView, startRect)
@@ -265,14 +362,11 @@ class GlassFocusGlideView @JvmOverloads constructor(
                     target = targetRect,
                     startRadius = startRadius,
                     targetRadius = targetRadius,
+                    density = density,
                     out = morphState
                 )
-                overlayAlpha = if (t < 0.72f) {
-                    1f
-                } else {
-                    1f - ((t - 0.72f) / 0.28f) * 0.50f
-                }
-                invalidate()
+                overlayAlpha = 1f
+                refreshVisualOutput()
             }
             addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
@@ -283,7 +377,16 @@ class GlassFocusGlideView @JvmOverloads constructor(
 
                 override fun onAnimationEnd(animation: Animator) {
                     if (!cancelled) {
-                        fadeOutQuickly()
+                        morphState.smoothK = 0f
+                        morphState.bridgeAlpha = 0f
+                        morphState.motionIntensity = 0f
+                        if (persistCurrentLens) {
+                            syncCurrentRectToActiveTarget()
+                            overlayAlpha = 1f
+                            refreshVisualOutput()
+                        } else {
+                            fadeOutQuickly()
+                        }
                     }
                 }
             })
@@ -291,19 +394,49 @@ class GlassFocusGlideView @JvmOverloads constructor(
         }
     }
 
-    private fun playArrivalPulse() {
+    private fun snapToTarget(target: View, persist: Boolean) {
+        if (!computeViewRect(target, morphState.lensRect)) return
+        morphState.lensRadius = estimateCornerRadius(target, morphState.lensRect)
+        morphState.trailRect.set(morphState.lensRect)
+        morphState.trailRadius = morphState.lensRadius
+        morphState.smoothK = 0f
+        morphState.bridgeAlpha = 0f
+        morphState.motionIntensity = 0f
+        morphState.sheenProgress = 0.5f
+        activeStartView = null
+        activeTargetView = target
+        activeClipContainer = findScrollableAncestor(target)
+        persistCurrentLens = persist
+        updateClipRect()
         glideAnimator?.cancel()
         fadeOutAnimator?.cancel()
-        fadeOutAnimator = ValueAnimator.ofFloat(0.60f, 0f).apply {
-            duration = 180L
-            interpolator = fadeInterpolator
-            addUpdateListener { anim ->
-                syncCurrentRectToActiveTarget()
-                overlayAlpha = anim.animatedValue as Float
-                morphState.bridgeAlpha = 0f
-                invalidate()
-            }
-            start()
+        overlayAlpha = 1f
+        refreshVisualOutput()
+    }
+
+    private fun syncPersistentLensInPreDraw() {
+        if (glideAnimator?.isRunning == true || fadeOutAnimator?.isRunning == true) return
+        if (!persistCurrentLens || overlayAlpha <= 0.01f) return
+        val target = activeTargetView ?: return
+        if (!target.isAttachedToWindow || !target.isShown) {
+            clearPersistentLens()
+            return
+        }
+        val prevL = lastRenderedLens.left
+        val prevT = lastRenderedLens.top
+        val prevR = lastRenderedLens.right
+        val prevB = lastRenderedLens.bottom
+        if (!computeViewRect(target, morphState.lensRect)) return
+        morphState.lensRadius = estimateCornerRadius(target, morphState.lensRect)
+        morphState.trailRect.set(morphState.lensRect)
+        morphState.trailRadius = morphState.lensRadius
+        updateClipRect()
+        if (abs(prevL - morphState.lensRect.left) > 0.5f ||
+            abs(prevT - morphState.lensRect.top) > 0.5f ||
+            abs(prevR - morphState.lensRect.right) > 0.5f ||
+            abs(prevB - morphState.lensRect.bottom) > 0.5f
+        ) {
+            refreshVisualOutput()
         }
     }
 
@@ -313,19 +446,32 @@ class GlassFocusGlideView @JvmOverloads constructor(
         if (overlayAlpha <= 0.01f) {
             overlayAlpha = 0f
             morphState.bridgeAlpha = 0f
+            morphState.smoothK = 0f
+            morphState.motionIntensity = 0f
+            clearShaderEffect()
             invalidate()
             return
         }
         val from = overlayAlpha
         fadeOutAnimator = ValueAnimator.ofFloat(from, 0f).apply {
-            duration = 100L
+            duration = 120L
             interpolator = fadeInterpolator
             addUpdateListener { anim ->
                 syncCurrentRectToActiveTarget()
                 overlayAlpha = anim.animatedValue as Float
                 morphState.bridgeAlpha = 0f
-                invalidate()
+                morphState.smoothK = 0f
+                morphState.motionIntensity = 0f
+                refreshVisualOutput()
             }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (overlayAlpha <= 0.01f) {
+                        clearShaderEffect()
+                        activeTargetView = null
+                    }
+                }
+            })
             start()
         }
     }
@@ -339,9 +485,67 @@ class GlassFocusGlideView @JvmOverloads constructor(
         activeTargetView = null
         activeClipContainer = null
         hasClipRect = false
+        persistCurrentLens = false
         overlayAlpha = 0f
         morphState.bridgeAlpha = 0f
+        morphState.smoothK = 0f
+        morphState.motionIntensity = 0f
+        clearShaderEffect()
         invalidate()
+    }
+
+    private fun refreshVisualOutput() {
+        lastRenderedLens.set(morphState.lensRect)
+        val target = backdropTarget
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            backdropRefractionEnabled &&
+            target != null &&
+            target.isAttachedToWindow &&
+            LiquidGlassShaderEffect.isAvailable
+        ) {
+            val pad = 2.5f * density
+            val ok = LiquidGlassShaderEffect.applyTo(
+                targetView = target,
+                density = density,
+                lensLeft = morphState.lensRect.left - pad,
+                lensTop = morphState.lensRect.top - pad,
+                lensRight = morphState.lensRect.right + pad,
+                lensBottom = morphState.lensRect.bottom + pad,
+                lensRadius = morphState.lensRadius + pad * 0.55f,
+                trailLeft = morphState.trailRect.left - pad * 0.5f,
+                trailTop = morphState.trailRect.top - pad * 0.5f,
+                trailRight = morphState.trailRect.right + pad * 0.5f,
+                trailBottom = morphState.trailRect.bottom + pad * 0.5f,
+                trailRadius = morphState.trailRadius + pad * 0.35f,
+                smoothK = morphState.smoothK,
+                alpha = overlayAlpha,
+                motion = morphState.motionIntensity,
+                sheenProgress = morphState.sheenProgress,
+                hasClip = hasClipRect,
+                clipLeft = clipRect.left,
+                clipTop = clipRect.top,
+                clipRight = clipRect.right,
+                clipBottom = clipRect.bottom
+            )
+            if (ok) {
+                if (!shaderActive) {
+                    shaderActive = true
+                    invalidate()
+                }
+                return
+            }
+        }
+        clearShaderEffect()
+        invalidate()
+    }
+
+    private fun clearShaderEffect() {
+        if (!shaderActive) return
+        val target = backdropTarget
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && target != null) {
+            LiquidGlassShaderEffect.clear(target)
+        }
+        shaderActive = false
     }
 
     private fun syncCurrentRectToActiveTarget() {
@@ -367,13 +571,18 @@ class GlassFocusGlideView @JvmOverloads constructor(
         return null
     }
 
+    private fun referenceOriginView(): View = backdropTarget?.takeIf {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdropRefractionEnabled && it.isAttachedToWindow
+    } ?: this
+
     private fun updateClipRect() {
         val container = activeClipContainer
         if (container != null && container.isAttachedToWindow && container.isShown) {
-            getLocationInWindow(locOverlay)
+            val origin = referenceOriginView()
+            origin.getLocationInWindow(locBackdrop)
             container.getLocationInWindow(locView)
-            val l = (locView[0] - locOverlay[0]).toFloat()
-            val t = (locView[1] - locOverlay[1]).toFloat()
+            val l = (locView[0] - locBackdrop[0]).toFloat()
+            val t = (locView[1] - locBackdrop[1]).toFloat()
             val r = l + container.width * container.scaleX
             val b = t + container.height * container.scaleY
             clipRect.set(l, t, r, b)
@@ -401,7 +610,8 @@ class GlassFocusGlideView @JvmOverloads constructor(
 
     private fun computeViewRect(view: View, outRect: FloatRect): Boolean {
         if (!view.isAttachedToWindow || !view.isShown) return false
-        getLocationInWindow(locOverlay)
+        val origin = referenceOriginView()
+        origin.getLocationInWindow(locOverlay)
         view.getLocationInWindow(locView)
         val w = view.width * view.scaleX
         val h = view.height * view.scaleY
@@ -420,16 +630,15 @@ class GlassFocusGlideView @JvmOverloads constructor(
         if (view is ImageView && abs(rect.width - rect.height) <= 6f * density && minDim <= 64f * density) {
             return minDim / 2f
         }
-        // 胶囊 Tab / 按钮（圆角为半高）
         if (minDim <= 46f * density) {
             return minDim / 2f
         }
-        // 16:9 卡片与设置列表行
         return if (minDim <= 68f * density) 14f * density else 16f * density
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (shaderActive) return
         if (overlayAlpha <= 0.01f || morphState.lensRect.isEmpty) return
 
         val saveCount = if (hasClipRect) {
@@ -453,57 +662,50 @@ class GlassFocusGlideView @JvmOverloads constructor(
         val lensR = morphState.lensRadius.coerceAtMost(min(drawLensRect.width(), drawLensRect.height()) * 0.5f)
         val trailR = morphState.trailRadius.coerceAtMost(min(drawTrailRect.width(), drawTrailRect.height()) * 0.5f)
 
-        // 1. 表面张力液桥与尾滴（纯提亮冷白水光，移动中段出现，绝不遮暗内容）
         val bridgeAlpha = morphState.bridgeAlpha * overlayAlpha
         if (bridgeAlpha > 0.02f) {
             drawLiquidBridge(canvas, drawTrailRect, trailR, drawLensRect, lensR, bridgeAlpha)
         }
 
-        // 2. 主透镜外缘柔和冰白光晕
-        glowRimPaint.alpha = (54f * overlayAlpha).toInt().coerceIn(0, 255)
+        glowRimPaint.alpha = (60f * overlayAlpha).toInt().coerceIn(0, 255)
         insetRect.set(
-            drawLensRect.left - 1.2f * density,
-            drawLensRect.top - 1.2f * density,
-            drawLensRect.right + 1.2f * density,
-            drawLensRect.bottom + 1.2f * density
+            drawLensRect.left - 1.4f * density,
+            drawLensRect.top - 1.4f * density,
+            drawLensRect.right + 1.4f * density,
+            drawLensRect.bottom + 1.4f * density
         )
-        canvas.drawRoundRect(insetRect, lensR + 1.2f * density, lensR + 1.2f * density, glowRimPaint)
+        canvas.drawRoundRect(insetRect, lensR + 1.4f * density, lensR + 1.4f * density, glowRimPaint)
 
-        // 3. 极清透液态玻璃内底微光（低 alpha 保持文字与海报 100% 锐利可读）
         fillPaint.shader = LinearGradient(
             drawLensRect.left,
             drawLensRect.top,
             drawLensRect.right,
             drawLensRect.bottom,
             intArrayOf(
-                scaleAlpha(0x30FFFFFF, overlayAlpha),
-                scaleAlpha(0x14D6E6FF, overlayAlpha),
+                scaleAlpha(0x34FFFFFF, overlayAlpha),
+                scaleAlpha(0x16D6E6FF, overlayAlpha),
                 scaleAlpha(0x0A9AB4DC, overlayAlpha)
             ),
-            floatArrayOf(0f, 0.48f, 1f),
+            floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(drawLensRect, lensR, lensR, fillPaint)
 
-        // 4. 流动镜面光波（仅在滑移过程掠过透镜表面）
-        val waveStrength = sin((morphState.sheenProgress.coerceIn(0f, 1f)) * PI).toFloat() * overlayAlpha
+        val waveStrength = sin((morphState.sheenProgress.coerceIn(0f, 1f)) * PI).toFloat() *
+            morphState.motionIntensity * overlayAlpha
         if (waveStrength > 0.04f && drawLensRect.width() > 8f) {
             clipPath.reset()
             clipPath.addRoundRect(drawLensRect, lensR, lensR, Path.Direction.CW)
             val waveSave = canvas.save()
             canvas.clipPath(clipPath)
-            val bandW = drawLensRect.width() * 0.42f
+            val bandW = drawLensRect.width() * 0.44f
             val cx = lerp(drawLensRect.left - bandW * 0.4f, drawLensRect.right + bandW * 0.4f, morphState.sheenProgress)
             sheenPaint.shader = LinearGradient(
                 cx - bandW,
                 drawLensRect.top,
                 cx + bandW,
                 drawLensRect.bottom,
-                intArrayOf(
-                    0x00FFFFFF,
-                    scaleAlpha(0x42FFFFFF, waveStrength),
-                    0x00FFFFFF
-                ),
+                intArrayOf(0x00FFFFFF, scaleAlpha(0x4CFFFFFF, waveStrength), 0x00FFFFFF),
                 floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -511,12 +713,12 @@ class GlassFocusGlideView @JvmOverloads constructor(
             canvas.restoreToCount(waveSave)
         }
 
-        // 5. macOS 通知栏定向弯月面折光边（左上强银白高光 → 中段清透冰蓝 → 右下柔和二次反射）
+        // 方向性弯月面高光边（左上亮银白 → 两侧透明 → 右下二次冰蓝反射）
         insetRect.set(
-            drawLensRect.left + 0.75f * density,
-            drawLensRect.top + 0.75f * density,
-            drawLensRect.right - 0.75f * density,
-            drawLensRect.bottom - 0.75f * density
+            drawLensRect.left + 0.8f * density,
+            drawLensRect.top + 0.8f * density,
+            drawLensRect.right - 0.8f * density,
+            drawLensRect.bottom - 0.8f * density
         )
         meniscusRimPaint.shader = LinearGradient(
             insetRect.left,
@@ -524,12 +726,12 @@ class GlassFocusGlideView @JvmOverloads constructor(
             insetRect.right,
             insetRect.bottom,
             intArrayOf(
-                scaleAlpha(0xF2FFFFFF.toInt(), overlayAlpha),
-                scaleAlpha(0x78D8E8FF, overlayAlpha),
-                scaleAlpha(0x28FFFFFF, overlayAlpha),
-                scaleAlpha(0x78E0ECFF, overlayAlpha)
+                scaleAlpha(0xF5FFFFFF.toInt(), overlayAlpha),
+                scaleAlpha(0x4AD8E8FF, overlayAlpha),
+                scaleAlpha(0x18FFFFFF, overlayAlpha),
+                scaleAlpha(0x88E0ECFF.toInt(), overlayAlpha)
             ),
-            floatArrayOf(0f, 0.36f, 0.70f, 1f),
+            floatArrayOf(0f, 0.34f, 0.68f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(insetRect, lensR, lensR, meniscusRimPaint)
@@ -562,12 +764,10 @@ class GlassFocusGlideView @JvmOverloads constructor(
         val t1y = trail.centerY() + ny * rTrail
         val t2x = trail.centerX() - nx * rTrail
         val t2y = trail.centerY() - ny * rTrail
-
         val l1x = lens.centerX() + nx * rLens
         val l1y = lens.centerY() + ny * rLens
         val l2x = lens.centerX() - nx * rLens
         val l2y = lens.centerY() - ny * rLens
-
         val midX = (trail.centerX() + lens.centerX()) * 0.5f
         val midY = (trail.centerY() + lens.centerY()) * 0.5f
         val waist = min(rTrail, rLens) * waistFactor
@@ -585,9 +785,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
             lens.centerX(),
             lens.centerY(),
             intArrayOf(
-                scaleAlpha(0x0AFFFFFF, alpha),
-                scaleAlpha(0x28D6E8FF, alpha),
-                scaleAlpha(0x38FFFFFF, alpha)
+                scaleAlpha(0x0EFFFFFF, alpha),
+                scaleAlpha(0x2CD6E8FF, alpha),
+                scaleAlpha(0x42FFFFFF, alpha)
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
@@ -614,8 +814,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
 
         /**
          * 纯数学液态玻璃水流形变解算器：
-         * - 前沿快速涌出（leadProgress），后沿因表面张力延迟粘连（lagProgress）；
-         * - 中段产生轻微体积守恒拉伸与液桥拖尾，落点带有阻尼微震归位。
+         * - 前沿快速涌出（lead），后沿因表面张力延迟粘连（lag）；
+         * - 输出 smoothK（元球 smin 融合半径）与 motionIntensity（波纹/色散强度），
+         *   供 AGSL 着色器与 Canvas 降级路径共享一致的水流物理。
          */
         internal fun computeFluidMorphState(
             progress: Float,
@@ -623,6 +824,7 @@ class GlassFocusGlideView @JvmOverloads constructor(
             target: FloatRect,
             startRadius: Float,
             targetRadius: Float,
+            density: Float = 1f,
             out: FluidMorphState = FluidMorphState()
         ): FluidMorphState {
             val t = progress.coerceIn(0f, 1f)
@@ -638,7 +840,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
                 out.trailRect.set(target)
                 out.lensRadius = targetRadius
                 out.trailRadius = targetRadius
+                out.smoothK = 0f
                 out.bridgeAlpha = 0f
+                out.motionIntensity = 0f
                 out.sheenProgress = t
                 return out
             }
@@ -648,7 +852,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
                 out.trailRect.set(start)
                 out.lensRadius = startRadius
                 out.trailRadius = startRadius
+                out.smoothK = 0f
                 out.bridgeAlpha = 0f
+                out.motionIntensity = 0f
                 out.sheenProgress = 0f
                 return out
             }
@@ -658,19 +864,20 @@ class GlassFocusGlideView @JvmOverloads constructor(
                 out.trailRect.set(target)
                 out.lensRadius = targetRadius
                 out.trailRadius = targetRadius
+                out.smoothK = 0f
                 out.bridgeAlpha = 0f
+                out.motionIntensity = 0f
                 out.sheenProgress = 1f
                 return out
             }
 
             val inv = 1f - t
-            val lead = 1f - inv.pow(3.2f)
-            val lag = (t * t) * (3f - 2f * t) * (0.35f + 0.65f * t)
+            val lead = 1f - inv.pow(3.1f)
+            val lag = (t * t) * (3f - 2f * t) * (0.28f + 0.72f * t)
 
-            // 落点阻尼水滴微震（体积守恒，仅在末段产生细腻回弹）
-            val settleOsc = if (t > 0.72f) {
-                val u = (t - 0.72f) / 0.28f
-                sin(u * PI).toFloat() * (1f - u) * 0.045f
+            val settleOsc = if (t > 0.70f) {
+                val u = (t - 0.70f) / 0.30f
+                sin(u * PI).toFloat() * (1f - u) * 0.055f
             } else {
                 0f
             }
@@ -682,17 +889,9 @@ class GlassFocusGlideView @JvmOverloads constructor(
             val baseW = lerp(start.width, target.width, lead)
             val baseH = lerp(start.height, target.height, lead)
 
-            val stretchAmt = (distance / 420f).coerceIn(0f, 0.16f) * moveEnvelope
-            val scaleX = if (horizontalDominant) {
-                1f + stretchAmt - settleOsc
-            } else {
-                1f - stretchAmt * 0.45f + settleOsc
-            }
-            val scaleY = if (horizontalDominant) {
-                1f - stretchAmt * 0.45f + settleOsc
-            } else {
-                1f + stretchAmt - settleOsc
-            }
+            val stretchAmt = (distance / (380f * density)).coerceIn(0f, 0.20f) * moveEnvelope
+            val scaleX = if (horizontalDominant) 1f + stretchAmt - settleOsc else 1f - stretchAmt * 0.45f + settleOsc
+            val scaleY = if (horizontalDominant) 1f - stretchAmt * 0.45f + settleOsc else 1f + stretchAmt - settleOsc
 
             val lensW = (baseW * scaleX).coerceAtLeast(8f)
             val lensH = (baseH * scaleY).coerceAtLeast(8f)
@@ -701,14 +900,16 @@ class GlassFocusGlideView @JvmOverloads constructor(
 
             val tx = lerp(start.centerX, target.centerX, lag)
             val ty = lerp(start.centerY, target.centerY, lag)
-            val trailScale = lerp(0.84f, 0.62f, moveEnvelope)
+            val trailScale = lerp(0.86f, 0.58f, moveEnvelope)
             val trailW = (lerp(start.width, target.width, lag) * trailScale).coerceAtLeast(6f)
             val trailH = (lerp(start.height, target.height, lag) * trailScale).coerceAtLeast(6f)
             out.trailRect.set(tx - trailW * 0.5f, ty - trailH * 0.5f, tx + trailW * 0.5f, ty + trailH * 0.5f)
             out.trailRadius = lerp(startRadius, targetRadius, lag) * trailScale
 
             val separation = hypot(cx - tx, cy - ty)
-            out.bridgeAlpha = (moveEnvelope * (separation / 48f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            out.bridgeAlpha = (moveEnvelope * (separation / (40f * density)).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            out.smoothK = (34f * density * moveEnvelope * (separation / (52f * density)).coerceIn(0f, 1f)).coerceAtLeast(0f)
+            out.motionIntensity = moveEnvelope
             out.sheenProgress = t
             return out
         }
